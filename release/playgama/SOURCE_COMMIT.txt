@@ -1,11 +1,11 @@
-source_commit=5087987 (release/playgama; game files unchanged since, later commits are CI and docs)
+source_commit=bd2e78b45c08b835d5696a534417926e9d14bf42 (release/playgama; 2026-11-29 fix: music and sound effects silent for the whole ad)
 base=ac1d8bcbf507dcdf0f8bbf060ce618103f8a1ba8 (live CrazyGames 822a8f9 + RC ecde162 + Shed hotfix + Board Full Rescue)
-build=node tools/coast-playgama.mjs (SOURCE_DATE_EPOCH default 2026-01-01T00:00:00Z); CI builds a and b byte-identical (run 45555518243)
-sha256=f4c00bc3d7df8ca44283e1a1bbf1879c4146debfe5d623881b2c9bebe6211c6e
-bytes=17707228
+build=node tools/coast-playgama.mjs (SOURCE_DATE_EPOCH default 2026-01-01T00:00:00Z); CI builds a and b byte-identical (run 46271175899)
+sha256=5f81bb0f6a4af3057f501c9179cc152c4d0d009407cd9cd944356ffa4314b144
+bytes=17708007
 files=352
 bridge=@playgama/bridge 2.4.4 (vendor/playgama-bridge/2.4.4, unmodified)
 audio=CC0 (Kenney, OpenGameArt), v5/assets/audio/LICENSES.md
 playgama_game=cmwus3b7d09r6li0hl4k3c1th (DRAFT)
-playgama_archive=cmwvpzgaq1qoeii0hsdc139pj (build check PASSED, Bridge 2.4.4 found); earlier archive cmwuwhibd0nuzii0hhsuks85w (b95d967) superseded
+playgama_archive=cmx1x09f13nton70hkogc6rwt (build check PASSED, Bridge 2.4.4 found); superseded: cmwvpzgaq1qoeii0hsdc139pj (5087987, music under the rewarded ad), cmwuwhibd0nuzii0hhsuks85w (b95d967)
 status=DRAFT: uploaded to the Playgama draft only; not published to the sandbox, not submitted to moderation

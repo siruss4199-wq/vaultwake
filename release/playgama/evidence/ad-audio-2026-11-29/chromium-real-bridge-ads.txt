@@ -1,0 +1,10 @@
+engine chromium 158.0.8127.36
+ok chromium R-ok: rewarded ad watched to the end: silent from the tap, sound back after, reward given
+ok chromium R-cancel: rewarded ad closed early: silent from the tap, sound back after, reward withheld
+ok chromium R-late: ad layer up before `open` (1.2 s late): silent from the tap, sound back after, reward given
+ok chromium R-noopen: ad without an `open` state: silent from the tap, sound back after, reward given
+ok chromium R-error: rewarded ad fails (no fill): silent from the tap, sound back after, reward withheld
+ok chromium R-soundoff: Sound off before the ad stays off after it
+ok chromium I-ok: interstitial shown: silent while open, sound back after
+ok chromium I-error: interstitial fails: silent while open, sound back after
+chromium: 8/8 passed
