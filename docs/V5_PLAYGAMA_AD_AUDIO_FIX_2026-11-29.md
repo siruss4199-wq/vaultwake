@@ -6,7 +6,7 @@
 |---|---|
 | Fix commit | `bd2e78b` on `release/playgama` |
 | Fixed ZIP | `release/playgama/vaultwake-merge-playgama-bd2e78b.zip`, 17,708,007 bytes, 352 files |
-| SHA-256 | `5f81bb0f6a4af3057f501c9179cc152c4d0d009407cd9cd944356ffa4314b144` (CI builds a and b byte-identical, run 46271175899) |
+| SHA-256 | `5f81bb0f6a4af3057f501c9179cc152c4d0d009407cd9cd944356ffa4314b144` (CI builds a and b byte-identical, runs 46271175899 and 46272055330) |
 | Playgama draft | game `cmwus3b7d09r6li0hl4k3c1th` (no new listing); new archive `cmx1x09f13nton70hkogc6rwt` `vaultwake-merge-playgama-bd2e78b-admute`; build check **PASSED**, Bridge 2.4.4 (javascript) found |
 | QA tool | https://developer.playgama.com/qa-tool/cmx1x09f13nton70hkogc6rwt |
 | Status | DRAFT. Not published to the sandbox, not submitted to moderation |
@@ -78,9 +78,20 @@ Results:
 |---|---|---|
 | Old `5087987` | Chromium | 1/8 (bug reproduced) |
 | New `bd2e78b` | Chromium, local | 8/8 (`release/playgama/evidence/ad-audio-2026-11-29/`) |
-| New `bd2e78b` | Chromium, WebKit, Firefox in CI | Run 46271175899 |
+| New, CI run 46272055330 (`fad9122`, same game files and ZIP SHA) | Chromium | 8/8 |
+| | WebKit | 8/8 (engine `running` before and after every ad) |
+| | Firefox | 8/8 |
 
-The step runs in CI on every push (`.github/workflows/v5-playgama.yml`).
+**Note on Firefox.** The first CI run (46271175899) failed 7/8 in Firefox on the check "effects engine running again". The test was then changed to record the engine state before each ad. That showed CI's Firefox engine is already `suspended` before any ad: the container has no audio output. The ad leaves it unchanged.
+
+The check now compares the state after the ad with the state before it. It also requires `running` before the ad in Chromium and WebKit, so a real failure to resume still fails the test. In a normal Firefox with sound output, `resume()` is allowed after the first tap (sticky user activation). It remains part of the owner's real-device check (README step 5).
+
+The step runs in CI on every push (`.github/workflows/v5-playgama.yml`). In run 46272055330, every job was green:
+
+- the ZIP tests in all 3 browsers;
+- the a/b byte-identical builds;
+- unit tests;
+- the source suites in Chromium and WebKit.
 
 ## Regression, local Chromium
 

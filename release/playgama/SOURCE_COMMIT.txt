@@ -1,6 +1,6 @@
 source_commit=bd2e78b45c08b835d5696a534417926e9d14bf42 (release/playgama; 2026-11-29 fix: music and sound effects silent for the whole ad)
 base=ac1d8bcbf507dcdf0f8bbf060ce618103f8a1ba8 (live CrazyGames 822a8f9 + RC ecde162 + Shed hotfix + Board Full Rescue)
-build=node tools/coast-playgama.mjs (SOURCE_DATE_EPOCH default 2026-01-01T00:00:00Z); CI builds a and b byte-identical (run 46271175899)
+build=node tools/coast-playgama.mjs (SOURCE_DATE_EPOCH default 2026-01-01T00:00:00Z); CI builds a and b byte-identical (runs 46271175899, 46272055330: all jobs green)
 sha256=5f81bb0f6a4af3057f501c9179cc152c4d0d009407cd9cd944356ffa4314b144
 bytes=17708007
 files=352
