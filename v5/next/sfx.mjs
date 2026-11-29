@@ -125,10 +125,16 @@ export const sfx={
   return any;
  },
  // Background music on or off as the game allows (see music above); the Sound setting is checked too.
- music(allowed){music.allowed=!!allowed;music.update();return music.playing;},
+ // While sound is not allowed (an ad, the platform's mute or pause, a hidden page) the sound-effect engine is
+ // suspended too, so no effect keeps ringing under an ad; it resumes when sound is allowed again.
+ music(allowed){music.allowed=!!allowed;music.update();
+  if(ctx){const hidden=typeof document!=='undefined'&&document.hidden;
+   if(!allowed&&ctx.state==='running')ctx.suspend?.().catch?.(()=>{});
+   else if(allowed&&unlocked&&!hidden&&ctx.state==='suspended')ctx.resume?.().catch?.(()=>{});}
+  return music.playing;},
  get musicPlaying(){return music.playing;},
  // For tests: what the music should be doing and what it is doing; how many effect files are decoded.
- get state(){return {unlocked,wanted:music.want(),allowed:music.allowed,playing:music.playing,track:music.track,decoded:buffers.size,files:SFX_FILES.length};},
+ get state(){return {unlocked,wanted:music.want(),allowed:music.allowed,playing:music.playing,track:music.track,decoded:buffers.size,files:SFX_FILES.length,engine:ctx?.state??null};},
  // For tests and the sound check page: resolves once the sound effect files are decoded.
  ready:()=>load(),
  KINDS:Object.keys(CUES),

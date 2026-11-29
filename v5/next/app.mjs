@@ -52,6 +52,8 @@ const sfx=(kind,tier=0)=>{try{return sounds.play(kind,tier,{muted:adPlaying||pla
 // and the player's Sound setting on. Checked a few times a second, so every change is followed at once.
 const syncMusic=()=>{try{sounds.music(!adPlaying&&!platform.muted());}catch{}};
 setInterval(syncMusic,400);document.addEventListener('visibilitychange',syncMusic);
+// …and at once when the platform mutes, pauses or shows an ad (Playgama adapter), not only on the next check.
+try{platform.onMuteChange?.(()=>syncMusic());}catch{}
 // Shown in the footer so a playtester can tell which build is running.
 export const BUILD='Build 52A4 · harder orders from stage 3, crates give wanted parts, Tide token always usable';
 // The level path (docs/V5_LEVEL_PATH_2026-10-27.md): a crew order that pays a tool on top shows it
@@ -1133,7 +1135,7 @@ async function watchAd(action){
   const interrupt=()=>{if(document.hidden)controller.abort();};
   document.addEventListener('visibilitychange',interrupt);addEventListener('pagehide',()=>controller.abort(),{once:true,signal:controller.signal});
   try{
-   const r=await rewardedAd({onStart(){adPlaying=true;},onEnd(){adPlaying=false;},standIn:adStandIn,allowStandIn:localStandIn,signal:controller.signal,placement:{adEnergy:'energy',adCrate:'crate'}[action.id]??'new_order'});
+   const r=await rewardedAd({onStart(){adPlaying=true;syncMusic();},onEnd(){adPlaying=false;syncMusic();},standIn:adStandIn,allowStandIn:localStandIn,signal:controller.signal,placement:{adEnergy:'energy',adCrate:'crate'}[action.id]??'new_order'});
    playlog.event('ad',{id:action.id??'swap',phase:r});
    if(r==='finished'&&state.energyRewards.id===camp.energyRewards.id&&!controller.signal.aborted){
     const saved=readSave(storage.get(SAVE_KEY),Date.now());

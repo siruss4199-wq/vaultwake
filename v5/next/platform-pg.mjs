@@ -15,9 +15,18 @@ const B=()=>globalThis.bridge??null;
 const ok=()=>!!globalThis.VWBridge?.ok&&!!B();
 const E=name=>B()?.EVENT_NAME?.[name]??name.toLowerCase();
 let gameReady=false,playing=false,paused=false,audioOn=true,subscribed=false,adInFlight=false;
+// An ad on screen, or on its way (2026-11-29, Playgama QA of 5087987: the music went on under the rewarded ad). The
+// Bridge pauses and mutes the game only once the platform reports the ad `opened`; an ad layer can appear before
+// that (while `loading`) or without it. So the game silences itself from the player's tap on a rewarded offer, and
+// from `loading` of either ad kind, until the ad is `closed` or `failed` (or, as a safety net, 3 minutes pass).
+let adActive=false,adTimer=0;
 const muteListeners=new Set();
 const call=f=>{try{return f(B());}catch{return undefined;}};
 const notify=()=>{const m=platform.muted();for(const f of muteListeners){try{f(m);}catch{}}};
+function setAd(v){
+ v=!!v;clearTimeout(adTimer);if(v)adTimer=setTimeout(()=>setAd(false),180000);
+ if(adActive===v)return;adActive=v;document.documentElement.classList.toggle('pgAd',v);notify();
+}
 function subscribe(){
  if(subscribed||!ok())return;subscribed=true;
  audioOn=call(b=>b.platform.isAudioEnabled)!==false;
@@ -25,6 +34,9 @@ function subscribe(){
  paused=['opened'].includes(call(b=>b.advertisement.interstitialState))||['opened'].includes(call(b=>b.advertisement.rewardedState));
  call(b=>b.platform.on(E('AUDIO_STATE_CHANGED'),v=>{audioOn=!!v;notify();}));
  call(b=>b.platform.on(E('PAUSE_STATE_CHANGED'),v=>{paused=!!v;document.documentElement.classList.toggle('pgPaused',paused);notify();}));
+ // Every ad, wherever it was asked for, by its own lifecycle (Bridge docs: Rewarded and Interstitial state).
+ call(b=>b.advertisement.on(E('REWARDED_STATE_CHANGED'),st=>setAd(st==='loading'||st==='opened'||st==='rewarded')));
+ call(b=>b.advertisement.on(E('INTERSTITIAL_STATE_CHANGED'),st=>setAd(st==='loading'||st==='opened')));
  document.documentElement.classList.toggle('pgPaused',paused);
 }
 export const onPlaygama=true;
@@ -38,10 +50,11 @@ export const platform={
  async loadingStop(){if(ok()&&!gameReady){gameReady=true;call(b=>b.platform.sendMessage('game_ready'));}},
  setPlaying(v){playing=!!v;return Promise.resolve();},
  async happytime(){if(ok())call(b=>b.platform.sendMessage('player_got_achievement'));},
- muted:()=>ok()&&(!audioOn||paused),
+ muted:()=>ok()&&(!audioOn||paused||adActive),
  onMuteChange(fn){muteListeners.add(fn);},
  get playing(){return playing;},
  get paused(){return ok()&&paused;},
+ get adActive(){return ok()&&adActive;},
  get gameReadySent(){return gameReady;}
 };
 const localTest=()=>['localhost','127.0.0.1','[::1]'].includes(globalThis.location?.hostname);
@@ -60,6 +73,8 @@ export async function rewardedAd({onStart=()=>{},onEnd=()=>{},standIn,allowStand
  if(!B())return allowStandIn&&localTest()&&typeof standIn==='function'?await standIn():'unavailable';
  if(!rewardedSupported())return 'unavailable';
  adInFlight=true;
+ // Silent from the tap: the platform's ad layer may show before any state arrives.
+ setAd(true);
  try{
   return await new Promise(resolve=>{
    let done=false,started=false,rewarded=false,aborted=!!signal?.aborted,grace=null;
@@ -73,7 +88,7 @@ export async function rewardedAd({onStart=()=>{},onEnd=()=>{},standIn,allowStand
    };
    const abort=()=>{aborted=true;if(!started)end('skipped');};
    const timer=setTimeout(()=>end(rewarded?'finished':'error'),timeout);
-   const end=r=>{if(done)return;done=true;clearTimeout(timer);clearTimeout(grace);call(b=>b.advertisement.off(E('REWARDED_STATE_CHANGED'),onState));signal?.removeEventListener('abort',abort);
+   const end=r=>{if(done)return;done=true;clearTimeout(timer);clearTimeout(grace);setAd(false);call(b=>b.advertisement.off(E('REWARDED_STATE_CHANGED'),onState));signal?.removeEventListener('abort',abort);
     if(aborted&&r==='finished')r='skipped';try{onEnd();}finally{resolve(r);}};
    call(b=>b.advertisement.on(E('REWARDED_STATE_CHANGED'),onState));
    signal?.addEventListener('abort',abort,{once:true});
@@ -87,13 +102,18 @@ export async function rewardedAd({onStart=()=>{},onEnd=()=>{},standIn,allowStand
 export function interstitial(placement='break'){
  if(!ok()||call(b=>b.advertisement.isInterstitialSupported)!==true||adInFlight)return Promise.resolve('unavailable');
  return new Promise(resolve=>{
-  let done=false,opened=false;
-  const end=r=>{if(done)return;done=true;clearTimeout(idle);clearTimeout(cap);call(b=>b.advertisement.off(E('INTERSTITIAL_STATE_CHANGED'),onState));resolve(r);};
-  const onState=st=>{if(st==='loading'||st==='opened'){opened=true;clearTimeout(idle);}else if(st==='closed')end(opened?'shown':'skipped');else if(st==='failed')end('skipped');};
+  let done=false,opened=false,shown=false,slow=0;
+  // When it ends, the game's sound comes back (unless a rewarded ad has started meanwhile).
+  const end=r=>{if(done)return;done=true;clearTimeout(idle);clearTimeout(cap);clearTimeout(slow);call(b=>b.advertisement.off(E('INTERSTITIAL_STATE_CHANGED'),onState));if(!adInFlight)setAd(false);resolve(r);};
+  const onState=st=>{
+   if(st==='loading'||st==='opened'){opened=true;clearTimeout(idle);
+    // `loading` that never becomes `opened` within 15 s: no ad is coming; do not keep the game silent.
+    if(st==='opened'){shown=true;clearTimeout(slow);}else if(!shown){clearTimeout(slow);slow=setTimeout(()=>end('skipped'),15000);}}
+   else if(st==='closed')end(opened?'shown':'skipped');else if(st==='failed')end('skipped');};
   // The Bridge says nothing when it decides not to show one (its first delay or interval).
   const idle=setTimeout(()=>end('skipped'),2500),cap=setTimeout(()=>end(opened?'shown':'skipped'),90000);
   call(b=>b.advertisement.on(E('INTERSTITIAL_STATE_CHANGED'),onState));
   try{B().advertisement.showInterstitial(placement);}catch{end('skipped');}
  });
 }
-export function resetPlatform(){gameReady=false;playing=false;paused=false;audioOn=true;subscribed=false;adInFlight=false;muteListeners.clear();}
+export function resetPlatform(){gameReady=false;playing=false;paused=false;audioOn=true;subscribed=false;adInFlight=false;clearTimeout(adTimer);adActive=false;muteListeners.clear();}
