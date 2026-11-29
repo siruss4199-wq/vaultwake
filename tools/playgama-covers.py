@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
-"""Playgama covers for Vaultwake Merge (2026-11-24, release/playgama): the three slots the Playgama form takes,
-square 800x800, portrait 1080x1920 and landscape 1920x1080.
+"""Playgama covers for Vaultwake Merge: the three slots the Playgama form takes, square 800x800, portrait 1080x1920 and
+landscape 1920x1080.
 
-The square and landscape covers are the CrazyGames ones (tools/release-covers.py, release/crazygames-basic/covers),
-copied unchanged. The portrait slot is new (CrazyGames used 800x1200): it is made the same way, only from art
-already in the game: the whole Home picture (v5/assets/premium/coast/home/home-bg.webp, 941x1672, the same
-9:16 shape as the slot, so nothing is cropped; scaled 1.15x), the Vaultwake Merge logo and three painted shell
-items from the board. The only words are the title, in the logo.
+The square cover is the CrazyGames one (tools/release-covers.py, release/crazygames-basic/covers), copied unchanged.
+Portrait and landscape are made here, only from art already in the game: the Home picture
+(v5/assets/premium/coast/home/home-bg.webp) and the Vaultwake Merge logo, with the CrazyGames covers' scrim, blur and
+tint. 2026-11-29 (owner): the three decorative item icons under the logo were removed from both; the logo is placed
+alone (portrait: centred in the lower third; landscape: centred in the open sky and sea on the right). The only words
+are the title, in the logo.
 
   python3 tools/playgama-covers.py OUT_DIR
 """
 import sys, os, shutil
-from PIL import Image, ImageFilter, ImageDraw
+from PIL import Image, ImageFilter, ImageDraw, ImageEnhance
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 A = lambda p: os.path.join(ROOT, 'v5/assets/premium', p)
@@ -66,15 +67,36 @@ def shell_row(canvas, cx, cy, size):
         put(canvas, it.resize((s, s), Image.LANCZOS), c, cy, blur=8, offset=(0, 6))
         x += s + gap
 
+# 2026-11-29 (owner): no decorative item icons under the logo; the logo alone carries the title, placed so the
+# picture and the title balance. Both slots are made here from the same art; the square cover is unchanged.
 W, H = 1080, 1920
 p = home.resize((W, H), Image.LANCZOS).convert('RGBA')
 p.alpha_composite(scrim((W, H), 0, .62))
-put(p, scaled(logo, 960), W / 2, 1480, blur=12, offset=(0, 10), alpha=.6)
-shell_row(p, W / 2, 1745, 150)
+put(p, scaled(logo, 980), W / 2, 1585, blur=12, offset=(0, 10), alpha=.6)
 p.convert('RGB').save(os.path.join(out, 'cover-portrait-1080x1920.png'), optimize=True)
+
+# 1920 x 1080: the CrazyGames landscape recipe (tools/release-covers.py): the Home picture at 1:1 on the left, a
+# blurred and tinted copy of its sky and sea beyond it, the logo centred in the open space on the right.
+W, H = 1920, 1080
+bg = home.crop((760, 120, 941, 760)).resize((W, H), Image.LANCZOS).filter(ImageFilter.GaussianBlur(30))
+bg = ImageEnhance.Color(ImageEnhance.Brightness(bg).enhance(.95)).enhance(1.3).convert('RGBA')
+sea = Image.new('RGBA', (1, H))
+for y in range(H):
+    t = y / (H - 1)
+    sea.putpixel((0, y), (round(70 - 40 * t), round(150 + 20 * t), round(220 - 40 * t), 120))
+bg.alpha_composite(sea.resize((W, H)))
+panel = home.crop((0, 0, 941, 1080)).convert('RGBA')
+mask = Image.new('L', panel.size, 255)
+for x in range(941 - 220, 941):
+    ImageDraw.Draw(mask).line([(x, 0), (x, H)], fill=int(255 * (941 - x) / 220))
+panel.putalpha(mask)
+bg.alpha_composite(panel, (0, 0))
+bg.alpha_composite(scrim((W, H), 0, .25))
+put(bg, scaled(logo, 880), 1430, 530, blur=14, offset=(0, 10), alpha=.6)
+bg.convert('RGB').save(os.path.join(out, 'cover-landscape-1920x1080.png'), optimize=True)
+
 src = os.path.join(ROOT, 'release/crazygames-basic/covers')
-for n in ('cover-square-800x800.png', 'cover-landscape-1920x1080.png'):
-    shutil.copyfile(os.path.join(src, n), os.path.join(out, n))
+shutil.copyfile(os.path.join(src, 'cover-square-800x800.png'), os.path.join(out, 'cover-square-800x800.png'))
 for n in ('cover-square-800x800.png', 'cover-portrait-1080x1920.png', 'cover-landscape-1920x1080.png'):
     im = Image.open(os.path.join(out, n))
-    print(n, im.size, os.path.getsize(os.path.join(out, n)))
+    print(n, im.size, im.mode, os.path.getsize(os.path.join(out, n)))
