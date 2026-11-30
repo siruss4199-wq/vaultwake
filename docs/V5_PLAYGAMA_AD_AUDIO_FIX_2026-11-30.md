@@ -128,7 +128,23 @@ Source suites (Chromium), all pass:
 - `build-flow`, `core-actions`, `shed-overlay`, `board-rescue`, `tutorial-endpoint`;
 - `bright`, `energy`, `home`, `story`.
 
-CI run 46340747600 adds WebKit and Firefox (see the README for the result).
+CI run 46340857998 (on `8db4f0f`, the same game files as `f100895`; the run on `f100895` itself was cancelled by that push): every job green.
+
+- The two builds are byte-identical: `45fbe637…`.
+- Unit tests pass.
+- The Playgama suite passes 14/14 in Chromium, WebKit and Firefox.
+- The real-Bridge ad test passes 15/15 in Chromium, WebKit and Firefox.
+- The source suites pass in Chromium and WebKit.
+
+## Build and upload
+
+| | |
+|---|---|
+| ZIP | `release/playgama/vaultwake-merge-playgama-f100895.zip`, 17,710,648 bytes, 352 files |
+| SHA-256 | `45fbe6379b44d7fcb390a7483732622698e0bac75517f7de664543d68aa75101` (reproducible; CI's a/b builds are identical) |
+| Playgama draft | game `cmwus3b7d09r6li0hl4k3c1th` (no new listing); new archive `cmx2nspto4gphn50hz1qo8s7j` `vaultwake-merge-playgama-f100895-adhold`; build check **PASSED**, Bridge 2.4.4 (javascript) found |
+| QA tool | https://developer.playgama.com/qa-tool/cmx2nspto4gphn50hz1qo8s7j |
+| Status | DRAFT. Not published to the sandbox, not submitted to moderation |
 
 ## What still needs the real platform
 
