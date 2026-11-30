@@ -1,0 +1,53 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QA host (test)</title>
+<!--
+ A stand-in for the Playgama QA tool's page, for tests/v5-playgama-pause-browser.cjs. The game runs in the iframe with
+ ?platform_id=qa_tool, so the REAL Bridge 2.4.4 uses its real QA-tool adapter, which talks to this page by postMessage
+ (messages {type, action, id, options|payload}; the game's carry source "bridge"). This page answers the adapter's
+ requests (initialize, get_player, storage) and, like the QA tool, can send it the platform's pause and audio state
+ and play ads (status start/open/rewarded/close/failed) with an ad layer over the frame. It is not the QA tool: it
+ replays the messages the adapter's code handles (vendor/playgama-bridge/2.4.4).
+ window.host: pause(b), audio(b), layer(b), ad(kind, steps), msgs (every message received), store.
+-->
+<style>
+ html,body{margin:0;height:100%;background:#202830}
+ iframe{border:0;width:100%;height:100%;display:block}
+ #layer{position:fixed;inset:0;z-index:9;display:none;place-items:center;background:rgba(0,0,0,.85);color:#fff;font:28px sans-serif}
+</style>
+<iframe id="game" allow="autoplay; fullscreen"></iframe>
+<div id="layer">AD</div>
+<script>
+(()=>{
+ const q=new URLSearchParams(location.search),game=document.getElementById('game');
+ const features=(q.get('features')??'isInterstitialSupported,isRewardedSupported').split(',').filter(Boolean);
+ const host=window.host={msgs:[],store:JSON.parse(localStorage.getItem('__qaStore')||'{}'),player:{isAuthorized:false},auth:q.get('auth')||'success'};
+ const t=()=>Math.round(performance.now());
+ const send=m=>game.contentWindow.postMessage({source:'qa-host',...m},'*');
+ host.pause=v=>send({type:'platform',action:'pause_state',options:{isPaused:!!v}});
+ host.audio=v=>send({type:'platform',action:'audio_state',options:{isEnabled:!!v}});
+ host.layer=v=>{document.getElementById('layer').style.display=v?'grid':'none';host.layerUp=!!v;host.msgs.push([t(),'layer',v?'on':'off']);};
+ // an ad: steps [[ms, status|'layer:on'|'layer:off'|'pause:on'|'pause:off'], ...]
+ host.ad=(kind,steps)=>{for(const [ms,a] of steps)setTimeout(()=>{
+  if(a==='layer:on'||a==='layer:off')host.layer(a==='layer:on');
+  else if(a==='pause:on'||a==='pause:off')host.pause(a==='pause:on');
+  else send({type:'advertisement',action:kind==='rewarded'?'reward':'interstitial',payload:{status:a}});host.msgs.push([t(),'ad '+kind,a]);},ms);};
+ host.adSteps={rewarded:null,interstitial:null};
+ addEventListener('message',e=>{
+  const m=e.data;if(!m||m.source!=='bridge')return;host.msgs.push([t(),m.type,m.action,m.options??m.payload??null]);
+  const reply=r=>send({type:m.type,action:m.action,id:m.id,...r});
+  if(m.type==='platform'&&m.action==='initialize')reply({supportedFeatures:features,config:{deviceType:'mobile',platformLanguage:'en'}});
+  else if(m.type==='player'&&m.action==='get_player')reply({player:host.player});
+  else if(m.type==='player'&&m.action==='authorize_player'){
+   if(host.auth==='success'){host.player={isAuthorized:true,userId:'qa-player',name:'QA Player',photos:[]};reply({auth:{status:'success'}});}
+   else if(host.auth==='fail')reply({auth:{status:'error',error:'cancelled'}});}
+  else if(m.type==='storage'&&m.action==='get_data_from_storage')reply({storage:{[m.options.key]:host.store[m.options.key]??null}});
+  else if(m.type==='storage'&&m.action==='set_data_to_storage'){host.store[m.options.key]=m.options.value;localStorage.setItem('__qaStore',JSON.stringify(host.store));}
+  else if(m.type==='storage'&&m.action==='delete_data_from_storage'){delete host.store[m.options.key];localStorage.setItem('__qaStore',JSON.stringify(host.store));}
+  else if(m.type==='advertisement'&&(m.action==='reward'||m.action==='interstitial')){const kind=m.action==='reward'?'rewarded':'interstitial';
+   host.ad(kind,host.adSteps[kind]??(kind==='rewarded'?[[100,'start'],[150,'layer:on'],[200,'open'],[1700,'rewarded'],[1800,'close'],[1800,'layer:off']]:[[100,'start'],[150,'layer:on'],[200,'open'],[1500,'close'],[1500,'layer:off']]));}
+ });
+ game.src='/index.html?platform_id=qa_tool';
+})();
+</script>

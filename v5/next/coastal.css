@@ -890,3 +890,10 @@ html.pgCompact .nextMode .dock button{min-width:58px}
 html.pgCompact .nextMode .dock button>b{width:44px;height:44px;font-size:21px;border-width:2px}
 html.pgCompact .nextMode .dock button>b svg.ico{width:24px;height:24px}
 html.pgCompact footer{margin-top:4px}
+/* Platform pause (2026-11-30, Playgama Extended QA): while the platform pauses the game (app.mjs setGamePaused), its
+   animations hold where they are, including any that would start meanwhile. Only the game's own screen: anything the
+   platform lays over the page keeps moving. */
+html.gamePaused body>:is(main.game,#home,#story,#backdrop,dialog),
+html.gamePaused body>:is(main.game,#home,#story,#backdrop,dialog) *,
+html.gamePaused body>:is(main.game,#home,#story,#backdrop,dialog) *::before,
+html.gamePaused body>:is(main.game,#home,#story,#backdrop,dialog) *::after{animation-play-state:paused!important}

@@ -37,7 +37,7 @@ const B=()=>globalThis.bridge??null;
 const ok=()=>!!globalThis.VWBridge?.ok&&!!B();
 const E=name=>B()?.EVENT_NAME?.[name]??name.toLowerCase();
 let gameReady=false,playing=false,paused=false,audioOn=true,subscribed=false,adInFlight=false;
-const muteListeners=new Set();
+const muteListeners=new Set(),pauseListeners=new Set();
 const call=f=>{try{return f(B());}catch{return undefined;}};
 
 // ---- trace ----
@@ -104,7 +104,9 @@ function subscribe(){
  for(const kind of KINDS){const st=call(b=>b.advertisement[kind+'State']);if(st){bridgeState[kind]=st;if(LIVE.has(st))startHold(kind,'already '+st+' at start');}}
  trace('start',`audio ${audioOn?'on':'off'}, paused ${paused}, rewarded ${bridgeState.rewarded}, interstitial ${bridgeState.interstitial}`);
  call(b=>b.platform.on(E('AUDIO_STATE_CHANGED'),v=>{audioOn=!!v;trace('bridge audio',audioOn?'on':'off');notify();}));
- call(b=>b.platform.on(E('PAUSE_STATE_CHANGED'),v=>{paused=!!v;trace('bridge pause',paused);document.documentElement.classList.toggle('pgPaused',paused);notify();}));
+ call(b=>b.platform.on(E('PAUSE_STATE_CHANGED'),v=>{const was=paused;paused=!!v;trace('bridge pause',paused);document.documentElement.classList.toggle('pgPaused',paused);notify();
+  // the game holds still while the platform pauses it (app.mjs: input, animations, timers), not only silent
+  if(was!==paused)for(const f of pauseListeners){try{f(paused);}catch{}}}));
  // Every ad, wherever it was asked for, by its own lifecycle (Bridge docs: Rewarded and Interstitial state).
  call(b=>b.advertisement.on(E('REWARDED_STATE_CHANGED'),st=>onAdState('rewarded',st)));
  call(b=>b.advertisement.on(E('INTERSTITIAL_STATE_CHANGED'),st=>onAdState('interstitial',st)));
@@ -129,6 +131,8 @@ export const platform={
  async happytime(){if(ok())call(b=>b.platform.sendMessage('player_got_achievement'));},
  muted:()=>ok()&&(!audioOn||paused||anyHold()),
  onMuteChange(fn){muteListeners.add(fn);},
+ // fn(paused) whenever the platform pauses or resumes the game (Bridge PAUSE_STATE_CHANGED)
+ onPauseChange(fn){pauseListeners.add(fn);},
  // the game's own sound, for the trace (music playing or paused, the effects engine's state)
  trace:(what,detail)=>{if(ok())trace(what,detail);},
  get playing(){return playing;},
@@ -203,4 +207,4 @@ export function interstitial(placement='break'){
  });
 }
 export function resetPlatform(){gameReady=false;playing=false;paused=false;audioOn=true;subscribed=false;adInFlight=false;
- for(const k of KINDS){hold[k]=null;bridgeState[k]=null;holdEnded[k].clear();}asking=null;lastMuted=null;gameRoots=[];muteListeners.clear();}
+ for(const k of KINDS){hold[k]=null;bridgeState[k]=null;holdEnded[k].clear();}asking=null;lastMuted=null;gameRoots=[];muteListeners.clear();pauseListeners.clear();}

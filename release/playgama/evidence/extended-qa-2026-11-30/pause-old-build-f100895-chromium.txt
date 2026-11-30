@@ -1,0 +1,22 @@
+engine chromium 158.0.8127.36
+FAIL chromium P1: a system overlay while playing: gameplay, input, animations, clock and sound hold; all go on after
+  energy spent while paused
+  
+  29 !== 30
+  
+FAIL chromium P2: a drag in progress when the pause comes: dropped back, no merge; the same drag works after
+  merged during the pause
+  + actual - expected
+  ... Skipped lines
+  
+    [
+      {
+        family: 'chart',
+        tier: 3,
+ok chromium P3: platform pause during a rewarded ad, resumed while the ad is still up: silent, reward once, sound when the player is back
+ok chromium P4: pause and resume in rapid succession: ends resumed, nothing stuck or doubled
+FAIL chromium P5: the page hidden (tab switch) and back: paused while hidden, resumed after
+  paused while hidden
+ok chromium P6: the player's Sound setting off stays off through a pause and resume
+ok chromium P7: the platform's audio off: silent after a resume until the platform turns audio on
+chromium: 4/7 passed

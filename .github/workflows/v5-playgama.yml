@@ -97,6 +97,9 @@ jobs:
       - name: Sound during ads with the real Bridge (${{ matrix.engine }})
         if: ${{ !cancelled() }}
         run: ENGINE=${{ matrix.engine }} PG_ORIGIN=http://127.0.0.1:8090 node tests/v5-playgama-real-bridge-ads-browser.cjs
+      - name: Platform pause with the real Bridge's QA-tool adapter (${{ matrix.engine }})
+        if: ${{ !cancelled() }}
+        run: ENGINE=${{ matrix.engine }} PG_ORIGIN=http://127.0.0.1:8090 node tests/v5-playgama-pause-browser.cjs
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:

@@ -79,6 +79,22 @@ const saveNotes=[];
 const storage=onPlaygama?kvStore(await globalThis.VWKVReady,globalThis.VWBridge):await openSaveStore({init:()=>initPlatform({timeout:onCrazyGamesHost()?SAVE_INIT_TIMEOUT:4000}),
  onEvent:(e,d)=>{saveNotes.push([e,d]);if(/Error|Full|OverLimit/.test(e))console.warn('[Vaultwake save]',e,d);}});
 if(onPlaygama)initPlatform();
+// Platform pause (2026-11-30, Playgama Extended QA: "the game continues running when a system overlay is opened").
+// While the platform pauses the game (Bridge PAUSE_STATE_CHANGED: a system overlay, the page hidden or its frame
+// losing focus, a full-screen ad), the game holds still, not only silent (Bridge docs: "pause gameplay, timers, and
+// audio"): no input reaches it (a drag in progress is dropped back to its cell, nothing merges), its CSS and Web
+// animations stop where they are, the per-second tick (hint, hand, gift, badges) waits, the guide's timers are moved
+// on by the paused time, and the sound stays off (the platform's audio holds, platform-pg.mjs). On resume it goes on
+// from exactly there: nothing is replayed, granted or saved twice, and the sound comes back only when every hold
+// allows it (the ad holds, the platform's audio state, the player's Sound setting). The energy refill keeps real
+// time, as it does while the game is closed (it is a clock, not a running simulation). Taps are only blocked on the
+// game's own screen; anything the platform lays over it (an ad, a dialog of its own) stays usable. The ad holds'
+// return check (registered by initPlatform above) still sees the player's tap first.
+const pause={at:0,anims:[]};
+const GAME_ROOTS='body > main.game, body > #home, body > #story, body > #backdrop, body > dialog[id]';
+const onGameScreen=t=>t===document||t===document.body||t===document.documentElement||t instanceof Element&&!!t.closest(GAME_ROOTS);
+for(const type of ['pointerdown','pointerup','pointermove','click','dblclick','auxclick','contextmenu','keydown','keyup'])
+ addEventListener(type,e=>{if(!pause.at||!onGameScreen(e.target))return;e.stopImmediatePropagation();if(e.cancelable)e.preventDefault();},{capture:true});
 // In-game confirmations and notices (2026-11-25): the browser's own confirm() and alert() boxes look foreign, and a
 // platform's frame may block them (then the action silently did nothing). ask() answers true only for its Yes
 // button; ×, Cancel, Esc or closing it any other way is No.
@@ -1636,7 +1652,7 @@ let home=null;
 // Playgama's game_ready (loadingStop) means "the player can interact now": Home with its Play/Continue button,
 // or, for a new player who goes straight in, the board itself (arrive() below).
 initPlatform().then(on=>{if(!on)return;platform.loadingStart();const stop=()=>{if(onPlaygama&&newPlayer&&homeOpen)return;platform.loadingStop();syncPlaying();};home?home.ready.then(stop):document.readyState==='complete'?stop():addEventListener('load',stop,{once:true});});
-const syncPlaying=()=>platform.setPlaying(!homeOpen&&!adBusy&&!document.hidden&&!document.querySelector('#menu[open],#help[open],#playlog[open],#endDialog[open],#adStandIn[open]'));
+const syncPlaying=()=>platform.setPlaying(!homeOpen&&!adBusy&&!pause.at&&!document.hidden&&!document.querySelector('#menu[open],#help[open],#playlog[open],#endDialog[open],#adStandIn[open]'));
 document.addEventListener('visibilitychange',syncPlaying);
 // What the playtest log keeps of an action (Build 41 M6).
 function logResult(a,r,before){
@@ -1718,7 +1734,30 @@ $('#playlogButton').onclick=()=>{$('#menu').close();showPlaylog();};
 // At most two things call for attention outside the board at once (Build 41 M3), in this order:
 // an affordable upgrade, energy from an ad when low, the daily gift, parts waiting in the book.
 function calmBadges(){let n=0;for(const el of [$('#mapReady'),$('#adEnergyButton'),$('#dailyButton'),$('#bookCount')]){if(el.hidden)continue;if(n>=2){el.hidden=true;if(el.id==='bookCount')$('#bookButton').classList.remove('ready');}else n++;}}
-render();header();placeHeading();setInterval(()=>{header();placeHand();if(state.energy<1)renderHint();offerGift();$('#dailyButton').hidden=!giftReady();calmBadges();syncPlaying();},1000);
+const secondTick=()=>{header();placeHand();if(state.energy<1)renderHint();offerGift();$('#dailyButton').hidden=!giftReady();calmBadges();syncPlaying();};
+render();header();placeHeading();setInterval(()=>{if(!pause.at)secondTick();},1000);
+// The platform pause (see `pause` near the top): hold still, then go on from where it stopped.
+function setGamePaused(on){
+ if(on===!!pause.at)return;
+ const root=document.documentElement;
+ if(on){
+  pause.at=performance.now();
+  if(drag){endDrag();suppressClick=true;}
+  clearTimeout(tutorIdle);
+  pause.anims=(document.getAnimations?.()??[]).filter(a=>a.playState==='running'&&onGameScreen(a.effect?.target));
+  for(const a of pause.anims){try{a.pause();}catch{}}
+  root.classList.add('gamePaused');
+ }else{
+  const ms=performance.now()-pause.at;pause.at=0;
+  root.classList.remove('gamePaused');
+  for(const a of pause.anims){try{if(a.playState==='paused')a.play();}catch{}}pause.anims=[];
+  if(coachNote)coachNote.until+=ms;
+  if(tutor)armTutorIdle();
+  secondTick();
+ }
+ try{platform.trace?.('game',on?'paused: input, animations and timers held':'resumed');}catch{}
+}
+try{platform.onPauseChange?.(setGamePaused);if(platform.paused)setGamePaused(true);}catch{}
 // First Session 2.0: a new player meets the story as one caption line over the bottom of the screen (Ivo and
 // the beach's own intro line), not three pages before the board. It never blocks the board's middle, folds at
 // the first action (or a tap on it), and a tap on its "Story" replays the illustrated opening. The menu's
