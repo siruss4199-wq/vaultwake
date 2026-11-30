@@ -908,3 +908,17 @@ html.gamePaused body>:is(main.game,#home,#story,#backdrop,dialog) *::after{anima
 #menu .accountBox .menuButton{margin:0 0 6px}
 #menu .accountBox .accountNote{margin:0;font-size:13px;line-height:1.35;color:#4a5b6b}
 #menu .accountBox .accountState{margin:0 0 4px;font-size:14px;font-weight:800;color:#24515a}
+/* Playgama square windows (2026-11-30, Extended QA "UI overlap on 1:1 viewport"; app.mjs fitPlaygama adds .pgWide):
+   two columns, as short landscape windows have (bright.css and coastal.css, (orientation:landscape) and
+   (max-height:620px)): orders, guide, shed, dock and footer on the left at full size, the board on the right as large
+   as the window allows (cells keep square). */
+html.pgWide body.nextMode .game{max-width:none;width:100%;display:grid;grid-template-columns:340px auto;justify-content:center;column-gap:16px;align-content:center;padding-bottom:12px}
+html.pgWide body.nextMode .game>*{grid-column:1;min-width:0;max-width:340px}
+html.pgWide body.nextMode #requests{overflow:hidden}
+html.pgWide body.nextMode #board.board{--bs:min(calc(var(--pgH,100svh) - 24px),calc(100vw / var(--pgFit,1) - 380px),640px);grid-column:2;grid-row:1 / span 12;align-self:center;width:var(--bs);height:var(--bs);max-width:none;aspect-ratio:auto;margin-top:0;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:repeat(7,minmax(0,1fr))}
+html.pgWide body.nextMode #board.board .tile.tile{aspect-ratio:auto;min-height:0;min-width:0}
+html.pgWide body.nextMode #requests .requestShelf{margin:0;padding:4px 0 6px}
+html.pgWide body.nextMode .restoreStrip{grid-column:1}
+html.pgWide body.nextMode #free.freeTab{--bs:min(calc(var(--pgH,100svh) - 24px),calc(100vw / var(--pgFit,1) - 380px),640px);grid-column:2;grid-row:1 / span 12;align-self:center;justify-self:end;max-width:none;margin:calc(var(--bs) - 10px) 12px -10px 0}
+/* Dialog titles never run under their close button (2026-11-30, the same QA finding) */
+.nextMode dialog:is(#book,#help,#menu,#daily,#playlog,#kept,#endDialog)>h2{padding-right:48px}

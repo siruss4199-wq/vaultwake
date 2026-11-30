@@ -118,8 +118,17 @@ function fitPlaygama(){
  const main=document.querySelector('main.game'),foot=main?.querySelector('footer');if(!main||!foot)return;
  const root=document.documentElement;root.style.setProperty('--pgFit','1');root.style.setProperty('--pgH',innerHeight+'px');
  const need=()=>foot.offsetTop+foot.offsetHeight+12-['#selection','#message'].reduce((n,q)=>n+(main.querySelector(q)?.offsetHeight??0),0);
+ // A square-ish window (2026-11-30, Extended QA: "UI overlap on 1:1 viewport") where the one column would have to
+ // shrink gets two columns instead (coastal.css .pgWide): the orders, guide, dock and footer at full size on the
+ // left, a larger board on the right, as short landscape windows already have. Phones, wide desktops and squares
+ // where the column fits keep the one column.
+ root.classList.remove('pgWide','pgCompact');
+ const aspect=innerWidth/innerHeight,k0=Math.min(1,innerHeight/need());
+ // only where the board gets clearly larger than in the scaled column (cells at least 10 % bigger)
+ const cellOne=(document.querySelector('#board')?.getBoundingClientRect().width??0)*k0/7,cellTwo=Math.min(innerHeight-24,innerWidth-380,640)/7;
+ if(innerWidth>=600&&aspect>=.75&&aspect<=1.35&&k0<.99&&cellTwo>=cellOne*1.1)root.classList.add('pgWide');
  // A short window gets the compact spacing first (coastal.css .pgCompact), then whatever scaling is still needed.
- root.classList.remove('pgCompact');if(innerHeight/need()<.97)root.classList.add('pgCompact');
+ if(innerHeight/need()<.97)root.classList.add('pgCompact');
  const k=Math.max(.6,Math.min(1,innerHeight/need()));
  root.style.setProperty('--pgFit',k.toFixed(4));root.style.setProperty('--pgH',(innerHeight/k).toFixed(1)+'px');
 }
@@ -1817,7 +1826,12 @@ function placeRibbon(){
  r.classList.remove('inline');if(r.parentNode!==document.body)document.body.append(r);
  const box=b.getBoundingClientRect(),cs=getComputedStyle(r),bottom=parseFloat(cs.bottom)||0,top=innerHeight-bottom-r.offsetHeight;
  const left=r.getBoundingClientRect().left,right=left+r.offsetWidth;
- if(top<box.bottom+4&&left<box.right&&right>box.left){r.classList.add('inline');($('#shed')??b).before(r);}
+ // Pinned over the bottom of the screen only where it covers nothing the player uses (2026-11-30, Extended QA "UI
+ // overlap on 1:1 viewport": in a square window it lay over the dock and the footer's buttons); otherwise it goes
+ // in the page below the board, where it covers nothing.
+ const over=e=>{const q=e.getBoundingClientRect();return q.width>0&&q.height>0&&q.top<innerHeight&&top<q.bottom+4&&left<q.right&&right>q.left;};
+ const controls=[b,...document.querySelectorAll('main.game :is(button,a[href],[role="button"]):not([hidden])')].filter(e=>e.offsetParent!==null);
+ if(controls.some(over)){r.classList.add('inline');($('#shed')??b).before(r);}
 }
 addEventListener('resize',()=>placeRibbon());
 function replayStory(){$('#menu').open&&$('#menu').close();playScenes({scenes:INTRO.map(x=>({...x,src:`assets/premium/coast/story/${x.art}.webp`,id:x.art})),face:who=>`assets/premium/coast/ui/${FACES[who]}.webp`,reduced,last:'Back to the camp'}).then(()=>render());}
