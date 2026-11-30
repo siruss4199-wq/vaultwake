@@ -1,11 +1,11 @@
-source_commit=f100895d082d53904d3cb996531f8cd26a4688c7 (release/playgama; 2026-11-30 fix: per-kind ad holds, sound back only when the player is back in the game)
+source_commit=63b76936cbf75d799314f34b665ca3c72f5c9bf6 (branch claude/playgama-extended-qa from release/playgama f7632df; Extended QA: platform pause holds the game, page colour; later commits are docs)
 base=ac1d8bcbf507dcdf0f8bbf060ce618103f8a1ba8 (live CrazyGames 822a8f9 + RC ecde162 + Shed hotfix + Board Full Rescue)
-build=node tools/coast-playgama.mjs (SOURCE_DATE_EPOCH default 2026-01-01T00:00:00Z); CI builds a and b byte-identical (run 46340857998 on 8db4f0f, same game files: all jobs green)
-sha256=45fbe6379b44d7fcb390a7483732622698e0bac75517f7de664543d68aa75101
-bytes=17710648
+build=node tools/coast-playgama.mjs (SOURCE_DATE_EPOCH default 2026-01-01T00:00:00Z); CI builds a and b byte-identical (run 46367779961 on d55b07b, same game files: all jobs green)
+sha256=1bbcabf2bb2f1cfd9436a8e061c49d9b8703301a1b017e1342a9da0b344d1463
+bytes=17712153
 files=352
 bridge=@playgama/bridge 2.4.4 (vendor/playgama-bridge/2.4.4, unmodified)
 audio=CC0 (Kenney, OpenGameArt), v5/assets/audio/LICENSES.md
 playgama_game=cmwus3b7d09r6li0hl4k3c1th (DRAFT)
-playgama_archive=cmx2nspto4gphn50hz1qo8s7j (vaultwake-merge-playgama-f100895-adhold); superseded: cmx1x09f13nton70hkogc6rwt (bd2e78b, sound back under the ad layer), cmwvpzgaq1qoeii0hsdc139pj (5087987), cmwuwhibd0nuzii0hhsuks85w (b95d967)
+playgama_archive=cmx2wze4v4v2cn70hcrn515j3 (vaultwake-merge-playgama-63b7693-extqa); earlier: cmx2nspto4gphn50hz1qo8s7j (f100895, the build that passed Basic Certification and the ad QA), cmx1x09f13nton70hkogc6rwt, cmwvpzgaq1qoeii0hsdc139pj, cmwuwhibd0nuzii0hhsuks85w
 status=DRAFT: uploaded to the Playgama draft only; not published to the sandbox, not submitted to moderation

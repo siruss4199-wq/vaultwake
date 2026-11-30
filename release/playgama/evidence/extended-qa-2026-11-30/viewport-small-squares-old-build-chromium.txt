@@ -1,0 +1,7 @@
+engine chromium 158.0.8127.36
+ok chromium 240x240
+ok chromium 280x280
+ok chromium 320x320
+ok chromium new-640x640
+ok chromium resize
+chromium: 5/5 passed

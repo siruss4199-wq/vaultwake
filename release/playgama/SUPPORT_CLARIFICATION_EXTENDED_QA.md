@@ -31,7 +31,7 @@ We would like to know which of these you require for item 4.3.1:
 - (b) replacing specific assets you consider low quality (for example, the 21 flat 3D renders used for the second area's places);
 - (c) something else.
 
-**3. Square window (1:1).** We could not reproduce empty bars in our own tests: the game fills 1:1 windows from 240×240 to 1080×1080, from Home to the board, the coast screen and the shop, after resizing too, in Chromium, Firefox and WebKit. To be safe, the page under the game now always has the game's own sea colour.
+**3. Square window (1:1).** We could not reproduce empty bars in our own tests: the game fills 1:1 windows from 360×360 to 1080×1080 in Chromium, Firefox and WebKit, and down to 240×240 in Chromium. That covers Home, the board, the coast screen and the shop, and holds after resizing a running game. To be safe, the page under the game now always has the game's own sea colour.
 
 If the bars were seen on a specific screen or device, a screenshot or the window size would help us fix it exactly. Note that before the game starts, the dark "BRIDGE playgama" loading screen belongs to the Bridge itself.
 
@@ -39,4 +39,4 @@ Thank you!
 
 ---
 
-Before sending: paste a fresh QA-tool link from the console, and check item 3 against the latest CI result (README).
+Before sending: paste a fresh QA-tool link from the console. The latest build (`63b7693`, archive `cmx2wze4v4v2cn70hcrn515j3`) passed CI run 46367779961 in all three engines.

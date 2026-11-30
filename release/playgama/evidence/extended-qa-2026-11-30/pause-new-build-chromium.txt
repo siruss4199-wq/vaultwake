@@ -1,0 +1,9 @@
+engine chromium 158.0.8127.36
+ok chromium P1: a system overlay while playing: gameplay, input, animations, clock and sound hold; all go on after
+ok chromium P2: a drag in progress when the pause comes: dropped back, no merge; the same drag works after
+ok chromium P3: platform pause during a rewarded ad, resumed while the ad is still up: silent, reward once, sound when the player is back
+ok chromium P4: pause and resume in rapid succession: ends resumed, nothing stuck or doubled
+ok chromium P5: the page hidden (tab switch) and back: paused while hidden, resumed after
+ok chromium P6: the player's Sound setting off stays off through a pause and resume
+ok chromium P7: the platform's audio off: silent after a resume until the platform turns audio on
+chromium: 7/7 passed

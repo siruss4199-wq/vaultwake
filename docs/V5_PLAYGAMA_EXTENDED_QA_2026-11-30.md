@@ -133,6 +133,49 @@ See `docs/V5_PLAYGAMA_VISUAL_ASSET_AUDIT_2026-11-30.md`. In short:
 - The interface font differs by device.
 - No art was regenerated or replaced (that needs approval). The only visual change this round is the page colour.
 
-## Tests (this branch)
+## Tests (branch `claude/playgama-extended-qa`)
 
-To be completed from the CI run and the final local runs: see the README and the commit messages.
+**CI run 46367779961** (on `d55b07b`, the same game files as `63b7693`): **all 8 jobs green.**
+
+| Suite | Chromium | WebKit | Firefox |
+|---|---|---|---|
+| Unit and simulation (`node --test tests/v5-*.test.mjs`) | 505/505 | | |
+| Playgama suite `v5-playgama-browser` (A–N: Bridge, saves, ads, audio, layout) | pass | pass | pass |
+| Ad sound with the real Bridge `v5-playgama-real-bridge-ads-browser` (15 cases) | pass | pass | pass |
+| **Platform pause** `v5-playgama-pause-browser` (P1–P7) | 7/7 | 7/7 | pass |
+| **Viewport matrix** `v5-playgama-viewport-browser` (18 cases) | 18/18 | 18/18 | pass |
+| Existing Coast Camp suites on the source (CrazyGames page, SDK not ready, saves, build flow, core actions, Shed, Board Full Rescue, tutorial endpoint) | pass | pass | |
+| The two ZIP builds are byte-identical | `1bbcabf2…` | | |
+
+**Local (Chromium):**
+
+- **Pause:** the uploaded `f100895` fails P1, P2 and P5; the new build passes 7/7.
+- **Viewport:** both builds pass 18/18, plus squares at 240, 280 and 320.
+- **Ad sound:** 15/15. **Playgama suite:** 14/14.
+- **All 12 Coast Camp source suites pass:** the 8 in CI plus bright, energy, home and story.
+
+Evidence is in `release/playgama/evidence/extended-qa-2026-11-30/`.
+
+## Build and upload
+
+| | |
+|---|---|
+| ZIP | `release/playgama/vaultwake-merge-playgama-63b7693.zip`, 17,712,153 bytes, 352 files, `index.html` at the root |
+| SHA-256 | `1bbcabf2bb2f1cfd9436a8e061c49d9b8703301a1b017e1342a9da0b344d1463` (reproducible: CI a/b identical, and the local build identical) |
+| Draft | existing game `cmwus3b7d09r6li0hl4k3c1th` (no new listing); archive `cmx2wze4v4v2cn70hcrn515j3` `vaultwake-merge-playgama-63b7693-extqa`; build check **PASSED**, Bridge 2.4.4 found |
+| QA tool | https://developer.playgama.com/qa-tool/cmx2wze4v4v2cn70hcrn515j3 |
+| Status | DRAFT. Not published, not submitted. The previous archive `cmx2nspto4gphn50hz1qo8s7j` (f100895) stays in the draft as the fallback |
+
+## Next steps to rerun Extended QA
+
+1. **Select the new archive.** In the console, select `vaultwake-merge-playgama-63b7693-extqa` for the draft.
+2. **Retest the ads first,** since they were confirmed on the previous build. Open the QA link above and:
+   - watch one rewarded ad to the end and close one early: silent while the ad is up, with the sound and the result at your first tap on the game;
+   - play through to one interstitial after a Build.
+3. **Platform pause.** In the QA tool, open the system overlay or pause while a part is being dragged, and while a generator glows:
+   - the game must freeze: nothing animates, taps do nothing, the energy clock stops, no sound;
+   - on close it must continue from the same state.
+4. **Square window.** Run the QA tool's 1:1 preset on Home, the board, the coast screen and the shop. If bars still show, note the screen and send a screenshot.
+5. **Support.** Send `release/playgama/SUPPORT_CLARIFICATION_EXTENDED_QA.md`, covering sign-in, AI art and the square window, with a fresh QA link.
+6. **Extended Certification.** Rerun it in the QA tool. Sign-in and AI art will stay open until Playgama answers.
+7. **Only the owner** publishes to the sandbox or submits to moderation.
