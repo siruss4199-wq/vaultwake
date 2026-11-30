@@ -19,10 +19,18 @@
 //   late      the ad layer is up at once, `open` comes 1.2 s later, then (rewarded) → close
 //   noopen    no `open` at all: (rewarded) → close after the ad
 // In the presets the layer is up from 150 ms to the `close`. Unknown calls answer harmlessly (a Proxy).
+//
+// Players and saves (2026-11-30, the optional sign-in): userService.getUser() answers the guest 'guest-1' or, once
+// signed in (localStorage.__pgsdkAuthed = '1'), the account 'acct-1' ("Test Player"); cloudSaveApi keeps each one's
+// save apart (__pgsdkSave for the guest, __pgsdkAccountSave for the account), as the platform does.
+// localStorage.__pgsdkAuth sets authorizeUser(): 'success' (default), 'cancel', 'error', 'stuck' (never answers) or
+// 'unsupported' (platformService says sign-in is not supported).
 (()=>{
  const now=()=>Math.round(performance.now());
  const log=window.__pgsdk={calls:[],layer:false,mode:()=>localStorage.getItem('__pgsdkMode')||'ok'};
- const save=JSON.parse(localStorage.getItem('__pgsdkSave')||'{}');
+ const authMode=()=>localStorage.getItem('__pgsdkAuth')||'success',authed=()=>localStorage.getItem('__pgsdkAuthed')==='1';
+ const saveKey=()=>authed()?'__pgsdkAccountSave':'__pgsdkSave';
+ const store=()=>JSON.parse(localStorage.getItem(saveKey())||'{}');
  let subscriber=null;
  const emit=(kind,state,extra)=>{log.calls.push([now(),kind,state]);subscriber?.(kind,state,extra);};
  const inFrame=window.parent!==window;
@@ -67,8 +75,17 @@
   advService:{subscribeToAdStateChanges(cb){subscriber=cb;},showRewarded(){log.calls.push([now(),'call','showRewarded']);run('rewarded');},
    showInterstitial(){log.calls.push([now(),'call','showInterstitial']);run('interstitial');},configureAdFrequency:()=>Promise.resolve(true),
    checkAdBlock:()=>Promise.resolve(false),showAdvancedBanners:()=>Promise.resolve(),hideAdvancedBanners(){}},
-  platformService:{isReady:Promise.resolve(),getLanguage:()=>'en',getAdditionalParams:()=>({}),getPayload:()=>null,getSafeArea:()=>null},
-  cloudSaveApi:{getState:()=>Promise.resolve({...save}),setItems:v=>{Object.assign(save,v);localStorage.setItem('__pgsdkSave',JSON.stringify(save));return Promise.resolve();}},
+  platformService:{isReady:Promise.resolve(),getLanguage:()=>'en',getAdditionalParams:()=>({}),getPayload:()=>null,getSafeArea:()=>null,
+   getIsPlayerAuthorizationSupported:()=>authMode()!=='unsupported',getIsCloudSaveSupported:()=>true},
+  userService:{
+   getUser:()=>Promise.resolve(authed()?{id:'acct-1',isAuthorized:true,name:'Test Player',photos:[]}:{id:'guest-1',isAuthorized:false}),
+   authorizeUser(){const m=authMode();log.calls.push([now(),'user','authorize:'+m]);
+    if(m==='success'){localStorage.setItem('__pgsdkAuthed','1');return Promise.resolve();}
+    if(m==='stuck')return new Promise(()=>{});
+    return Promise.reject(new Error(m==='cancel'?'cancelled by the player':'network error'));}
+  },
+  cloudSaveApi:{getState:()=>Promise.resolve(store()),
+   setItems:v=>{log.calls.push([now(),'cloud',saveKey()+' '+Object.keys(v).length]);localStorage.setItem(saveKey(),JSON.stringify(v));return Promise.resolve();}},
   gameService:{gameReady(){log.calls.push([now(),'game','ready']);},sendMessage(){}}
  };
  window.PLAYGAMA_SDK=new Proxy(services,{get:(t,k)=>k in t?t[k]:anything()});

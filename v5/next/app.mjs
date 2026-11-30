@@ -1188,7 +1188,45 @@ $('#soundButton').onclick=()=>{sounds.toggle();render();sfx('tap');};
 $('#hapticsButton').onclick=()=>{haptics.toggle();render();haptics.pulse('merge');};
 $('#helpButton').onclick=()=>$('#help').showModal();
 $('#keptButton').onclick=()=>{$('#menu').close();showKept();};
-$('#menuButton').onclick=()=>{$('#homeButton').hidden=homeOpen;{const n=kept().length;$('#keptButton').hidden=!n;$('#keptButton').textContent=`Kept camps (${n})`;}{let n=$('#saveNote');if(!n){n=document.createElement('small');n.id='saveNote';$('#hapticsNote').after(n);}n.textContent=saveText(storage.status);}$('#classicNote').textContent=storage.get('vaultwake-v5')?'Your Classic save is kept and continues where you left it.':'';$('#hapticsNote').textContent=haptics.method==='vibrate'?'Vibration on merges: use the button at the bottom of the board screen.':haptics.method==='ios-switch'?'Vibration on merges may work on this iPhone (iOS 18 and later); turn it off at the bottom of the board screen.':'Vibration is not available in this browser.';$('#menu').showModal();};
+$('#menuButton').onclick=()=>{$('#homeButton').hidden=homeOpen;{const n=kept().length;$('#keptButton').hidden=!n;$('#keptButton').textContent=`Kept camps (${n})`;}{let n=$('#saveNote');if(!n){n=document.createElement('small');n.id='saveNote';$('#hapticsNote').after(n);}n.textContent=saveText(storage.status);}renderAccount();$('#classicNote').textContent=storage.get('vaultwake-v5')?'Your Classic save is kept and continues where you left it.':'';$('#hapticsNote').textContent=haptics.method==='vibrate'?'Vibration on merges: use the button at the bottom of the board screen.':haptics.method==='ios-switch'?'Vibration on merges may work on this iPhone (iOS 18 and later); turn it off at the bottom of the board screen.':'Vibration is not available in this browser.';$('#menu').showModal();};
+// Playgama: the optional sign-in (2026-11-30, Extended QA: "No sign-in option found"; platform-pg.mjs account). A row at
+// the top of the menu (opened from the board's menu button and from Home's settings), only where the Bridge supports
+// sign-in. Never required, never shown at launch; a cancelled or failed sign-in changes nothing.
+let choosingCamp=false;
+function renderAccount(){
+ const acc=platform.account,i=acc?.info?.();let box=$('#accountBox');
+ if(!i||!i.supported&&!i.authorized){box?.remove();return;}
+ if(!box){box=document.createElement('div');box.id='accountBox';box.className='accountBox';$('#homeButton').before(box);}
+ box.replaceChildren();const line=(text,cls='accountNote')=>{const p=document.createElement('p');p.className=cls;p.textContent=text;box.append(p);return p;};
+ const button=(text,act,disabled=false)=>{const b=document.createElement('button');b.type='button';b.className='menuButton';b.dataset.account=act;b.textContent=text;b.disabled=disabled;box.append(b);return b;};
+ if(i.conflict){line('Your Playgama account already has a camp. Choose which one to play; the other is kept aside.','accountState');button('Choose a camp','choose');}
+ else if(i.authorized){line(`Signed in${i.name?' as '+i.name:''}.`,'accountState');line(i.unsaved?'Your account\'s save could not be checked, so this session is not being saved. Reload the game to continue with your account.':'Your camp is saved with your Playgama account.');}
+ else{button(i.busy?'Signing in…':'Sign in','signin',i.busy);line('Optional: keep your camp with your Playgama account. You can always play without signing in.');}
+}
+async function chooseCamp(){
+ const acc=platform.account,c=acc?.info?.().conflict;if(!c||choosingCamp)return;choosingCamp=true;
+ try{
+  const when=x=>x?.lastAt?` (last played ${new Date(x.lastAt).toLocaleDateString('en-GB',{day:'numeric',month:'short'})} ${new Date(x.lastAt).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})})`:'';
+  const mine=await ask('Which camp do you want to play?',`Your Playgama account: ${c.account?.label??'a camp'}${when(c.account)}. This device: ${c.guest?.label??'a camp'}${when(c.guest)}. The camp you do not choose is kept aside: Kept camps in the menu brings it back.`,{yes:'Play this device\'s camp',no:'Play the account\'s camp'});
+  afterSignIn(await acc.resolve(mine?'guest':'account'));
+ }finally{choosingCamp=false;renderAccount();}
+}
+function afterSignIn(r){
+ const name=platform.account?.info?.().name,who=name?` as ${name}`:'';renderAccount();
+ if(r.result==='cancelled'){notice('Sign-in cancelled','You are still playing as a guest. Your camp is saved as before; you can sign in later from the menu.');return;}
+ if(r.result==='error'||r.result==='timeout'){notice('Sign-in did not finish','Keep playing: your camp is saved as before. You can try again from the menu later.');return;}
+ if(r.result!=='signed-in')return;
+ if(r.plan==='conflict'){chooseCamp();return;}
+ if(r.verified===false){notice('Signed in'+who,'Your account\'s save could not be checked, so this session is not being saved to it. Reload the game to continue with your account.');return;}
+ if(r.reload){$('#message').textContent='Signed in'+who+'. Loading your account\'s camp…';notice('Signed in'+who,'Loading your account\'s camp.').finally(()=>location.reload());return;}
+ const text={copy:'Your camp is now saved with your Playgama account.',same:'Your account already had this camp; it goes on from here.',
+  guest:'You go on with this device\'s camp. The account\'s earlier camp is kept aside: Kept camps in the menu brings it back.'}[r.plan]??'Your camp is saved as before.';
+ notice('Signed in'+who,text);$('#message').textContent='Signed in'+who+'.';
+}
+$('#menu').addEventListener('click',async e=>{const a=e.target.closest('[data-account]');if(!a)return;
+ if(a.dataset.account==='choose'){chooseCamp();return;}
+ if(a.dataset.account==='signin'){a.disabled=true;a.textContent='Signing in…';afterSignIn(await platform.account.signIn());}});
+try{platform.account?.onChange?.(i=>{if($('#menu').open)renderAccount();if(i.conflict&&!i.busy)chooseCamp();});}catch{}
 $('#newGame').onclick=async()=>{if(!await ask('Start a new game?','Start again from the beginning? Your current camp is kept aside: Kept camps in this menu brings it back.',{yes:'Start a new game',danger:true}))return;if(!newCamp())return;$('#menu').close();if(homeOpen&&home)home.enter();else showIntro();};
 // A new camp, chosen by the player (the menu, or Home after a save could not be read).
 // Round 2: the camp a new camp replaces is kept (SAVE_KEY-kept…), so starting again loses nothing.

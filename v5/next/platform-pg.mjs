@@ -33,6 +33,7 @@
 //  - window.vwAdTrace() returns a timestamped trace of every Bridge ad, pause and audio state, the page's
 //    visibility and focus, the holds, the ad requests and their results, and the music and effects engine (also
 //    logged to the console as "[VW ad]"), so the real platform's sequence can be read in the QA tool.
+import {planAccount,verifyWrites} from './account-merge.mjs';
 const B=()=>globalThis.bridge??null;
 const ok=()=>!!globalThis.VWBridge?.ok&&!!B();
 const E=name=>B()?.EVENT_NAME?.[name]??name.toLowerCase();
@@ -117,6 +118,8 @@ function subscribe(){
  addEventListener('blur',()=>trace('page','blur'));addEventListener('focus',()=>trace('page','focus'));
  addEventListener('pagehide',()=>trace('page','pagehide'));
  lastMuted=platform.muted();
+ // a changed player id outside the game's own sign-in: reconcile too
+ try{globalThis.VWKV?.onIdentityChange?.(()=>{if(!signingIn)reconcile('player changed').then(()=>tellAccount());});}catch{}
 }
 export const onPlaygama=true;
 export const SAVE_INIT_TIMEOUT=25000;
@@ -140,6 +143,74 @@ export const platform={
  get adActive(){return ok()&&anyHold();},
  get gameReadySent(){return gameReady;}
 };
+// ---- optional Playgama sign-in (2026-11-30, Extended QA: "No sign-in option found") ----
+// Game Requirements 1.2.1-1.2.3: never required, never asked for at launch, and a failed or stuck sign-in never keeps
+// the player out. Offered in the menu only where the Bridge supports it and the player is not signed in; started
+// only by the player's tap (bridge.player.authorize()). The Bridge keeps each player's saves apart, so:
+//  - before it, every pending write is sent for the guest, then pushing stops (playgama-boot.js suspend);
+//  - cancelled, failed or timed out with the same player: pushing resumes, nothing changed;
+//  - signed in as another player id: the account's storage is read and the camps reconciled (account-merge.mjs):
+//    an empty account takes the guest's camp, the same camp goes on, two different camps are the player's choice,
+//    and whichever is not played is kept aside (Kept camps). Every write is read back before pushing resumes; if
+//    the check fails, nothing more is written this session and the menu says so.
+// The same reconciliation runs if the player id changes any other way (the store notices before its next push).
+// a stuck sign-in gives up after 2 minutes (tests may set window.VW_AUTH_TIMEOUT)
+const authTimeout=()=>Number(globalThis.VW_AUTH_TIMEOUT)||120000;
+const accountListeners=new Set();let signingIn=false,pending=null,unsaved=false;
+const kvOf=()=>{const kv=globalThis.VWKV;return kv?.kind==='bridge'&&!kv.held&&typeof kv.suspend==='function'?kv:null;};
+const idNow=()=>call(b=>b.player.id)??null;
+const tellAccount=()=>{const i=account.info();for(const f of accountListeners){try{f(i);}catch{}}};
+const withTimeout=(p,ms)=>Promise.race([Promise.resolve(p),new Promise((_,no)=>setTimeout(()=>no(new Error('timeout')),ms))]);
+async function applyPlan(choice,before,kind){
+ const kv=kvOf();
+ try{
+  await kv.writeStore(choice.writes);const back=await kv.readStore(),bad=verifyWrites(before,choice.writes,back);
+  if(bad.length){unsaved=true;trace('account',`${kind}: the account did not read back as written (${bad.join(', ')}); saving stays paused`);return {result:'signed-in',plan:kind,verified:false};}
+  trace('account',`${kind}: ${Object.keys(choice.writes).length} keys written and read back`);
+  if(choice.reload)return {result:'signed-in',plan:kind,verified:true,reload:true};
+  kv.adopt(back,pending?.guest??null);kv.resume();unsaved=false;
+  return {result:'signed-in',plan:kind,verified:true};
+ }catch(e){unsaved=true;trace('account',`${kind}: writing failed (${e?.message??e}); saving stays paused`);return {result:'signed-in',plan:kind,verified:false};}
+}
+async function reconcile(reason){
+ const kv=kvOf();if(!kv)return {result:'signed-in',plan:'no-save'};
+ if(kv.identity===idNow()&&!pending){kv.resume();return {result:'signed-in',plan:'same-player'};}
+ kv.suspend();
+ let stored;try{stored=await kv.readStore();}catch(e){unsaved=true;trace('account',`${reason}: the account's save could not be read`);return {result:'signed-in',plan:'unread',verified:false};}
+ const guest=kv.snapshot(),plan=planAccount(guest,stored);trace('account',`${reason}: ${plan.kind}`);
+ if(plan.kind==='conflict'){pending={plan,guest,stored};tellAccount();return {result:'signed-in',plan:'conflict',guest:plan.guest,account:plan.account};}
+ pending={guest};const r=await applyPlan(plan,stored,plan.kind);pending=null;return r;
+}
+export const account={
+ // what the menu shows: supported (a sign-in can be offered), authorized, guest, name; busy; conflict; unsaved
+ info(){
+  if(!ok())return {supported:false,authorized:false,guest:true,name:null,busy:false,conflict:null,unsaved:false};
+  return {supported:call(b=>b.player.isAuthorizationSupported)===true,authorized:call(b=>b.player.isAuthorized)===true,
+   guest:call(b=>b.player.isGuest)!==false,name:call(b=>b.player.name)??null,busy:signingIn,
+   conflict:pending?.plan?{guest:pending.plan.guest,account:pending.plan.account}:null,unsaved};
+ },
+ onChange(fn){accountListeners.add(fn);},
+ // the player's tap on Sign in. Resolves {result: 'signed-in'|'cancelled'|'error'|'timeout'|'unsupported'|'busy', ...}
+ async signIn(){
+  const i=account.info();if(!i.supported)return {result:'unsupported'};if(i.authorized&&!pending)return {result:'signed-in',plan:'already'};
+  if(signingIn)return {result:'busy'};signingIn=true;tellAccount();trace('account','sign-in asked');
+  const kv=kvOf();
+  try{
+   if(kv){await kv.flush();kv.suspend();}
+   let error=null;try{await withTimeout(B().player.authorize(),authTimeout());}catch(e){error=e;}
+   const authorized=call(b=>b.player.isAuthorized)===true;trace('account',`authorize: ${authorized?'signed in':'not signed in'}${error?' ('+(error?.message??error)+')':''}`);
+   if(!authorized&&(!kv||kv.identity===idNow())){if(kv&&!pending)kv.resume();
+    const msg=String(error?.message??error??'');return {result:msg==='timeout'?'timeout':/cancel|close|abort|denied|reject/i.test(msg)?'cancelled':'error',error:msg};}
+   return await reconcile('sign-in');
+  }finally{signingIn=false;tellAccount();}
+ },
+ // the player's choice in a conflict: 'guest' (this device's camp) or 'account' (the account's camp)
+ async resolve(which){
+  if(!pending?.plan||!['guest','account'].includes(which))return {result:'none'};
+  const r=await applyPlan(pending.plan.choices[which],pending.stored,which);pending=null;tellAccount();return r;
+ }
+};
+platform.account=account;
 const localTest=()=>['localhost','127.0.0.1','[::1]'].includes(globalThis.location?.hostname);
 // Rule 8 of the required steps: a rewarded offer is not shown at all where the platform has none.
 export const rewardedSupported=()=>ok()&&call(b=>b.advertisement.isRewardedSupported)===true;
@@ -207,4 +278,4 @@ export function interstitial(placement='break'){
  });
 }
 export function resetPlatform(){gameReady=false;playing=false;paused=false;audioOn=true;subscribed=false;adInFlight=false;
- for(const k of KINDS){hold[k]=null;bridgeState[k]=null;holdEnded[k].clear();}asking=null;lastMuted=null;gameRoots=[];muteListeners.clear();pauseListeners.clear();}
+ for(const k of KINDS){hold[k]=null;bridgeState[k]=null;holdEnded[k].clear();}signingIn=false;pending=null;unsaved=false;accountListeners.clear();asking=null;lastMuted=null;gameRoots=[];muteListeners.clear();pauseListeners.clear();}

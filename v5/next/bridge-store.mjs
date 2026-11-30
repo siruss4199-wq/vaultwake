@@ -13,6 +13,8 @@ export function kvStore(kv,bridgeState={}){
 export function bridgeSaveLine(st,bridgeState={},now=Date.now()){
  const ago=t=>{const s=Math.round((now-t)/1000);return s<60?`${s} s ago`:`${Math.round(s/60)} min ago`;};
  if(st.held)return 'Progress: the platform\'s storage could not be read, so this session is not being saved.';
+ // a sign-in (or a changed player) is being settled: nothing is written until it is (platform-pg.mjs account)
+ if(globalThis.VWKV?.suspended)return 'Progress: paused until your sign-in is settled.';
  if(st.kind==='bridge'){const t=bridgeState.lastSaved??st.lastSaved;return 'Progress: saved automatically'+(t?` · last save ${ago(t)}`:'')+'.';}
  return 'Progress: saved in this browser.';
 }
