@@ -1,0 +1,137 @@
+engine chromium 158.0.8127.36
+FAIL chromium R-ok: rewarded ad watched to the end: reward given
+  R-ok
+  + actual - expected
+  
+  + [
+  +   `sound back before the player's tap (layer gone): from 1789 ms [5654,false,false,"suspended",false,"",false]`
+  + ]
+  - []
+  
+FAIL chromium R-cancel: rewarded ad closed early: reward withheld
+  R-cancel
+  + actual - expected
+  
+  + [
+  +   `sound back before the player's tap (layer gone): from 1789 ms [5556,false,false,"suspended",false,"",false]`
+  + ]
+  - []
+  
+FAIL chromium R-late: ad layer up before `open` (1.2 s late): reward given
+  R-late
+  + actual - expected
+  
+  + [
+  +   `sound back before the player's tap (layer gone): from 2989 ms [6790,false,false,"suspended",false,"",false]`
+  + ]
+  - []
+  
+FAIL chromium R-noopen: ad without an `open` state: reward given
+  R-noopen
+  + actual - expected
+  
+  + [
+  +   `sound back before the player's tap (layer gone): from 1788 ms [6000,true,true,"running",false,"",false]`
+  + ]
+  - []
+  
+FAIL chromium R-error: rewarded ad fails (no fill): reward withheld
+  R-error
+  + actual - expected
+  
+  + [
+  +   `sound back before the player's tap (layer gone): from 288 ms [4500,true,true,"running",false,"Ad unavailable: no reward. Try again later.",false]`
+  + ]
+  - []
+  
+FAIL chromium R-soundoff: Sound off before the ad stays off after it
+  R-soundoff
+  + actual - expected
+  
+  + [
+  +   `sound back before the player's tap (layer gone): from 1771 ms [6037,false,false,"suspended",false,"",false]`
+  + ]
+  - []
+  
+FAIL chromium QA-early-close: `closed` (no `open`) 0.3 s in, layer up 4.5 s: silent, no result under it
+  QA-early-close
+  + actual - expected
+  
+  + [
+  +   'sound with the ad layer up: 40 samples from 586 ms after the tap [4604,true,true,"running",false,"",true]',
+  +   'result line under the ad layer from 986 ms: "The ad was interrupted: no reward."',
+  +   `sound back before the player's tap (layer gone): from 4586 ms [8604,true,true,"running",false,"The ad was interrupted: no reward.",false]`
+  + ]
+FAIL chromium QA-early-close-in-page: the same with the layer inside the game page
+  QA-early-close-in-page
+  + actual - expected
+  
+  + [
+  +   'sound with the ad layer up: 40 samples from 587 ms after the tap [4890,true,true,"running",false,"",true]',
+  +   'result line under the ad layer from 987 ms: "The ad was interrupted: no reward."',
+  +   `sound back before the player's tap (layer gone): from 4587 ms [8890,true,true,"running",false,"The ad was interrupted: no reward.",false]`
+  + ]
+FAIL chromium QA-open-early-close: `open` then `closed` 0.5 s later, layer up 4.5 s
+  QA-open-early-close
+  + actual - expected
+  
+  + [
+  +   'sound with the ad layer up: 38 samples from 788 ms after the tap [4886,false,false,"suspended",false,"",true]',
+  +   'result line under the ad layer from 1188 ms: "The ad was interrupted: no reward."',
+  +   `sound back before the player's tap (layer gone): from 4587 ms [8685,true,true,"running",false,"The ad was interrupted: no reward.",false]`
+  + ]
+FAIL chromium QA-early-fail-then-ad: `failed` 0.3 s in, then the ad: open, rewarded, close
+  QA-early-fail-then-ad
+  + actual - expected
+  
+  + [
+  +   'sound with the ad layer up: 10 samples from 587 ms after the tap [4792,true,true,"running",false,"Ad unavailable: no reward. Try again later.",true]',
+  +   'result line under the ad layer from 587 ms: "Ad unavailable: no reward. Try again later."',
+  +   `sound back before the player's tap (layer gone): from 3890 ms [8095,true,true,"running",false,"Ad unavailable: no reward. Try again later.",false]`
+  + ]
+FAIL chromium QA-early-fail-no-ad: `failed` 0.3 s in, layer up 3 s, no ad
+  QA-early-fail-no-ad
+  + actual - expected
+  
+  + [
+  +   'sound with the ad layer up: 25 samples from 581 ms after the tap [4850,true,true,"running",false,"Ad unavailable: no reward. Try again later.",true]',
+  +   'result line under the ad layer from 581 ms: "Ad unavailable: no reward. Try again later."',
+  +   `sound back before the player's tap (layer gone): from 3081 ms [7350,true,true,"running",false,"Ad unavailable: no reward. Try again later.",false]`
+  + ]
+FAIL chromium QA-interstitial-crosstalk: interstitial `failed`, `opened`, `closed` while the rewarded ad loads and plays
+  QA-interstitial-crosstalk
+  + actual - expected
+  
+  + [
+  +   'sound with the ad layer up: 9 samples from 489 ms after the tap [4904,true,true,"running",false,"",true]',
+  +   `sound back before the player's tap (layer gone): from 3983 ms [8398,false,false,"suspended",false,"",false]`
+  + ]
+  - []
+FAIL chromium QA-hidden-blip: the page hidden for 0.3 s as the ad starts; then open, rewarded, close
+  QA-hidden-blip
+  + actual - expected
+  
+  + [
+  +   'sound with the ad layer up: 1 samples from 682 ms after the tap [5355,true,true,"running",false,"The ad was interrupted: no reward.",true]',
+  +   'result line under the ad layer from 325 ms: "The ad was interrupted: no reward."',
+  +   `sound back before the player's tap (layer gone): from 3480 ms [8153,true,true,"running",false,"The ad was interrupted: no reward.",false]`
+  + ]
+FAIL chromium I-ok: interstitial shown: silent while up and until the player is back
+  interstitial
+  + actual - expected
+  
+  + [
+  +   `sound back before the player's tap (layer gone): from 1732 ms [6383,true,true,"running",false,"",false]`
+  + ]
+  - []
+  
+FAIL chromium I-error: interstitial fails: silent while up and until the player is back
+  interstitial
+  + actual - expected
+  
+  + [
+  +   `sound back before the player's tap (layer gone): from 226 ms [4779,true,true,"running",false,"",false]`
+  + ]
+  - []
+  
+chromium: 0/15 passed

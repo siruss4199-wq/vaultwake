@@ -1,0 +1,26 @@
+engine chromium 158.0.8127.36
+   A: 26 guided actions, 30 moves, 10 storage.set calls, Bridge init 401 ms
+ok chromium A: new player: Bridge first, one read, game_ready once, guided first Build, batched saves, no localStorage, reload keeps it
+ok chromium B: played camp: Build → back to the board → one interstitial, muted and paused only while open; Esc; long press
+   C: energy 1 → 26; "+25 energy received."
+ok chromium C: rewarded ad watched to the end: +25 energy
+   D: energy 1 → 1; "The ad was interrupted: no reward."
+ok chromium D: rewarded ad closed early: no reward
+   E: energy 1 → 1; "Ad unavailable: no reward. Try again later."
+ok chromium E: rewarded ad fails: no reward, game goes on
+ok chromium F: rewarded not supported: no rewarded button or offer anywhere
+ok chromium G: platform audio off at start, on, pause
+   H: initialize failed: stub initialize failure
+ok chromium H: Bridge initialize() fails: the game still starts, plays and saves in this browser
+   I: Bridge SDK not loaded
+ok chromium I: Bridge script missing (404): the game still starts, plays and saves in this browser
+ok chromium J: Bridge storage cannot be read: playable, nothing written, the menu says so
+   K: Bridge 2.4.4, platform mock, storage bridge, init 16 ms, outside requests: none; localStorage keys: bridge-player-guest-id __pgCfg vaultwake-v5-coast vaultwake-v5-coast-energy-receipts
+ok chromium K: the real Bridge 2.4.4: starts, plays, keeps progress over a reload
+   M: 17 audio requests after the first tap (17 files), music playing: true
+ok chromium M: audio files: nothing before the first tap; 16 effects decoded; music follows pause, platform audio and the Sound setting
+   N: moves 282 → 0; kept: vaultwake-v5-coast-kept
+ok chromium N: in-game confirmation: no browser dialog; Cancel keeps the camp, Yes starts a new one and keeps the old aside
+   L: 360x640: scale 0.88, board 31,177,329,475, dock 31,524,329,587, sound 103,591,158,629; 390x844: scale 1.00, board 10,206,380,576, dock 10,638,380,720, sound 102,728,165,772; 430x932: scale 1.00, board 10,208,420,618, dock 10,680,420,762, sound 115,770,178,814; 844x390: scale 0.92, board 436,6,772,341, dock 72,267,421,333, sound 160,339,217,379; 1280x720: scale 0.87, board 474,178,806,510, dock 474,605,806,668, sound 557,671,612,710; 907x510: scale 1.00, board 409,10,895,496, dock 13,312,393,394, sound 108,408,170,452; 800x800: scale 0.97, board 215,198,585,567, dock 215,672,585,742, sound 308,746,369,789; 600x600: scale 0.78, board 152,158,448,454, dock 152,498,448,554, sound 226,557,275,591
+ok chromium L: screen sizes incl. square: no page scroll, board inside the window
+chromium: 14/14 passed

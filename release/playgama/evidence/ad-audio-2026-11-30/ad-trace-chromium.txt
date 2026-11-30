@@ -1,0 +1,348 @@
+### chromium R-ok
+      1 ms  start          audio on, paused false, rewarded closed, interstitial closed
+    669 ms  engine         running
+    724 ms  music          playing
+   3976 ms  hold           rewarded on (the player asked for an ad)
+   3976 ms  rewardedAd     asked: energy
+   3977 ms  rewarded       loading (while asking)
+   3977 ms  muted          true
+   3979 ms  music          paused
+   3979 ms  engine         suspended
+   4128 ms  rewarded       opened
+   4128 ms  bridge pause   true
+   4129 ms  bridge audio   off
+   5628 ms  rewarded       rewarded
+   5629 ms  rewarded       closed
+   5630 ms  hold           rewarded kept: closed does not end it; waiting for the player
+   5630 ms  bridge pause   false
+   5631 ms  bridge audio   on
+   7743 ms  hold           rewarded off (the player is back in the game)
+   7746 ms  rewardedAd     settled: finished
+   7748 ms  muted          false
+   7798 ms  music          playing
+   7806 ms  engine         running
+
+### chromium R-cancel
+      1 ms  start          audio on, paused false, rewarded closed, interstitial closed
+    612 ms  engine         running
+    657 ms  music          playing
+   3898 ms  hold           rewarded on (the player asked for an ad)
+   3899 ms  rewardedAd     asked: energy
+   3900 ms  rewarded       loading (while asking)
+   3900 ms  muted          true
+   3901 ms  music          paused
+   3902 ms  engine         suspended
+   4051 ms  rewarded       opened
+   4051 ms  bridge pause   true
+   4052 ms  bridge audio   off
+   5550 ms  rewarded       closed
+   5551 ms  hold           rewarded kept: closed does not end it; waiting for the player
+   5552 ms  bridge pause   false
+   5552 ms  bridge audio   on
+   7630 ms  hold           rewarded off (the player is back in the game)
+   7630 ms  rewardedAd     settled: skipped
+   7630 ms  muted          false
+   7665 ms  music          playing
+   7666 ms  engine         running
+
+### chromium R-late
+      1 ms  start          audio on, paused false, rewarded closed, interstitial closed
+    595 ms  engine         running
+    634 ms  music          playing
+   3892 ms  hold           rewarded on (the player asked for an ad)
+   3893 ms  rewardedAd     asked: energy
+   3894 ms  rewarded       loading (while asking)
+   3894 ms  muted          true
+   3895 ms  music          paused
+   3896 ms  engine         suspended
+   5245 ms  rewarded       opened
+   5247 ms  bridge pause   true
+   5247 ms  bridge audio   off
+   6744 ms  rewarded       rewarded
+   6745 ms  rewarded       closed
+   6745 ms  hold           rewarded kept: closed does not end it; waiting for the player
+   6745 ms  bridge pause   false
+   6745 ms  bridge audio   on
+   8841 ms  hold           rewarded off (the player is back in the game)
+   8841 ms  rewardedAd     settled: finished
+   8843 ms  muted          false
+   8887 ms  music          playing
+   8887 ms  engine         running
+
+### chromium R-noopen
+      1 ms  start          audio on, paused false, rewarded closed, interstitial closed
+    450 ms  engine         running
+    489 ms  music          playing
+   3771 ms  hold           rewarded on (the player asked for an ad)
+   3772 ms  rewardedAd     asked: energy
+   3772 ms  rewarded       loading (while asking)
+   3773 ms  muted          true
+   3774 ms  music          paused
+   3775 ms  engine         suspended
+   5423 ms  rewarded       rewarded
+   5424 ms  bridge pause   true
+   5424 ms  bridge audio   off
+   5424 ms  rewarded       closed
+   5424 ms  hold           rewarded kept: closed does not end it; waiting for the player
+   5424 ms  bridge pause   false
+   5424 ms  bridge audio   on
+   7554 ms  hold           rewarded off (the player is back in the game)
+   7555 ms  rewardedAd     settled: finished
+   7555 ms  muted          false
+   7604 ms  music          playing
+   7605 ms  engine         running
+
+### chromium R-error
+      1 ms  start          audio on, paused false, rewarded closed, interstitial closed
+    672 ms  engine         running
+    709 ms  music          playing
+   3962 ms  hold           rewarded on (the player asked for an ad)
+   3962 ms  rewardedAd     asked: energy
+   3963 ms  rewarded       loading (while asking)
+   3964 ms  muted          true
+   3964 ms  music          paused
+   3965 ms  engine         suspended
+   4114 ms  rewarded       failed
+   4114 ms  hold           rewarded kept: failed does not end it; waiting for the player
+   6160 ms  hold           rewarded off (the player is back in the game)
+   6160 ms  rewardedAd     settled: error
+   6161 ms  muted          false
+   6177 ms  music          playing
+   6177 ms  engine         running
+
+### chromium R-soundoff
+      1 ms  start          audio on, paused false, rewarded closed, interstitial closed
+    628 ms  engine         running
+   3916 ms  hold           rewarded on (the player asked for an ad)
+   3916 ms  rewardedAd     asked: energy
+   3917 ms  rewarded       loading (while asking)
+   3918 ms  muted          true
+   3918 ms  engine         suspended
+   4068 ms  rewarded       opened
+   4068 ms  bridge pause   true
+   4069 ms  bridge audio   off
+   5568 ms  rewarded       rewarded
+   5568 ms  rewarded       closed
+   5568 ms  hold           rewarded kept: closed does not end it; waiting for the player
+   5568 ms  bridge pause   false
+   5568 ms  bridge audio   on
+   7680 ms  hold           rewarded off (the player is back in the game)
+   7681 ms  rewardedAd     settled: finished
+   7681 ms  muted          false
+   7730 ms  engine         running
+
+### chromium QA-early-close
+      1 ms  start          audio on, paused false, rewarded closed, interstitial closed
+    205 ms  page           focus
+    260 ms  engine         running
+    303 ms  music          playing
+   3527 ms  hold           rewarded on (the player asked for an ad)
+   3527 ms  rewardedAd     asked: energy
+   3527 ms  rewarded       loading (while asking)
+   3528 ms  muted          true
+   3528 ms  music          paused
+   3528 ms  engine         suspended
+   3978 ms  rewarded       closed
+   3978 ms  hold           rewarded kept: closed does not end it; waiting for the player
+  10108 ms  hold           rewarded off (the player is back in the game)
+  10109 ms  rewardedAd     settled: skipped
+  10109 ms  muted          false
+  10125 ms  music          playing
+  10127 ms  engine         running
+
+### chromium QA-early-close-in-page
+      1 ms  start          audio on, paused false, rewarded closed, interstitial closed
+    232 ms  engine         running
+    261 ms  music          playing
+   3509 ms  hold           rewarded on (the player asked for an ad)
+   3509 ms  rewardedAd     asked: energy
+   3510 ms  rewarded       loading (while asking)
+   3510 ms  muted          true
+   3511 ms  music          paused
+   3511 ms  engine         suspended
+   3960 ms  rewarded       closed
+   3961 ms  hold           rewarded kept: closed does not end it; waiting for the player
+  10109 ms  hold           rewarded off (the player is back in the game)
+  10109 ms  rewardedAd     settled: skipped
+  10110 ms  muted          false
+  10124 ms  music          playing
+  10124 ms  engine         running
+
+### chromium QA-open-early-close
+      1 ms  start          audio on, paused false, rewarded closed, interstitial closed
+    211 ms  page           focus
+    246 ms  engine         running
+    272 ms  music          playing
+   3526 ms  hold           rewarded on (the player asked for an ad)
+   3526 ms  rewardedAd     asked: energy
+   3527 ms  rewarded       loading (while asking)
+   3527 ms  muted          true
+   3528 ms  music          paused
+   3528 ms  engine         suspended
+   3727 ms  rewarded       opened
+   3728 ms  bridge pause   true
+   3728 ms  bridge audio   off
+   4227 ms  rewarded       closed
+   4227 ms  hold           rewarded kept: closed does not end it; waiting for the player
+   4227 ms  bridge pause   false
+   4228 ms  bridge audio   on
+  10141 ms  hold           rewarded off (the player is back in the game)
+  10142 ms  rewardedAd     settled: skipped
+  10142 ms  muted          false
+  10158 ms  music          playing
+  10158 ms  engine         running
+
+### chromium QA-early-fail-then-ad
+      1 ms  start          audio on, paused false, rewarded closed, interstitial closed
+    237 ms  page           focus
+    274 ms  engine         running
+    304 ms  music          playing
+   3545 ms  hold           rewarded on (the player asked for an ad)
+   3546 ms  rewardedAd     asked: energy
+   3546 ms  rewarded       loading (while asking)
+   3547 ms  muted          true
+   3547 ms  music          paused
+   3547 ms  engine         suspended
+   3997 ms  rewarded       failed
+   3997 ms  hold           rewarded kept: failed does not end it; waiting for the player
+   5051 ms  rewarded       opened
+   5051 ms  bridge pause   true
+   5051 ms  bridge audio   off
+   7048 ms  rewarded       rewarded
+   7347 ms  rewarded       closed
+   7347 ms  hold           rewarded kept: closed does not end it; waiting for the player
+   7347 ms  bridge pause   false
+   7347 ms  bridge audio   on
+   9444 ms  hold           rewarded off (the player is back in the game)
+   9445 ms  rewardedAd     settled: finished
+   9445 ms  muted          false
+   9475 ms  music          playing
+   9476 ms  engine         running
+
+### chromium QA-early-fail-no-ad
+      1 ms  start          audio on, paused false, rewarded closed, interstitial closed
+    238 ms  engine         running
+    241 ms  page           focus
+    310 ms  music          playing
+   3552 ms  hold           rewarded on (the player asked for an ad)
+   3552 ms  rewardedAd     asked: energy
+   3553 ms  rewarded       loading (while asking)
+   3553 ms  muted          true
+   3554 ms  music          paused
+   3554 ms  engine         suspended
+   4003 ms  rewarded       failed
+   4003 ms  hold           rewarded kept: failed does not end it; waiting for the player
+   8685 ms  hold           rewarded off (the player is back in the game)
+   8685 ms  rewardedAd     settled: error
+   8686 ms  muted          false
+   8700 ms  music          playing
+   8701 ms  engine         running
+
+### chromium QA-interstitial-crosstalk
+      1 ms  start          audio on, paused false, rewarded closed, interstitial closed
+    193 ms  page           focus
+    217 ms  engine         running
+    242 ms  music          playing
+   3504 ms  hold           rewarded on (the player asked for an ad)
+   3505 ms  rewardedAd     asked: energy
+   3505 ms  rewarded       loading (while asking)
+   3506 ms  muted          true
+   3506 ms  music          paused
+   3507 ms  engine         suspended
+   3806 ms  interstitial   failed
+   4106 ms  interstitial   opened
+   4106 ms  hold           interstitial on (opened)
+   4106 ms  bridge pause   true
+   4106 ms  bridge audio   off
+   4406 ms  interstitial   closed
+   4406 ms  hold           interstitial kept: closed does not end it; waiting for the player
+   4406 ms  bridge pause   false
+   4406 ms  bridge audio   on
+   5006 ms  rewarded       opened
+   5006 ms  bridge pause   true
+   5006 ms  bridge audio   off
+   5706 ms  interstitial   failed
+   5706 ms  hold           interstitial kept: failed does not end it; waiting for the player
+   7006 ms  rewarded       rewarded
+   7306 ms  rewarded       closed
+   7306 ms  hold           rewarded kept: closed does not end it; waiting for the player
+   7306 ms  bridge pause   false
+   7306 ms  bridge audio   on
+   9469 ms  hold           rewarded off (the player is back in the game)
+   9469 ms  rewardedAd     settled: finished
+   9469 ms  hold           interstitial off (the player is back in the game)
+   9469 ms  muted          false
+   9502 ms  music          playing
+   9502 ms  engine         running
+
+### chromium QA-hidden-blip
+      1 ms  start          audio on, paused false, rewarded closed, interstitial closed
+    195 ms  page           focus
+    219 ms  engine         running
+    246 ms  music          playing
+   3505 ms  hold           rewarded on (the player asked for an ad)
+   3505 ms  rewardedAd     asked: energy
+   3506 ms  rewarded       loading (while asking)
+   3507 ms  muted          true
+   3508 ms  music          paused
+   3508 ms  engine         suspended
+   3668 ms  bridge pause   true
+   3668 ms  bridge audio   off
+   3668 ms  page           hidden
+   3970 ms  bridge pause   false
+   3970 ms  bridge audio   on
+   3970 ms  page           visible
+   4107 ms  rewarded       opened
+   4107 ms  bridge pause   true
+   4108 ms  bridge audio   off
+   6507 ms  rewarded       rewarded
+   6807 ms  rewarded       closed
+   6807 ms  hold           rewarded kept: closed does not end it; waiting for the player
+   6808 ms  bridge pause   false
+   6808 ms  bridge audio   on
+   8938 ms  hold           rewarded off (the player is back in the game)
+   8938 ms  rewardedAd     settled: finished
+   8938 ms  muted          false
+   8970 ms  music          playing
+   8971 ms  engine         running
+
+### chromium I-ok
+      1 ms  start          audio on, paused false, rewarded closed, interstitial closed
+    215 ms  engine         running
+    244 ms  music          playing
+   3428 ms  interstitial   asked: stage_built
+   3429 ms  interstitial   loading (while asking)
+   3429 ms  hold           interstitial on (loading)
+   3430 ms  muted          true
+   3430 ms  music          paused
+   3430 ms  engine         suspended
+   3580 ms  interstitial   opened
+   3581 ms  bridge pause   true
+   3581 ms  bridge audio   off
+   5080 ms  interstitial   closed
+   5080 ms  hold           interstitial kept: closed does not end it; waiting for the player
+   5080 ms  interstitial   settled: shown
+   5080 ms  bridge pause   false
+   5081 ms  bridge audio   on
+   7617 ms  hold           interstitial off (the player is back in the game)
+   7618 ms  muted          false
+   7633 ms  music          playing
+   7634 ms  engine         running
+
+### chromium I-error
+      1 ms  start          audio on, paused false, rewarded closed, interstitial closed
+    231 ms  engine         running
+    258 ms  music          playing
+   3440 ms  interstitial   asked: stage_built
+   3440 ms  interstitial   loading (while asking)
+   3440 ms  hold           interstitial on (loading)
+   3440 ms  muted          true
+   3441 ms  music          paused
+   3441 ms  engine         suspended
+   3591 ms  interstitial   failed
+   3591 ms  hold           interstitial kept: failed does not end it; waiting for the player
+   3591 ms  interstitial   settled: skipped
+   6151 ms  hold           interstitial off (the player is back in the game)
+   6151 ms  muted          false
+   6170 ms  music          playing
+   6170 ms  engine         running
