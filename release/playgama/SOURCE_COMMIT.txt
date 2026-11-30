@@ -1,11 +1,11 @@
-source_commit=63b76936cbf75d799314f34b665ca3c72f5c9bf6 (branch claude/playgama-extended-qa from release/playgama f7632df; Extended QA: platform pause holds the game, page colour; later commits are docs)
+source_commit=672faec (branch claude/playgama-extended-qa; Extended QA round 2: optional sign-in with protected saves, square UI overlap; later commits are docs and CI)
 base=ac1d8bcbf507dcdf0f8bbf060ce618103f8a1ba8 (live CrazyGames 822a8f9 + RC ecde162 + Shed hotfix + Board Full Rescue)
-build=node tools/coast-playgama.mjs (SOURCE_DATE_EPOCH default 2026-01-01T00:00:00Z); CI builds a and b byte-identical (run 46367779961 on d55b07b, same game files: all jobs green)
-sha256=1bbcabf2bb2f1cfd9436a8e061c49d9b8703301a1b017e1342a9da0b344d1463
-bytes=17712153
-files=352
+build=node tools/coast-playgama.mjs (SOURCE_DATE_EPOCH default 2026-01-01T00:00:00Z); CI builds a and b byte-identical (run 46444834956 on c4d1a20, same game files: all jobs green)
+sha256=c654bd90ce98cea75d8bbf30ff494c2d030cc0ff39f0e97a125d860c83537b98
+bytes=17720131
+files=353
 bridge=@playgama/bridge 2.4.4 (vendor/playgama-bridge/2.4.4, unmodified)
 audio=CC0 (Kenney, OpenGameArt), v5/assets/audio/LICENSES.md
 playgama_game=cmwus3b7d09r6li0hl4k3c1th (DRAFT)
-playgama_archive=cmx2wze4v4v2cn70hcrn515j3 (vaultwake-merge-playgama-63b7693-extqa); earlier: cmx2nspto4gphn50hz1qo8s7j (f100895, the build that passed Basic Certification and the ad QA), cmx1x09f13nton70hkogc6rwt, cmwvpzgaq1qoeii0hsdc139pj, cmwuwhibd0nuzii0hhsuks85w
+playgama_archive=cmx3ewenz07bhie0h6js46dxa (vaultwake-merge-playgama-672faec-signin-square); fallbacks kept: cmx2wze4v4v2cn70hcrn515j3 (63b7693), cmx2nspto4gphn50hz1qo8s7j (f100895, ad QA confirmed); earlier: cmx1x09f13nton70hkogc6rwt, cmwvpzgaq1qoeii0hsdc139pj, cmwuwhibd0nuzii0hhsuks85w
 status=DRAFT: uploaded to the Playgama draft only; not published to the sandbox, not submitted to moderation

@@ -1,0 +1,37 @@
+engine chromium 158.0.8127.36
+ok chromium 360x360
+FAIL chromium 640x640
+  640x640
+  + actual - expected
+  
+  + [
+  +   'first-board: covered button#helpButton by div#storyRibbon > p',
+  +   'first-board: covered button#soundButton by div#storyRibbon > p',
+  +   'first-board: covered button#hapticsButton by div#storyRibbon > p',
+  +   'first-board: overlap button#bookButton × div#storyRibbon > p 47×12 px',
+  +   'first-board: overlap button#dailyButton × div#storyRibbon > p 47×12 px',
+  +   'first-board: overlap button#helpButton × div#storyRibbon > p 58×29 px',
+FAIL chromium 800x800
+  800x800
+  + actual - expected
+  
+  + [
+  +   'first-board: covered button#helpButton by div#storyRibbon > p',
+  +   'first-board: covered button#soundButton by div#storyRibbon > p',
+  +   'first-board: covered button#hapticsButton by div#storyRibbon > p',
+  +   'first-board: overlap button#helpButton × div#storyRibbon > p 72×40 px',
+  +   'first-board: overlap button#soundButton × div#storyRibbon > p 61×40 px',
+  +   'first-board: overlap button#hapticsButton × div#storyRibbon > button.ribbonStory 28×40 px',
+ok chromium 1080x1080
+FAIL chromium 390x844
+  390x844
+  + actual - expected
+  
+  + [
+  +   'first-board: covered button#helpButton by div#storyRibbon',
+  +   'first-board: covered button#soundButton by div#storyRibbon > p',
+  +   'first-board: covered button#hapticsButton by div#storyRibbon > button.ribbonClose',
+  +   'first-board: overlap button#helpButton × div#storyRibbon > p 28×36 px',
+  +   'first-board: overlap button#soundButton × div#storyRibbon > p 62×36 px',
+  +   'first-board: overlap button#hapticsButton × div#storyRibbon > button.ribbonStory 21×36 px',
+chromium: 2/5 passed

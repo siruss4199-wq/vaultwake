@@ -1,0 +1,13 @@
+engine chromium 158.0.8127.36
+ok chromium S1: unsupported host: no Sign in anywhere
+ok chromium S2: supported guest: Sign in in the menu from Home and the board; nothing at launch
+ok chromium S3: sign-in with an empty account: the camp is copied and read back, play and saving go on, reload continues it
+ok chromium S4: sign-in cancelled: a notice, still a guest, nothing to an account, saving goes on
+ok chromium S5: sign-in fails: a notice, still a guest, nothing to an account, saving goes on
+ok chromium S6: sign-in is stuck (times out): a notice, still a guest, nothing to an account, saving goes on
+ok chromium S7: account with another camp, the player picks the account's camp; the other is kept aside
+ok chromium S8: account with another camp, the player picks this device's camp; the other is kept aside
+ok chromium S9: already signed in at launch: no Sign in, the account state shown
+ok chromium Q1: the QA tool's adapter: sign-in succeeds
+ok chromium Q2: the QA tool's adapter: sign-in fails
+chromium: 11/11 passed
