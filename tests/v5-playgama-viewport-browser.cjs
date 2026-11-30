@@ -18,18 +18,20 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));const results=[];fs.mkdirSync(O
 async function run(id,fn){try{await fn();results.push({id,ok:true});console.log(`ok ${ENGINE} ${id}`);}catch(e){results.push({id,ok:false,error:e.message});console.log(`FAIL ${ENGINE} ${id}\n  ${e.message.split('\n').slice(0,6).join('\n  ')}`);}}
 // A dark, flat band along an edge: 8 px deep, at least 60 % of that edge long, mean brightness under 70, almost no
 // variation (what a black or plain bar looks like; the game's backdrop and art are never like that).
-async function bars(page,file){
+async function bars(page,file,{art=false}={}){
  const buf=await page.screenshot({path:file});
- return page.evaluate(async b64=>{
+ return page.evaluate(async ([b64,art])=>{
   const img=new Image();img.src='data:image/png;base64,'+b64;await img.decode();
   const c=document.createElement('canvas');c.width=img.width;c.height=img.height;const g=c.getContext('2d');g.drawImage(img,0,0);
   const W=img.width,H=img.height,dpr=W/innerWidth,d=Math.round(8*dpr),out=[];
   const band=(x,y,w,h)=>{const p=g.getImageData(x,y,w,h).data;let n=0,s=0,s2=0;for(let i=0;i<p.length;i+=16){const v=(p[i]+p[i+1]+p[i+2])/3;n++;s+=v;s2+=v*v;}const m=s/n;return {mean:m,sd:Math.sqrt(Math.max(0,s2/n-m*m))};};
   // slide along each edge in thirds; a bar is flat and dark over at least 2 of 3 segments
   const edges={left:k=>band(0,Math.floor(k*H/3),d,Math.floor(H/3)),right:k=>band(W-d,Math.floor(k*H/3),d,Math.floor(H/3)),top:k=>band(Math.floor(k*W/3),0,Math.floor(W/3),d),bottom:k=>band(Math.floor(k*W/3),H-d,Math.floor(W/3),d)};
-  for(const [e,f] of Object.entries(edges)){const seg=[0,1,2].map(f),flat=seg.filter(s=>s.mean<70&&s.sd<6);if(flat.length>=2)out.push(`${e}: ${seg.map(s=>s.mean.toFixed(0)+'±'+s.sd.toFixed(1)).join(' ')}`);}
+  for(const [e,f] of Object.entries(edges)){const seg=[0,1,2].map(f),flat=seg.filter(s=>s.mean<70&&s.sd<6);if(flat.length>=2)out.push(`${e}: ${seg.map(s=>s.mean.toFixed(0)+'±'+s.sd.toFixed(1)).join(' ')}`);
+   // where the coast's backdrop picture should show (the board's sides), it does: never a flat colour of any brightness
+   if(art&&(e==='left'||e==='right')&&seg.filter(s=>s.sd<4).length>=2)out.push(`${e}: flat, no backdrop picture ${seg.map(s=>s.mean.toFixed(0)+'±'+s.sd.toFixed(1)).join(' ')}`);}
   return out;
- },buf.toString('base64'));
+ },[buf.toString('base64'),art]);
 }
 // what covers the window: the game's backdrop, Home or the story, visible and over the whole window (never the bare
 // page). Measured from the layout, as these layers take no pointer events.
@@ -39,7 +41,10 @@ const bare=page=>page.evaluate(()=>{const W=innerWidth,H=innerHeight;
  return ['#backdrop','#home','#story'].some(q=>covers(document.querySelector(q)))?[]:['no full-window backdrop, Home or story layer'];});
 const pageScroll=page=>page.evaluate(()=>({x:document.documentElement.scrollWidth-innerWidth,y:document.documentElement.scrollHeight-innerHeight}));
 async function check(page,tag,w,h,{bareOk=false}={}){
- await delay(600);const file=path.join(OUT,`${w}x${h}-${tag}.png`);const b=await bars(page,file);assert.deepEqual(b,[],`${w}x${h} ${tag}: empty bar (${path.basename(file)})`);
+ await delay(600);const file=path.join(OUT,`${w}x${h}-${tag}.png`);
+ // the board's sides show the backdrop picture when the window is wider than the column
+ const art=/board/.test(tag)&&await page.evaluate(()=>{const m=document.querySelector('main.game').getBoundingClientRect();return m.left>24&&innerWidth-m.right>24;});
+ const b=await bars(page,file,{art});assert.deepEqual(b,[],`${w}x${h} ${tag}: empty bar (${path.basename(file)})`);
  if(!bareOk){const p=await bare(page);assert.deepEqual(p,[],`${w}x${h} ${tag}: the bare page shows at ${p.join(' ')}`);}
  const s=await pageScroll(page);assert.ok(s.x<=1&&s.y<=1,`${w}x${h} ${tag}: the page scrolls ${JSON.stringify(s)}`);
 }

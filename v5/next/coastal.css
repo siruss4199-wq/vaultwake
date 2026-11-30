@@ -866,7 +866,7 @@ html[data-platform="playgama"],html[data-platform="playgama"] body{height:100%;o
 /* 2026-11-30 (Extended QA, square window): the page under the game is the coast's own sea colour, never the old
    dark page colour of v5/style.css (#152640), whether or not the browser applies :root:has() above, so no plain
    dark strip can show at any window size (Game Requirements 1.6.8). */
-html[data-platform="playgama"],html[data-platform="playgama"] body.nextMode{background-color:#5fd0dc}
+html[data-platform="playgama"]{background-color:#5fd0dc}
 html[data-platform="playgama"] body.nextMode main.game{transform:scale(var(--pgFit,1));transform-origin:50% 0;height:var(--pgH,100dvh);min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
 html[data-platform="playgama"] body.nextMode main.game::-webkit-scrollbar{display:none}
 
