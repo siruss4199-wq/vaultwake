@@ -8,8 +8,11 @@
 //     to the first Build; saves are batched (far fewer storage.set calls than actions); the game writes nothing to
 //     localStorage; a reload → Continue keeps the camp; no interstitial in the first session.
 //  B  a played camp: Build a stage, back to the board → one interstitial ('stage_built'), the game muted and paused
-//     while it is open and not after; Esc does not close the order sheet (1.5.2); a long press opens no menu (1.4.5).
-//  C  rewarded ad that finishes: the button says it is an ad and what it gives; +25 energy only after `rewarded`.
+//     while it is open; after it play resumes, and the sound once the player is back in the game (their first tap
+//     on it: an ad state alone never brings the sound back, 2026-11-30); Esc does not close the order sheet (1.5.2);
+//     a long press opens no menu (1.4.5).
+//  C  rewarded ad that finishes: the button says it is an ad and what it gives; +25 energy only after `rewarded`,
+//     the result and the sound once the player is back in the game.
 //  D  rewarded ad closed early, E  rewarded ad that fails: no reward, the game goes on.
 //  F  rewarded ads not supported: no rewarded button or shop offer at all (required step 8).
 //  G  the platform mutes audio at start, unmutes, pauses: the game follows.
@@ -53,6 +56,8 @@ const settle=async page=>{for(let k=0;k<12;k++){await delay(150);
  if(await page.locator('#beat[open]').count()){await page.locator('#beatNext').click().catch(()=>{});continue;}
  for(const d of ['#daily','#endDialog','#menu'])if(await page.locator(d+'[open]').count())await page.locator(d+' .close').click().catch(()=>{});}};
 async function continueCamp(page){await page.waitForSelector('#homePlay:not([hidden])',{timeout:30000});await tapAt(page,page.locator('#homePlay'));await page.waitForFunction(()=>!document.body.classList.contains('homeOpen')&&!document.querySelector('#home:not([hidden]).isOpen'),null,{timeout:20000}).catch(()=>{});await delay(1200);await settle(page);}
+// The player back in the game after an ad: a tap on the empty middle of the header (no action of its own).
+const tapGame=async page=>{const b=await page.locator('header .hudSpacer').boundingBox();await page.touchscreen.tap(b.x+b.width/2,b.y);};
 const pgPlatform=page=>page.evaluate(async()=>{const m=await import('/next/platform.mjs');return {muted:m.platform.muted(),paused:m.platform.paused,ready:m.platform.gameReadySent};});
 async function run(id,name,fn){
  if(ONLY&&!ONLY.includes(id))return;
@@ -117,7 +122,9 @@ async function run(id,name,fn){
   await delay(250);const during=await pgPlatform(page);
   await delay(900);const afterAd=await pgPlatform(page);
   const inter=await calls(page,'showInterstitial');assert.equal(inter.length,1);assert.equal(inter[0].d,'stage_built');
-  assert.ok(during.muted&&during.paused,'muted and paused while the interstitial is open');assert.ok(!afterAd.muted&&!afterAd.paused,'sound and play back after it');
+  assert.ok(during.muted&&during.paused,'muted and paused while the interstitial is open');assert.ok(!afterAd.paused,'play back after it');
+  assert.ok(afterAd.muted,'still silent after it until the player is back in the game');
+  await tapGame(page);await delay(300);assert.ok(!(await pgPlatform(page)).muted,'sound back once the player is back');
   await settle(page);
   // Esc (1.5.2): the order sheet does not use it.
   const details=page.locator('#orderDetails:not([hidden])');
@@ -138,7 +145,9 @@ async function run(id,name,fn){
   const btn=page.locator('#adEnergyButton:not([hidden])');await btn.waitFor({timeout:8000});
   const label=(await btn.innerText()).replace(/\s+/g,' ').trim();assert.match(label,/Ad \+25/,'the button says ad and +25: '+label);
   const e0=await page.evaluate(()=>JSON.parse(window.VWKV.getItem('vaultwake-v5-coast')).energy);
-  await tapAt(page,btn);await delay(1600);await settle(page);
+  await tapAt(page,btn);await delay(1600);
+  assert.ok((await pgPlatform(page)).muted,'silent after the ad until the player is back in the game');
+  await tapGame(page);await delay(400);await settle(page);
   const e1=await page.evaluate(()=>JSON.parse(window.VWKV.getItem('vaultwake-v5-coast')).energy);
   const shown=await calls(page,'showRewarded');assert.equal(shown.length,1);assert.equal(shown[0].d,'energy');
   const msg=await page.locator('#message').innerText();

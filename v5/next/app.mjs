@@ -54,6 +54,8 @@ const syncMusic=()=>{try{sounds.music(!adPlaying&&!platform.muted());}catch{}};
 setInterval(syncMusic,400);document.addEventListener('visibilitychange',syncMusic);
 // …and at once when the platform mutes, pauses or shows an ad (Playgama adapter), not only on the next check.
 try{platform.onMuteChange?.(()=>syncMusic());}catch{}
+// Playgama: the game's own sound goes into the ad trace (window.vwAdTrace()).
+try{if(platform.trace)sounds.onChange?.((what,v)=>platform.trace(what,v));}catch{}
 // Shown in the footer so a playtester can tell which build is running.
 export const BUILD='Build 52A4 · harder orders from stage 3, crates give wanted parts, Tide token always usable';
 // The level path (docs/V5_LEVEL_PATH_2026-10-27.md): a crew order that pays a tool on top shows it
@@ -1132,7 +1134,10 @@ async function watchAd(action){
   if(o&&shopLeft(state,action.id,today())<1){$('#message').textContent='Daily ad rewards used. More tomorrow.';return;}
   if(o?.energy&&state.energy+o.energy>STORE_ENERGY){$('#message').textContent='Spend some stored energy before claiming more.';return;}
   adBusy=true;adFeedback='';if($('#shop').open)showShop();const camp=state,controller=new AbortController();playlog.event('ad',{id:action.id??'swap',phase:'start'});
-  const interrupt=()=>{if(document.hidden)controller.abort();};
+  // A hidden page cancels the reward, except on Playgama, where the reward follows the Bridge's `rewarded` state
+  // alone (Bridge docs: reward only on `rewarded`); there the page can flicker hidden as the platform's ad layer
+  // opens (2026-11-30). Closing the page cancels everywhere.
+  const interrupt=()=>{if(document.hidden&&!onPlaygama)controller.abort();};
   document.addEventListener('visibilitychange',interrupt);addEventListener('pagehide',()=>controller.abort(),{once:true,signal:controller.signal});
   try{
    const r=await rewardedAd({onStart(){adPlaying=true;syncMusic();},onEnd(){adPlaying=false;syncMusic();},standIn:adStandIn,allowStandIn:localStandIn,signal:controller.signal,placement:{adEnergy:'energy',adCrate:'crate'}[action.id]??'new_order'});

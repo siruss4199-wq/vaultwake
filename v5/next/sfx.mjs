@@ -42,11 +42,14 @@ const ALIAS={rare:'sparkle',contract:'deliver'};
 // Shortest gap between two of the same cue (ms); repeats inside it are dropped, not stacked.
 const GAP={merge:45,discovery:120,produce:50,crack:35,shatter:80,deliver:90,milestone:300,build:300,sparkle:90,unseal:60,reward:200,tap:40,error:120};
 
+// Listeners for the sound's state (music playing or paused, the effects engine), for the ad trace on Playgama.
+const changeListeners=new Set();const changed=(what,v)=>{for(const f of changeListeners){try{f(what,v);}catch{}}};
 let ctx=null,bus=null,loading=null;const buffers=new Map(),last={};let lastMerge=0,mergeRun=0,recent=[];
 function context(){
  if(ctx)return ctx;
  const AC=globalThis.AudioContext||globalThis.webkitAudioContext;if(!AC)return null;
  try{ctx=new AC();}catch{return null;}
+ ctx.addEventListener?.('statechange',()=>changed('engine',ctx.state));
  // One bus: a master gain into a soft clipper, so a quick run of cues is never louder than one cue
  // (a clipper has no memory, unlike a compressor's make-up gain).
  const master=ctx.createGain();master.gain.value=.8;
@@ -79,7 +82,8 @@ export function unlock(){
 if(typeof document!=='undefined'){
  const once=()=>{unlock();removeEventListener('pointerdown',once,true);removeEventListener('keydown',once,true);};
  addEventListener('pointerdown',once,true);addEventListener('keydown',once,true);
- document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ctx&&ctx.state!=='running')ctx.resume?.().catch(()=>{});music.update();});
+ // Back from hidden: the effects engine resumes only while sound is allowed (not under an ad, 2026-11-30).
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ctx&&ctx.state!=='running'&&music.allowed)ctx.resume?.().catch(()=>{});music.update();});
 }
 
 // ---- background music ----
@@ -96,6 +100,7 @@ const music={
   // The next piece after a short pause, so the two never run into each other.
   el.addEventListener('ended',()=>{this.track=(this.track+1)%TRACKS.length;el.src=new URL(TRACKS[this.track],BASE).href;this.waiting=true;clearTimeout(this.gap);this.gap=setTimeout(()=>{this.waiting=false;this.update();},2500);});
   el.addEventListener('error',()=>{});
+  el.addEventListener('playing',()=>changed('music','playing'));el.addEventListener('pause',()=>changed('music','paused'));
   return this.el=el;
  },
  update(){
@@ -133,6 +138,8 @@ export const sfx={
    else if(allowed&&unlocked&&!hidden&&ctx.state==='suspended')ctx.resume?.().catch?.(()=>{});}
   return music.playing;},
  get musicPlaying(){return music.playing;},
+ // onChange(fn): fn('music', 'playing'|'paused') and fn('engine', state) as they change.
+ onChange(fn){changeListeners.add(fn);},
  // For tests: what the music should be doing and what it is doing; how many effect files are decoded.
  get state(){return {unlocked,wanted:music.want(),allowed:music.allowed,playing:music.playing,track:music.track,decoded:buffers.size,files:SFX_FILES.length,engine:ctx?.state??null};},
  // For tests and the sound check page: resolves once the sound effect files are decoded.
