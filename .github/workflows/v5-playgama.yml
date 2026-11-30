@@ -11,7 +11,7 @@ name: Vaultwake Merge Playgama build (release/playgama)
 # Nothing is uploaded to Playgama from CI.
 on:
   push:
-    branches: [release/playgama]
+    branches: [release/playgama, claude/playgama-extended-qa]
   workflow_dispatch:
 permissions:
   contents: read
@@ -100,6 +100,9 @@ jobs:
       - name: Platform pause with the real Bridge's QA-tool adapter (${{ matrix.engine }})
         if: ${{ !cancelled() }}
         run: ENGINE=${{ matrix.engine }} PG_ORIGIN=http://127.0.0.1:8090 node tests/v5-playgama-pause-browser.cjs
+      - name: Every window size fills, square included (${{ matrix.engine }})
+        if: ${{ !cancelled() }}
+        run: ENGINE=${{ matrix.engine }} PG_ORIGIN=http://127.0.0.1:8090 node tests/v5-playgama-viewport-browser.cjs
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
