@@ -25,7 +25,8 @@ export function createInitialState(){
  for(const [i,chain,tier] of COBWEBS)cells[i]={terrain:'cobweb',content:{type:'item',chain,tier}};
  return {
   schema:SCHEMA,
-  energy:80,maxEnergy:100,
+  energy:100,maxEnergy:100,
+  dispatchCombo:0,lastDispatchSlot:null,bestDispatchCombo:0,
   coins:0,forestLight:0,
   moves:0,mergeCount:0,giftSerial:0,densitySeeded:true,ordersCompleted:0,
   milestoneIndex:0,completedMilestones:[],

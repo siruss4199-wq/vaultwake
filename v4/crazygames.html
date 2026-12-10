@@ -4,10 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#17261f">
-<title>Wispwood — Lost Clearing · CrazyGames</title>
+<title>Grove Dispatch — Trade Grove · CrazyGames</title>
 <link rel="stylesheet" href="./style.css">
 <link rel="stylesheet" href="./craft.css">
 <link rel="stylesheet" href="./board46.css">
+<link rel="stylesheet" href="./dispatch.css">
 <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
 </head>
 <body>
@@ -16,10 +17,10 @@
     <button class="playerProfile" data-open-panel="collection" type="button" aria-label="Open collection">
       <span class="playerAvatar">W</span>
       <span class="playerLevelStar">★ <b id="playerLevel">1</b></span>
-      <span class="playerChapter"><small>WISPWOOD</small><b>Lost Clearing</b></span>
+      <span class="playerChapter"><small>GROVE DISPATCH</small><b>Trade Grove</b></span>
     </button>
     <div class="wallet" aria-label="Resources">
-      <span class="energyPill"><i>⚡</i><b id="energy"></b><em>+</em></span>
+      <span class="energyPill" aria-label="Delivery combo"><i>✦</i><b id="energy"></b></span>
       <span class="coinPill"><i>🪙</i><b id="coins"></b></span>
       <span class="lightPill"><i>💎</i><b id="light"></b><em>+</em></span>
     </div>
@@ -28,7 +29,7 @@
     <span class="hudDiscovery" hidden>📖 <b id="discovered"></b>/60 discoveries</span>
   </header>
 
-  <section class="activityTray" aria-label="Wispwood activities">
+  <section class="activityTray" aria-label="Grove Dispatch activities">
     <button class="activityCard restoreCard" data-open-panel="map" type="button">
       <span id="activityMilestoneIcon" class="activityIcon">🌱</span>
       <span class="activityCopy"><small>RESTORE</small><b id="activityMilestoneTitle">Wake the Garden</b><em id="activityMilestoneStep">0/18</em></span>
@@ -90,6 +91,7 @@
     </div>
   </section>
 
+  <p class="dispatchNote">Unlimited crafting · Alternate customers for up to +40% coins</p>
   <section id="requestShelf" class="requestShelf" aria-label="Three active forest requests">
     <div class="requestShelfCards">
       <button class="shelfRequest" data-order-slot="0" type="button">
@@ -137,7 +139,7 @@
       <span class="boardScenery sceneryChest" aria-hidden="true">🎁</span>
       <div class="forestCanopy canopyTop" aria-hidden="true">🌲　✦　🌿　☾　🌲</div>
       <span class="ambientWisp w1">✦</span><span class="ambientWisp w2">✧</span><span class="ambientWisp w3">✦</span>
-      <div id="board" class="board" role="grid" aria-label="8 by 8 Wispwood merge board"></div>
+      <div id="board" class="board" role="grid" aria-label="8 by 8 Grove Dispatch merge board"></div>
       <div class="forestCanopy canopyBottom" aria-hidden="true">🍄　🌿　✦　🌲　🍄</div>
     </div>
 
@@ -168,7 +170,7 @@
   <section id="collectionPanel" class="gamePanel collectionPanel" data-panel="collection">
     <div class="panelHandle"></div>
     <div class="collectionHero">
-      <div><small>DISCOVERY BOOK</small><b>Wispwood Collection</b><span>Reveal every merge chain.</span></div>
+      <div><small>DISCOVERY BOOK</small><b>Grove Dispatch Collection</b><span>Reveal every merge chain.</span></div>
       <strong id="collectionCount">1/60</strong>
     </div>
     <div class="collectionProgress"><i id="collectionProgress"></i></div>

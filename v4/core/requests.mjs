@@ -19,7 +19,7 @@ export function createRequest(s,slot,chains,now=Date.now()){
  add(a,slot===1?Math.max(1,tier-1):tier,slot===1?2:1);
  if(slot>=2)add(b,Math.max(1,tier-1));
  if(slot===3)add(chains[(serial+slot+2)%chains.length],Math.max(1,tier-2));
- const timed=slot===2&&s.ordersCompleted>=6&&serial%3===0;
+ const timed=false;
  const kind=timed?'timed':slot===3?'special':'normal';
  const power=requirements.reduce((n,r)=>n+r.count*2**r.tier,0),mult=[1,1.2,1.45,1.8][slot];
  return {id:'order-'+serial,slot,kind,npc:slot,title:titles[slot][serial%3],
@@ -30,3 +30,8 @@ export function createRequest(s,slot,chains,now=Date.now()){
   rewardCoins:Math.round((14+power*7)*mult),rewardLight:Math.max(1,Math.round((2+power/2)*mult)),rewardEnergy:[4,6,8,12][slot]};
 }
 export const requestBonus=(order,now=Date.now())=>order.bonusUntil&&now<order.bonusUntil?order.bonusCoins:0;
+
+// Dispatch rewards planning, not speed. Repeating a client resets the chain.
+export function dispatchCombo(s,o){return s.lastDispatchSlot===o.slot?1:Math.min(5,(s.dispatchCombo??0)+1);}
+export function dispatchBonus(s,o){return Math.round(o.rewardCoins*(dispatchCombo(s,o)-1)/10);}
+export function dispatchReward(s,o){return o.rewardCoins+dispatchBonus(s,o);}

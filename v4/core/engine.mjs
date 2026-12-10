@@ -1,4 +1,4 @@
-import {createRequest,requestBonus} from './requests.mjs';
+import {createRequest,dispatchCombo,dispatchBonus} from './requests.mjs';
 import {CELL_COUNT,CHAINS,MAX_TIER,MILESTONES,PRODUCERS,PRODUCER_MAX_LEVEL,SIZE,STORAGE_UPGRADES,itemDef,producerForChain,producerDrop} from './catalog.mjs';
 import {cloneState} from './state.mjs';
 
@@ -152,13 +152,12 @@ export function tapProducer(s,index){
  if(!isOpen(s,index)||s.cells[index].content?.type!=='producer')return result(s,[],false,'Tap an unlocked producer.');
  const id=s.cells[index].content.producerId,p=PRODUCERS[id],level=s.producerLevels[id]??0;
  if(level<=0)return result(s,[],false,'Producer is locked.');
- if(s.energy<=0)return result(s,[],false,'Energy is empty.');
  const empty=openEmptyIndices(s);if(!empty.length)return result(s,[],false,'Board is full — merge or store items.');
  const n=cloneState(s),tap=n.producerTapCounts[id]??0;
  const {chain,tier,special}=producerDrop(s,id,tap);
  n.producerTapCounts[id]=tap+1;
- const target=empty[0];n.cells[target].content={type:'item',chain,tier};n.energy--;
- const events=[{type:'produced',producerId:id,producerIndex:index,index:target,energySpent:1,special,item:structuredClone(n.cells[target].content)}];discoverInPlace(n,n.cells[target].content,events);
+ const target=empty[0];n.cells[target].content={type:'item',chain,tier};n.energy=n.maxEnergy;
+ const events=[{type:'produced',producerId:id,producerIndex:index,index:target,energySpent:0,special,item:structuredClone(n.cells[target].content)}];discoverInPlace(n,n.cells[target].content,events);
  return result(n,events);
 }
 function edgeDepth(i){
@@ -202,10 +201,10 @@ function unlockBoardCellsInPlace(s,count,events,source='milestone'){
 export function completeOrder(s,orderId,now=Date.now()){
  const order=s.activeOrders.find(o=>o.id===orderId);if(!order)return result(s,[],false,'Order not found.');
  if(!orderReady(s,order))return result(s,[],false,'Order items are not ready.');
- const bonus=requestBonus(order,now);
- const n=cloneState(s),events=[{type:'order_completed',orderId,bonus,coins:order.rewardCoins+bonus,light:order.rewardLight,energy:order.rewardEnergy}];
+ const bonus=dispatchBonus(s,order),combo=dispatchCombo(s,order);
+ const n=cloneState(s),events=[{type:'order_completed',orderId,bonus,combo,coins:order.rewardCoins+bonus,light:order.rewardLight,energy:order.rewardEnergy}];
  consumeRequirementsInPlace(n,order.requirements);
- n.coins+=order.rewardCoins+bonus;n.forestLight+=order.rewardLight;n.energy=Math.min(n.maxEnergy,n.energy+order.rewardEnergy);n.ordersCompleted++;
+ n.coins+=order.rewardCoins+bonus;n.forestLight+=order.rewardLight;n.energy=Math.min(n.maxEnergy,n.energy+order.rewardEnergy);n.ordersCompleted++;n.dispatchCombo=combo;n.lastDispatchSlot=order.slot;n.bestDispatchCombo=Math.max(n.bestDispatchCombo??0,combo);
  if(n.ordersCompleted<=4)unlockBoardCellsInPlace(n,2,events,'order');
  spawnForestGiftsInPlace(n,Math.min(3,1+order.requirements.length),events,'order');
  if(n.ordersCompleted%3===0){

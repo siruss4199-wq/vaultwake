@@ -1,13 +1,13 @@
 import {shelfOrders,shelfAction,itemHierarchy} from './presentation.mjs';
 import {itemArt,producerArt,residentArt,frontierArt} from './art.mjs';
-import {RESIDENTS,requestBonus} from './core/requests.mjs';
+import {RESIDENTS,requestBonus,dispatchCombo,dispatchReward} from './core/requests.mjs';
 import {CHAINS,MAX_TIER,COLLECTION_TOTAL,producerForm,producerStage,MILESTONES,PRODUCERS,PRODUCER_MAX_LEVEL,itemDef} from './core/catalog.mjs';
 import {createInitialState,restore,serialize} from './core/state.mjs';
 import {platform} from './platform.mjs';
 import {audio} from './audio.mjs';
 import {chapterProgress,completeMilestone as finishMilestone,completeOrder as finishOrder,currentMilestone,fillOrdersInPlace,frontierName as getFrontierName,initializePlayableState,merge,milestoneReady,move,nextFrontierIndices,orderReady,producerPreview,producerUpgradeCost,requirementProgress,retrieveItem,reviveSparseBoard,storeItem,tapProducer,upgradeProducer} from './core/engine.mjs';
 
-const KEY='wispwood-v4';
+const KEY='grove-dispatch-v1';
 const $=s=>document.querySelector(s);
 const requestShelf=$('#requestShelf');
 const board=$('#board'),ordersEl=$('#orders'),sourcesEl=$('#sources'),storageEl=$('#storage'),collectionEl=$('#collectionGrid'),restorationMap=$('#restorationMap');
@@ -62,12 +62,12 @@ function rewardEffects(events){
   boardRewardBurst(origin);
   rewardFly('🪙',order.coins,coins,origin,0);
   rewardFly('✨',order.light,light,origin,90);
-  rewardFly('⚡',order.energy,energy,origin,180);
+  if(order.bonus)rewardFly('✦',order.bonus,coins,origin,180);
  }
  const merged=events.find(e=>e.type==='merged');
  if(merged){
   const origin=board.querySelector(`[data-index="${merged.to}"]`)??board;
-  rewardFly('⚡',1,energy,origin,40);
+  // Production is unlimited.
  }
  const rush=events.find(e=>e.type==='wisp_burst');
  if(rush){
@@ -81,7 +81,7 @@ function rewardEffects(events){
   boardRewardBurst(origin,['🎁','🪙','✨']);
   rewardFly('🪙',parcel.coins,coins,origin,20);
   rewardFly('✨',parcel.light,light,origin,110);
-  rewardFly('⚡',parcel.energy,energy,origin,200);
+  // No energy currency in Dispatch.
   const el=document.createElement('div');el.className='parcelPop';el.innerHTML='<small>3 DELIVERIES!</small><span>🎁</span><b>Forest Parcel</b><em>Bonus gifts dropped on the board</em>';
   document.body.appendChild(el);setTimeout(()=>el.classList.add('show'),20);setTimeout(()=>el.remove(),1650);
  }
@@ -294,7 +294,7 @@ function tutorialState(){
   if(ready&&state.ordersCompleted===0)return {icon:'🎁',title:`${npc.name}'s request is ready!`,text:'Tap Deliver to send the items and collect the reward.',step:'3/3'};
   return {icon:'📜',title:`${npc.name} · ${o.title}`,text:`${o.narrative??npc.purpose} Build ${need}.`,step:'2/3'};
  }
- return {icon:'🌙',title:`Push into ${getFrontierName(state)}`,text:'Keep merging and restoring to reveal the next part of Wispwood.',step:'EXPLORE'};
+ return {icon:'🌙',title:`Push into ${getFrontierName(state)}`,text:'Keep merging and restoring to reveal the next part of Grove Dispatch.',step:'EXPLORE'};
 }
 function renderRestorationMap(){
  restorationMap.innerHTML='';
@@ -371,7 +371,7 @@ function render(){
   if(cell.terrain==='open'&&cell.content?.type==='producer'){
     const d=PRODUCERS[cell.content.producerId],stage=producerStage(state,d.id);
     b.classList.add('producer','source-awake','stage-producer','stage-zone-'+stage);
-    if(state.energy>0&&state.cells.some(c=>c.terrain==='open'&&!c.content))b.classList.add('producer-ready');
+    if(state.cells.some(c=>c.terrain==='open'&&!c.content))b.classList.add('producer-ready');
     b.dataset.producerId=d.id;b.dataset.upgrade=state.producerLevels[d.id];b.dataset.stageBox=producerForm(state,d.id);
     b.innerHTML=`${producerArt(state,d.id)}<span class="producerBolt">ϟ</span><span class="producerLevel" aria-hidden="true">${'•'.repeat(state.producerLevels[d.id])}</span>`;
   }
@@ -411,7 +411,7 @@ function render(){
  questRibbon.classList.toggle('complete',state.milestoneIndex>0);
  if(focusOrder){
   const prog=requirementProgress(state,focusOrder.requirements);
-  goalReq.innerHTML=prog.map(progressChip).join('')+`<span class="goalReward">+${focusOrder.rewardCoins+requestBonus(focusOrder)} 🪙 · +${focusOrder.rewardLight} ✨</span>`;
+  goalReq.innerHTML=prog.map(progressChip).join('')+`<span class="goalReward">+${dispatchReward(state,focusOrder)} 🪙 · +${focusOrder.rewardLight} ✨</span>`;
   const pos=state.activeOrders.findIndex(o=>o.id===focusOrder.id)+1;goalPosition.textContent=`${pos}/${state.activeOrders.length}`;
  }else{
   goalReq.innerHTML='<span class="reqChip">✨ Merge a matching pair</span>';
@@ -458,7 +458,7 @@ function render(){
   el.type='button';
   el.className='order npcOrder'+(selectedOrder===o.id?' active':'')+(ready?' ready':'');
   el.setAttribute('aria-pressed',selectedOrder===o.id?'true':'false');
-  el.innerHTML=`<span class="orderPortrait">${requestFace(o)}</span><div class="orderCopy"><small>${npc.role.toUpperCase()} · ${ready?'READY':o.label.toUpperCase()}</small><strong>${npc.name}</strong><em>${o.title}</em><p class="requestPurpose">${o.narrative??npc.purpose}</p><small>${o.kind==='timed'?(requestBonus(o)?'Dusk bonus: +'+requestBonus(o)+' coins · '+Math.ceil((o.bonusUntil-Date.now())/60000)+' min left':'Bonus ended · base reward stays'):''}</small><div class="req">${prog.map(r=>`<span class="${r.current>=r.count?'done':''}">${itemText(r.chain,r.tier,r.count)} · ${Math.min(r.current,r.count)}/${r.count}</span>`).join('')}</div><div class="reward">+${o.rewardCoins} 🪙 · +${o.rewardLight} ✨ · +${o.rewardEnergy} ⚡</div></div>`;
+  el.innerHTML=`<span class="orderPortrait">${requestFace(o)}</span><div class="orderCopy"><small>${npc.role.toUpperCase()} · ${ready?'READY':o.label.toUpperCase()}</small><strong>${npc.name}</strong><em>${o.title}</em><p class="requestPurpose">${o.narrative??npc.purpose}</p><small>${o.kind==='timed'?(requestBonus(o)?'Dusk bonus: +'+requestBonus(o)+' coins · '+Math.ceil((o.bonusUntil-Date.now())/60000)+' min left':'Bonus ended · base reward stays'):''}</small><div class="req">${prog.map(r=>`<span class="${r.current>=r.count?'done':''}">${itemText(r.chain,r.tier,r.count)} · ${Math.min(r.current,r.count)}/${r.count}</span>`).join('')}</div><div class="reward">+${dispatchReward(state,o)} 🪙 · +${o.rewardLight} ✨ · ×${(1+(dispatchCombo(state,o)-1)/10).toFixed(1)}</div></div>`;
   el.addEventListener('click',()=>{selectedOrder=o.id;selected=null;closePanels();render();requestShelf.scrollIntoView({behavior:'smooth',block:'nearest'});});
   ordersEl.appendChild(el);
  }
@@ -476,7 +476,7 @@ function render(){
   const npc=requestNPC(o),prog=requirementProgress(state,o.requirements),ready=orderReady(state,o),bonus=requestBonus(o);
   card.dataset.orderId=o.id;card.dataset.kind=o.kind??'normal';card.classList.toggle('ready',ready);card.classList.toggle('active',selectedOrder===o.id);
   card.setAttribute('aria-pressed',String(selectedOrder===o.id));
-  card.setAttribute('aria-label',`${npc.name}: ${o.title}. ${prog.map(r=>itemText(r.chain,r.tier,r.count)+', '+Math.min(r.current,r.count)+' of '+r.count).join('; ')}. ${ready?(state.ordersCompleted?'Ready, tap to deliver':'Ready, select to confirm first delivery'):'Tap to focus'}. ${o.rewardCoins+bonus} coins, ${o.rewardLight} light, ${o.rewardEnergy} energy.`);
+  card.setAttribute('aria-label',`${npc.name}: ${o.title}. ${prog.map(r=>itemText(r.chain,r.tier,r.count)+', '+Math.min(r.current,r.count)+' of '+r.count).join('; ')}. ${ready?(state.ordersCompleted?'Ready, tap to deliver':'Ready, select to confirm first delivery'):'Tap to focus'}. ${dispatchReward(state,o)} coins, ${o.rewardLight} light, combo ${dispatchCombo(state,o)}.`);
   card.querySelector('.requestMiniPortrait').innerHTML=requestFace(o);
   card.querySelector('.requestMiniName').textContent=npc.name;
   card.querySelector('.shelfKind').textContent=o.kind==='special'?'✦':'';
@@ -484,12 +484,12 @@ function render(){
    const d=itemDef(r.chain,r.tier),done=r.current>=r.count;
    return `<span class="shelfIngredient ${done?'done':''}" title="${d.name}">${itemArt(r.chain,r.tier)}<b>${Math.min(r.current,r.count)}/${r.count}</b></span>`;
   }).join('');
-  card.querySelector('.requestMiniReward').textContent=`+${o.rewardCoins+bonus} ◉`;
-  card.querySelector('.shelfStatus').textContent=ready?'READY':o.kind==='special'?'COMMISSION':'BUILD';
+  card.querySelector('.requestMiniReward').textContent=`+${dispatchReward(state,o)} ◉`;
+  card.querySelector('.shelfStatus').textContent=ready?`READY ×${(1+(dispatchCombo(state,o)-1)/10).toFixed(1)}`:o.kind==='special'?'COMMISSION':'BUILD';
   const bonusEl=card.querySelector('.shelfBonus');bonusEl.hidden=!bonus;
   bonusEl.textContent=bonus?`◷ ${Math.max(1,Math.ceil((o.bonusUntil-Date.now())/60000))}m · +${bonus}`:'';
  });
- milestoneTitle.textContent=m?.title??'Lost Clearing restored';
+ milestoneTitle.textContent=m?.title??'Trade Grove restored';
  if(m){
   const reqs=requirementProgress(state,m.requirements);
   milestoneReq.innerHTML=reqs.map(progressChip).join('')+`<span class="reqChip ${state.coins>=m.coinCost?'done':''}">🪙 <b>${state.coins}/${m.coinCost}</b></span><span class="reqChip ${state.forestLight>=m.lightRequired?'done':''}">✨ <b>${state.forestLight}/${m.lightRequired}</b></span>`;
@@ -498,7 +498,7 @@ function render(){
  progressBar.style.width=chapterProgress(state)+'%';
 
  playerLevel.textContent=String(Math.max(1,state.milestoneIndex+1));
- energy.textContent=state.energy+'/'+state.maxEnergy;
+ energy.textContent='×'+(1+Math.max(0,(state.dispatchCombo??0)-1)/10).toFixed(1);energy.parentElement.title='Alternate clients to earn up to 40% more coins. Repeating a client resets the combo.';
  coins.textContent=state.coins;
  light.textContent=state.forestLight;
  discovered.textContent=Object.keys(state.discovered).length;
