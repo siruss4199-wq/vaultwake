@@ -148,13 +148,13 @@ export function merge(s,from,to){
  }
  return result(n,events);
 }
-export function tapProducer(s,index){
+export function tapProducer(s,index,automatic=false){
  if(!isOpen(s,index)||s.cells[index].content?.type!=='producer')return result(s,[],false,'Tap an unlocked producer.');
  const id=s.cells[index].content.producerId,p=PRODUCERS[id],level=s.producerLevels[id]??0;
  if(level<=0)return result(s,[],false,'Producer is locked.');
  const empty=openEmptyIndices(s);if(!empty.length)return result(s,[],false,'Board is full — merge or store items.');
  const n=cloneState(s),tap=n.producerTapCounts[id]??0;
- const {chain,tier,special}=producerDrop(s,id,tap);
+ const {chain,tier,special}=automatic?automaticDrop(s,id,tap):producerDrop(s,id,tap);
  n.producerTapCounts[id]=tap+1;
  const target=empty[0];n.cells[target].content={type:'item',chain,tier};n.energy=n.maxEnergy;
  const events=[{type:'produced',producerId:id,producerIndex:index,index:target,energySpent:0,special,item:structuredClone(n.cells[target].content)}];discoverInPlace(n,n.cells[target].content,events);
@@ -281,6 +281,11 @@ export function validateState(s){
 // Automation is optional and only runs while the player is in the active game.
 // Preserve three empty cells for manual decisions; no offline accumulation.
 export function automationLevel(s){return s.ordersCompleted>=20?3:s.ordersCompleted>=10?2:s.ordersCompleted>=3?1:0;}
-export function automationInterval(s){return [Infinity,4500,3000,1800][automationLevel(s)];}
+export function automationInterval(s){const i=producerIndices(s),id=s.cells[i[(s.autoCursor??0)%i.length]]?.content?.producerId;const mode=s.productionModes?.[id]??'speed';return [Infinity,4500,3000,1800][automationLevel(s)]*(mode==='quality'?2:mode==='speed'?0.8:1);}
 export function setAutomation(s,enabled){if(!automationLevel(s))return result(s,[],false,'Deliver 3 orders to unlock automatic crafting.');const n=cloneState(s);n.autoEnabled=!!enabled;return result(n);}
-export function autoProduce(s){if(!s.autoEnabled||!automationLevel(s)||openEmptyIndices(s).length<=3)return result(s,[],false,'Automation paused.');const indices=producerIndices(s);if(!indices.length)return result(s,[],false,'No producers.');const cursor=s.autoCursor??0;const r=tapProducer(s,indices[cursor%indices.length]);if(r.ok){r.state.autoCursor=cursor+1;r.state.autoProduced=(s.autoProduced??0)+1;}return r;}
+export function autoProduce(s){if(!s.autoEnabled||!automationLevel(s)||openEmptyIndices(s).length<=3)return result(s,[],false,'Automation paused.');const indices=producerIndices(s);if(!indices.length)return result(s,[],false,'No producers.');const cursor=s.autoCursor??0;const r=tapProducer(s,indices[cursor%indices.length],true);if(r.ok){r.state.autoCursor=cursor+1;r.state.autoProduced=(s.autoProduced??0)+1;}return r;}
+
+export const PRODUCTION_MODES=['speed','quality','focusA','focusB'];
+export function setProductionMode(s,id,mode){if(!PRODUCERS[id]||!(s.producerLevels[id]>0)||!automationLevel(s)||!PRODUCTION_MODES.includes(mode))return result(s,[],false,'Unlock automatic production first.');const n=cloneState(s);n.productionModes={...n.productionModes,[id]:mode};return result(n);}
+export function automaticDrop(s,id,tap=s.producerTapCounts[id]??0){const d=producerDrop(s,id,tap),mode=s.productionModes?.[id]??'speed';if(mode==='quality')return {...d,tier:Math.min(MAX_TIER,d.tier+1)};if(mode==='focusA'||mode==='focusB')return {...d,chain:PRODUCERS[id].chains[mode==='focusA'?0:1]};return d;}
+export function automaticPreview(s,id,count=3){return Array.from({length:count},(_,i)=>automaticDrop(s,id,(s.producerTapCounts[id]??0)+i));}

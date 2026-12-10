@@ -1,7 +1,7 @@
-name: Grove Dispatch playtest checks
+name: Pocket Foundry playtest checks
 on:
   push:
-    branches: [grove-dispatch]
+    branches: [pocket-foundry]
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,5 +23,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: dispatch-playtest
+          name: foundry-playtest
           path: test-artifacts/

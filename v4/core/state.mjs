@@ -25,7 +25,7 @@ export function createInitialState(){
  return {
   schema:SCHEMA,
   energy:100,maxEnergy:100,
-  dispatchCombo:0,lastDispatchSlot:null,bestDispatchCombo:0,autoEnabled:false,autoCursor:0,autoProduced:0,
+  dispatchCombo:0,lastDispatchSlot:null,bestDispatchCombo:0,autoEnabled:false,autoCursor:0,autoProduced:0,productionModes:{},
   coins:0,forestLight:0,
   moves:0,mergeCount:0,giftSerial:0,densitySeeded:true,ordersCompleted:0,
   milestoneIndex:0,completedMilestones:[],

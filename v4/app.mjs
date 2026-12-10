@@ -5,9 +5,9 @@ import {CHAINS,MAX_TIER,COLLECTION_TOTAL,producerForm,producerStage,MILESTONES,P
 import {createInitialState,restore,serialize} from './core/state.mjs';
 import {platform} from './platform.mjs';
 import {audio} from './audio.mjs';
-import {chapterProgress,completeMilestone as finishMilestone,completeOrder as finishOrder,currentMilestone,fillOrdersInPlace,frontierName as getFrontierName,initializePlayableState,merge,milestoneReady,move,nextFrontierIndices,orderReady,producerPreview,producerUpgradeCost,requirementProgress,retrieveItem,reviveSparseBoard,storeItem,tapProducer,upgradeProducer,automationLevel,automationInterval,setAutomation,autoProduce} from './core/engine.mjs';
+import {chapterProgress,completeMilestone as finishMilestone,completeOrder as finishOrder,currentMilestone,fillOrdersInPlace,frontierName as getFrontierName,initializePlayableState,merge,milestoneReady,move,nextFrontierIndices,orderReady,producerPreview,producerUpgradeCost,requirementProgress,retrieveItem,reviveSparseBoard,storeItem,tapProducer,upgradeProducer,automationLevel,automationInterval,setAutomation,autoProduce,setProductionMode,automaticPreview} from './core/engine.mjs';
 
-const KEY='grove-dispatch-v1';
+const KEY='pocket-foundry-v1';
 const $=s=>document.querySelector(s);
 const requestShelf=$('#requestShelf');
 const board=$('#board'),ordersEl=$('#orders'),sourcesEl=$('#sources'),storageEl=$('#storage'),collectionEl=$('#collectionGrid'),restorationMap=$('#restorationMap');
@@ -82,7 +82,7 @@ function rewardEffects(events){
   rewardFly('🪙',parcel.coins,coins,origin,20);
   rewardFly('✨',parcel.light,light,origin,110);
   // No energy currency in Dispatch.
-  const el=document.createElement('div');el.className='parcelPop';el.innerHTML='<small>3 DELIVERIES!</small><span>🎁</span><b>Forest Parcel</b><em>Bonus gifts dropped on the board</em>';
+  const el=document.createElement('div');el.className='parcelPop';el.innerHTML='<small>3 DELIVERIES!</small><span>🎁</span><b>Supply Crate</b><em>Bonus gifts dropped on the board</em>';
   document.body.appendChild(el);setTimeout(()=>el.classList.add('show'),20);setTimeout(()=>el.remove(),1650);
  }
  const upgraded=events.find(e=>e.type==='producer_upgraded');
@@ -165,10 +165,10 @@ function apply(r){
  const expanded=events.some(x=>x.type==='cell_unlocked');
  msg(
   events.some(x=>x.type==='order_completed')&&[3,10,20].includes(state.ordersCompleted)?`Auto crafting level ${automationLevel(state)} unlocked! Tap AUTO above the board.`:
-  events.some(x=>x.type==='milestone_completed')?'🌿 Restoration complete — gifts are growing on the board!':
-  events.some(x=>x.type==='forest_parcel')?'🎁 Forest Parcel! Bonus rewards and gifts dropped!':
+  events.some(x=>x.type==='milestone_completed')?'🌿 Expansion complete — gifts are growing on the board!':
+  events.some(x=>x.type==='forest_parcel')?'🎁 Supply Crate! Bonus rewards and gifts dropped!':
   events.some(x=>x.type==='producer_upgraded')?'🌳 Source upgraded — stronger drops unlocked!':
-  events.some(x=>x.type==='wisp_burst')?'✦ WISP RUSH! +2 Light and a bonus drop!':
+  events.some(x=>x.type==='wisp_burst')?'✦ PRODUCTION STREAK! +2 Light and a bonus drop!':
   events.some(x=>x.type==='order_completed')&&expanded?'📜 Order delivered — the forest pushed outward!':
   events.some(x=>x.type==='order_completed')?'📜 Order delivered — rewards added!':
   events.some(x=>x.type==='producer_unlocked')?'✨ A new source awakened!':
@@ -296,7 +296,7 @@ function tutorialState(){
   if(ready&&state.ordersCompleted===0)return {icon:'🎁',title:`${npc.name}'s request is ready!`,text:'Tap Deliver to send the items and collect the reward.',step:'3/3'};
   return {icon:'📜',title:`${npc.name} · ${o.title}`,text:`${o.narrative??npc.purpose} Build ${need}.`,step:'2/3'};
  }
- return {icon:'🌙',title:`Push into ${getFrontierName(state)}`,text:'Keep merging and restoring to reveal the next part of Grove Dispatch.',step:'EXPLORE'};
+ return {icon:'🌙',title:`Push into ${getFrontierName(state)}`,text:'Keep merging and restoring to reveal the next part of Pocket Foundry.',step:'EXPLORE'};
 }
 function renderRestorationMap(){
  restorationMap.innerHTML='';
@@ -316,7 +316,7 @@ function renderRestorationMap(){
   const el=document.createElement('button');el.type='button';
   el.className='mapZone'+(done===z.to-z.from+1?' complete':current?' current':unlocked?' unlocked':' locked');
   const next=MILESTONES[Math.max(z.from,state.milestoneIndex)]??MILESTONES[z.to];
-  el.innerHTML=`<span class="mapZoneIcon">${z.icon}</span><div><small>${done}/${z.to-z.from+1} RESTORED</small><b>${z.name}</b><em>${done===z.to-z.from+1?'Restored':current?(next?.title??'Explore'):'Locked'}</em></div><i></i>`;
+  el.innerHTML=`<span class="mapZoneIcon">${z.icon}</span><div><small>${done}/${z.to-z.from+1} RESTORED</small><b>${z.name}</b><em>${done===z.to-z.from+1?'Expandd':current?(next?.title??'Explore'):'Locked'}</em></div><i></i>`;
   el.disabled=!unlocked&&!current;
   if(current)el.addEventListener('click',()=>{closePanels();document.querySelector('.worldStrip')?.scrollIntoView({behavior:'smooth',block:'center'});});
   restorationMap.appendChild(el);
@@ -471,7 +471,7 @@ function render(){
  const currentWorld=Math.min(3,Math.floor(state.milestoneIndex/5));
  worldNodes.forEach((node,i)=>{node.classList.toggle('complete',i<currentWorld);node.classList.toggle('active',i===currentWorld);});
  activityMilestoneIcon.textContent=m?.icon??'🌳';
- activityMilestoneTitle.textContent=m?.title??'Forest Restored';
+ activityMilestoneTitle.textContent=m?.title??'Forest Expandd';
  activityMilestoneStep.textContent=`${state.milestoneIndex}/${MILESTONES.length}`;
  const visibleRequests=shelfOrders(state,selectedOrder);
  requestMiniCards.forEach((card,slot)=>{
@@ -489,11 +489,11 @@ function render(){
    return `<span class="shelfIngredient ${done?'done':''}" title="${d.name}">${itemArt(r.chain,r.tier)}<b>${Math.min(r.current,r.count)}/${r.count}</b></span>`;
   }).join('');
   card.querySelector('.requestMiniReward').textContent=`+${dispatchReward(state,o)} ◉`;
-  card.querySelector('.shelfStatus').textContent=state.ordersCompleted===0?(ready?'TAP TO DELIVER':'MERGE THE GLOWING SEEDS'):ready?`READY ×${(1+(dispatchCombo(state,o)-1)/10).toFixed(1)}`:o.kind==='special'?'COMMISSION':'BUILD';
+  card.querySelector('.shelfStatus').textContent=state.ordersCompleted===0?(ready?'TAP TO DELIVER':'MERGE THE METAL BLANKS'):ready?`READY ×${(1+(dispatchCombo(state,o)-1)/10).toFixed(1)}`:o.kind==='special'?'COMMISSION':'BUILD';
   const bonusEl=card.querySelector('.shelfBonus');bonusEl.hidden=!bonus;
   bonusEl.textContent=bonus?`◷ ${Math.max(1,Math.ceil((o.bonusUntil-Date.now())/60000))}m · +${bonus}`:'';
  });
- milestoneTitle.textContent=m?.title??'Trade Grove restored';
+ milestoneTitle.textContent=m?.title??'Machine Shop restored';
  if(m){
   const reqs=requirementProgress(state,m.requirements);
   milestoneReq.innerHTML=reqs.map(progressChip).join('')+`<span class="reqChip ${state.coins>=m.coinCost?'done':''}">🪙 <b>${state.coins}/${m.coinCost}</b></span><span class="reqChip ${state.forestLight>=m.lightRequired?'done':''}">✨ <b>${state.forestLight}/${m.lightRequired}</b></span>`;
@@ -518,7 +518,8 @@ function render(){
   const pips=Array.from({length:PRODUCER_MAX_LEVEL},(_,i)=>`<i class="${i<level?'on':''}"></i>`).join('');
   card.innerHTML=`<span class="sourceIcon">${producerArt(state,id)}</span><div class="sourceInfo"><b>${producerForm(state,id)} · Lv${level}</b><div class="sourcePips">${pips}</div><small>${p.name} · special every ${[16,14,12][producerStage(state,id)]} taps</small><div class="dropPreview">${preview.map(x=>{const d=itemDef(x.chain,x.tier);return `<span title="${d.name}${x.special?' · guaranteed special':''}">${itemArt(x.chain,x.tier)}${x.special?'<b>✦</b>':''}</span>`;}).join('')}</div></div><button class="sourceUpgradeBtn" type="button" ${maxed?'disabled':''}>${maxed?'MAX':`Upgrade<br><small>${cost.coins} 🪙 · ${cost.light} ✨</small>`}</button>`;
   card.querySelector('.sourceUpgradeBtn')?.addEventListener('click',e=>{e.stopPropagation();audio.unlock();apply(upgradeProducer(state,id));});
-  sourcesEl.appendChild(card);
+  if(automationLevel(state)){const mode=document.createElement('select');mode.className='machineMode';mode.setAttribute('aria-label',p.name+' automatic production mode');for(const [value,label] of [['speed','Speed · faster parts'],['quality','Quality · higher tier'],['focusA','Focus · '+CHAINS[p.chains[0]].name],['focusB','Focus · '+CHAINS[p.chains[1]].name]])mode.add(new Option(label,value));mode.value=state.productionModes?.[id]??'speed';mode.addEventListener('change',()=>apply(setProductionMode(state,id,mode.value)));const preview=document.createElement('div');preview.className='autoPreview';preview.innerHTML='<small>AUTO NEXT</small>'+automaticPreview(state,id).map(x=>itemArt(x.chain,x.tier)).join('');card.querySelector('.sourceInfo').append(mode,preview);}
+   sourcesEl.appendChild(card);
  }
 
  const item=selectedContent();
@@ -551,11 +552,11 @@ function render(){
     const d=itemDef(x.chain,x.tier);
     b.innerHTML=itemArt(x.chain,x.tier);
     b.title=`${d.name} · Tier ${x.tier+1}`;
-    b.setAttribute('aria-label',`Return ${d.name} from Backpack`);
+    b.setAttribute('aria-label',`Return ${d.name} from Storage`);
     b.addEventListener('click',()=>apply(retrieveItem(state,i)));
   }else{
     b.textContent='＋';
-    b.setAttribute('aria-label','Empty Backpack slot');
+    b.setAttribute('aria-label','Empty Storage slot');
     b.disabled=true;
   }
   storageEl.appendChild(b);
@@ -563,10 +564,10 @@ function render(){
 
  if(state.moves===0&&empties===0)hint.textContent='Start here: merge any glowing matching pair to create your first free space.';
  else if(selectedOrder)hint.textContent='Order selected — useful items are outlined. Build the missing tiers and deliver when READY appears.';
- else if(state.ordersCompleted===0)hint.textContent='Your first order is pinned above — merge the outlined pieces and keep the Wisp Rush meter moving.';
- else if(state.milestoneIndex===0)hint.textContent='Orders fund restoration. Keep one eye on the Current Restoration requirements above.';
- else if(empties<=1)hint.textContent='Space is tight — merge a pair or move a valuable singleton into the Backpack.';
- else hint.textContent='Choose your next goal: order rewards, vine targets, or the current restoration milestone.';
+ else if(state.ordersCompleted===0)hint.textContent='Your first order is pinned above — merge the outlined pieces and keep the Production Streak meter moving.';
+ else if(state.milestoneIndex===0)hint.textContent='Orders fund expansion. Keep one eye on the Current Expansion requirements above.';
+ else if(empties<=1)hint.textContent='Space is tight — merge a pair or move a valuable singleton into the Storage.';
+ else hint.textContent='Choose your next goal: order rewards, vine targets, or the current expansion milestone.';
 
  save();
 }

@@ -23,20 +23,20 @@ const {chromium}=require('playwright');
    await page.screenshot({path:`test-artifacts/initial-${width}.png`,fullPage:true});
    const board=await page.locator('#board').boundingBox();assert.ok(board.width>=Math.min(width-32,470));assert.ok(board.y+board.height<844,'board must fit mobile viewport');
    await page.locator('[data-index="28"]').tap();await page.locator('[data-index="35"]').tap();
-   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('grove-dispatch-v1')).mergeCount),1);
+   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('pocket-foundry-v1')).mergeCount),1);
    // Exercise pointer drag and its capture path, then an on-board producer.
    const a=await page.locator('[data-index="19"]').boundingBox(),b=await page.locator('[data-index="29"]').boundingBox();
    await page.mouse.move(a.x+a.width/2,a.y+a.height/2);await page.mouse.down();await page.mouse.move(b.x+b.width/2,b.y+b.height/2,{steps:8});await page.mouse.up();await page.waitForTimeout(350);
-   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('grove-dispatch-v1')).mergeCount),2);
+   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('pocket-foundry-v1')).mergeCount),2);
    await page.locator('[data-index="27"]').tap();
-   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('grove-dispatch-v1')).producerTapCounts.ancientTree),1);
+   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('pocket-foundry-v1')).producerTapCounts.ancientTree),1);
    await page.screenshot({path:`test-artifacts/mobile-${width}.png`,fullPage:true});
    await page.locator('[data-open-panel="sources"]').tap();assert.equal(await page.locator('#sources .source').count(),1);
    await page.locator('#sourcesPanel .panelHandle').tap();await page.locator('.gameDock [data-open-panel="orders"]').tap();assert.equal(await page.locator('#orders .order').count(),4);
-   await page.reload();assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('grove-dispatch-v1')).mergeCount),2);
+   await page.reload();assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('pocket-foundry-v1')).mergeCount),2);
    // First delivery needs one deliberate tap, no extra confirmation.
    await page.locator('#requestShelf .shelfRequest.ready').first().tap();
-   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('grove-dispatch-v1')).ordersCompleted),1);
+   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('pocket-foundry-v1')).ordersCompleted),1);
    assert.equal(await page.locator('#deliveryCoach').isVisible(),false);
    assert.equal(await page.locator('#requestShelf .shelfRequest:visible').count(),3);
    // A deterministic mature-save fixture checks all families, producers and request types.
@@ -51,7 +51,7 @@ const {chromium}=require('playwright');
     s.milestoneIndex=8;s.dispatchCombo=3;s.lastDispatchSlot=0;s.ordersCompleted=12;s.moves=20;s.energy=100;s.coins=2000;s.forestLight=200;
     const req=(id,slot,chain,tier,count,kind='normal')=>({id,slot,npc:slot,kind,title:'Fixture '+id,narrative:'Forest care.',label:'Request',requirements:[{chain,tier,count}],rewardCoins:30,rewardLight:2,rewardEnergy:4,bonusUntil:kind==='timed'?Date.now()+900000:null,bonusCoins:kind==='timed'?15:0});
     s.activeOrders=[req('build',0,'water',9,2),req('ready',1,'wood',0,1),req('build2',2,'magic',2,2),req('special',3,'relic',9,1,'special')];
-    s.nextOrderSerial=50;localStorage.setItem('grove-dispatch-v1',JSON.stringify(s));
+    s.nextOrderSerial=50;localStorage.setItem('pocket-foundry-v1',JSON.stringify(s));
    });
    await page.reload();await page.evaluate(()=>Promise.all([...document.images].map(i=>i.decode().catch(()=>{}))));
    assert.equal(await page.locator('img').evaluateAll(xs=>xs.filter(x=>!x.naturalWidth).length),0);
@@ -64,17 +64,17 @@ const {chromium}=require('playwright');
    
    await page.screenshot({path:`test-artifacts/families-${width}.png`,fullPage:true});
    await page.locator('.shelfRequest[data-order-id="ready"]').tap();
-   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('grove-dispatch-v1')).ordersCompleted),13);
-   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('grove-dispatch-v1')).dispatchCombo),4);
-   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('grove-dispatch-v1')).activeOrders.some(o=>o.id==='ready')),false);
+   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('pocket-foundry-v1')).ordersCompleted),13);
+   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('pocket-foundry-v1')).dispatchCombo),4);
+   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('pocket-foundry-v1')).activeOrders.some(o=>o.id==='ready')),false);
    await page.reload();
-   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('grove-dispatch-v1')).dispatchCombo),4);
+   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('pocket-foundry-v1')).dispatchCombo),4);
    // Real upgrade action changes the source silhouette and persists its new level.
    await page.locator('[data-open-panel="sources"]').tap();
    const sourceBefore=await page.locator('[data-index="60"] .workshopArt').getAttribute('src');
    await page.locator('#sources .sourceUpgradeBtn').first().tap();
    assert.notEqual(await page.locator('[data-index="60"] .workshopArt').getAttribute('src'),sourceBefore);
-   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('grove-dispatch-v1')).producerLevels.ancientTree),2);
+   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('pocket-foundry-v1')).producerLevels.ancientTree),2);
    assert.deepEqual(errors,[]);await page.close();
   }
  }finally{await browser.close();}

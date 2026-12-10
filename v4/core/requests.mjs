@@ -1,12 +1,12 @@
 import {MAX_TIER} from './catalog.mjs';
 
 export const RESIDENTS=[
- {name:'Mivra',role:'Canopy tender',face:'MV',purpose:'A sheltered place for the returning seedlings.'},
- {name:'Tovin',role:'Rootwright',face:'TV',purpose:'Repair the paths that connect our clearing.'},
- {name:'Sela',role:'Dew keeper',face:'SL',purpose:'Carry clean water and sound into the quiet grove.'},
- {name:'Nemm',role:'Memory keeper',face:'NM',purpose:'Keep a record of everything the forest remembers.'}
+ {name:'Repair Co.',role:'Local repair',face:'MV',purpose:'Spare parts for a local repair team.'},
+ {name:'Toolworks',role:'Machine shop',face:'TV',purpose:'Components for the machine shop.'},
+ {name:'Metro Works',role:'Infrastructure',face:'SL',purpose:'Parts for the city infrastructure.'},
+ {name:'Export House',role:'Export buyer',face:'NM',purpose:'Complete an export shipment.'}
 ];
-const titles=[['Seedling shelter','Canopy care','A place to grow'],['Trail repair kit','Rootwright supplies','Shelter fittings'],['Dusk collection','A visitor at dusk','Before the mist'],['Keeper commission','Restoration provisions','Archive commission']];
+const titles=[['Repair parts','Gear shipment','Maintenance kit'],['Tooling order','Workshop supplies','Machine fittings'],['City contract','Utility supply','Equipment order'],['Export contract','Industrial shipment','Bulk commission']];
 export function createRequest(s,slot,chains,now=Date.now()){
  const serial=s.nextOrderSerial++,stage=Math.floor(s.ordersCompleted/6);
  const tier=Math.min([2,4,5,8][slot],1+Math.floor(stage/2)+(slot>=2?1:0),MAX_TIER);
