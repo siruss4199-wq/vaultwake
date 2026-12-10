@@ -15,7 +15,8 @@ export function createRequest(s,slot,chains,now=Date.now()){
   const old=requirements.find(r=>r.chain===chain&&r.tier===tier);
   if(old)old.count+=count;else requirements.push({chain,tier,count});
  };
- const a=chains[(serial+slot)%chains.length],b=chains[(serial+slot+1)%chains.length];
+ const starter=serial===1&&slot===0&&s.ordersCompleted===0;
+ const a=starter?'leaf':chains[(serial+slot)%chains.length],b=chains[(serial+slot+1)%chains.length];
  add(a,slot===1?Math.max(1,tier-1):tier,slot===1?2:1);
  if(slot>=2)add(b,Math.max(1,tier-1));
  if(slot===3)add(chains[(serial+slot+2)%chains.length],Math.max(1,tier-2));

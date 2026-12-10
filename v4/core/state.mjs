@@ -6,10 +6,9 @@ export const OPEN_START=[18,19,20,21,26,27,28,29,34,35,36,37,42,43,44,45];
 export const STARTER_SEEDS=[28,35];
 export const TREE_INDEX=27;
 export const STARTING_ITEMS=[
- [18,'leaf',1],[19,'wood',0],[20,'leaf',2],[21,'wood',1],
- [26,'leaf',1],[28,'leaf',0],[29,'wood',0],[34,'leaf',2],
- [35,'leaf',0],[36,'wood',1],[37,'leaf',3],[42,'wood',2],
- [43,'leaf',4],[44,'wood',3],[45,'leaf',5]
+ [19,'wood',0],[20,'leaf',2],[21,'wood',1],
+ [28,'leaf',0],[29,'wood',0],[34,'leaf',2],
+ [35,'leaf',0],[36,'wood',1],[37,'leaf',3],[42,'wood',2]
 ];
 export const COBWEBS=[
  [10,'leaf',2],[11,'wood',1],[12,'leaf',3],[13,'wood',2],

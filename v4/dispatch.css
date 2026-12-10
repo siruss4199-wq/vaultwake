@@ -4,3 +4,6 @@
 @media(max-width:500px){.energyPill{min-width:0!important}.shelfStatus{font-size:9px!important}}
 
 #autoCraft{flex:none;border:1px solid #b28b4c;border-radius:6px;background:#f4e7cb;color:#604a28;font-size:10px;font-weight:800;padding:2px 5px;line-height:16px;white-space:nowrap}#autoCraft[aria-pressed=true]{background:#306347;color:white;border-color:#306347}.rushBar>div{min-width:15px;flex:1}
+
+/* First-session focus: one request, no second confirmation. */
+.dispatchIntro .requestShelfCards{grid-template-columns:1fr!important}.dispatchIntro .shelfRequest:not([hidden]){display:grid!important;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;min-height:0!important}.dispatchIntro .shelfRequest[hidden]{display:none!important}.dispatchIntro .shelfRequest .shelfStatus{font-size:11px!important;white-space:normal!important}.dispatchIntro .shelfRequest .shelfFooter{display:flex;flex-direction:column;align-items:flex-end}.dispatchIntro .shelfRequest .requestMiniItems{justify-content:center}.dispatchIntro .shelfRequest .shelfBonus{display:none!important}

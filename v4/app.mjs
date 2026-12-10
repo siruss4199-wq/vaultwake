@@ -164,7 +164,7 @@ function apply(r){
  haptic(big?[18,30,18]:10);
  const expanded=events.some(x=>x.type==='cell_unlocked');
  msg(
-  events.some(x=>x.type==='order_completed')&&[4,10,20].includes(state.ordersCompleted)?`Auto crafting level ${automationLevel(state)} unlocked! Tap AUTO above the board.`:
+  events.some(x=>x.type==='order_completed')&&[3,10,20].includes(state.ordersCompleted)?`Auto crafting level ${automationLevel(state)} unlocked! Tap AUTO above the board.`:
   events.some(x=>x.type==='milestone_completed')?'🌿 Restoration complete — gifts are growing on the board!':
   events.some(x=>x.type==='forest_parcel')?'🎁 Forest Parcel! Bonus rewards and gifts dropped!':
   events.some(x=>x.type==='producer_upgraded')?'🌳 Source upgraded — stronger drops unlocked!':
@@ -246,6 +246,7 @@ function selectionUseLabel(item){
  return hasMatch?'MATCH READY':'KEEP OR STORE';
 }
 function suggestedIndices(){
+ if(state.ordersCompleted===0&&state.cells[28]?.content?.chain==='leaf'&&state.cells[28]?.content?.tier===0&&state.cells[35]?.content?.chain==='leaf'&&state.cells[35]?.content?.tier===0)return new Set([28,35]);
  if(state.moves>=4)return new Set();
  const groups=new Map();
  state.cells.forEach((c,i)=>{
@@ -335,7 +336,9 @@ function tileAria(cell,i){
 }
 function render(){
  fillOrdersInPlace(state);
- if(state.moves>0&&(!selectedOrder||!state.activeOrders.some(o=>o.id===selectedOrder))){
+ document.body.classList.toggle('dispatchIntro',state.ordersCompleted===0);
+ if(state.ordersCompleted===0)selectedOrder=state.activeOrders.find(o=>o.slot===0)?.id??null;
+ else if(state.moves>0&&(!selectedOrder||!state.activeOrders.some(o=>o.id===selectedOrder))){
   selectedOrder=(state.activeOrders.find(o=>orderReady(state,o))??state.activeOrders[0])?.id??null;
  }
  board.innerHTML='';
@@ -477,7 +480,7 @@ function render(){
   const npc=requestNPC(o),prog=requirementProgress(state,o.requirements),ready=orderReady(state,o),bonus=requestBonus(o);
   card.dataset.orderId=o.id;card.dataset.kind=o.kind??'normal';card.classList.toggle('ready',ready);card.classList.toggle('active',selectedOrder===o.id);
   card.setAttribute('aria-pressed',String(selectedOrder===o.id));
-  card.setAttribute('aria-label',`${npc.name}: ${o.title}. ${prog.map(r=>itemText(r.chain,r.tier,r.count)+', '+Math.min(r.current,r.count)+' of '+r.count).join('; ')}. ${ready?(state.ordersCompleted?'Ready, tap to deliver':'Ready, select to confirm first delivery'):'Tap to focus'}. ${dispatchReward(state,o)} coins, ${o.rewardLight} light, combo ${dispatchCombo(state,o)}.`);
+  card.setAttribute('aria-label',`${npc.name}: ${o.title}. ${prog.map(r=>itemText(r.chain,r.tier,r.count)+', '+Math.min(r.current,r.count)+' of '+r.count).join('; ')}. ${ready?'Ready, tap to deliver':'Tap to focus'}. ${dispatchReward(state,o)} coins, ${o.rewardLight} light, combo ${dispatchCombo(state,o)}.`);
   card.querySelector('.requestMiniPortrait').innerHTML=requestFace(o);
   card.querySelector('.requestMiniName').textContent=npc.name;
   card.querySelector('.shelfKind').textContent=o.kind==='special'?'✦':'';
@@ -486,7 +489,7 @@ function render(){
    return `<span class="shelfIngredient ${done?'done':''}" title="${d.name}">${itemArt(r.chain,r.tier)}<b>${Math.min(r.current,r.count)}/${r.count}</b></span>`;
   }).join('');
   card.querySelector('.requestMiniReward').textContent=`+${dispatchReward(state,o)} ◉`;
-  card.querySelector('.shelfStatus').textContent=ready?`READY ×${(1+(dispatchCombo(state,o)-1)/10).toFixed(1)}`:o.kind==='special'?'COMMISSION':'BUILD';
+  card.querySelector('.shelfStatus').textContent=state.ordersCompleted===0?(ready?'TAP TO DELIVER':'MERGE THE GLOWING SEEDS'):ready?`READY ×${(1+(dispatchCombo(state,o)-1)/10).toFixed(1)}`:o.kind==='special'?'COMMISSION':'BUILD';
   const bonusEl=card.querySelector('.shelfBonus');bonusEl.hidden=!bonus;
   bonusEl.textContent=bonus?`◷ ${Math.max(1,Math.ceil((o.bonusUntil-Date.now())/60000))}m · +${bonus}`:'';
  });
@@ -499,9 +502,9 @@ function render(){
  progressBar.style.width=chapterProgress(state)+'%';
 
  playerLevel.textContent=String(Math.max(1,state.milestoneIndex+1));
- const auto=$('#autoCraft'),level=automationLevel(state),next=level===0?4:level===1?10:20;
- auto.textContent=level===0?`AUTO ${state.ordersCompleted}/4`:`AUTO ${state.autoEnabled?'ON':'OFF'} · L${level}`;
- auto.setAttribute('aria-pressed',String(!!state.autoEnabled));auto.title=level===0?'Deliver 4 orders to unlock auto crafting':level<3?`Automatic crafting. Next speed upgrade at ${next} deliveries`:'Maximum automation speed';
+ const auto=$('#autoCraft'),level=automationLevel(state),next=level===0?3:level===1?10:20;
+ auto.textContent=level===0?`AUTO ${state.ordersCompleted}/3`:`AUTO ${state.autoEnabled?'ON':'OFF'} · L${level}`;
+ auto.setAttribute('aria-pressed',String(!!state.autoEnabled));auto.title=level===0?'Deliver 3 orders to unlock auto crafting':level<3?`Automatic crafting. Next speed upgrade at ${next} deliveries`:'Maximum automation speed';
  energy.textContent='×'+(1+Math.max(0,(state.dispatchCombo??0)-1)/10).toFixed(1);energy.parentElement.title='Alternate clients to earn up to 40% more coins. Repeating a client resets the combo.';
  coins.textContent=state.coins;
  light.textContent=state.forestLight;
@@ -530,7 +533,7 @@ function render(){
 
  const focusedOrder=state.activeOrders.find(o=>o.id===selectedOrder);
  const focusedReady=!!focusedOrder&&orderReady(state,focusedOrder);
- const firstDelivery=focusedReady&&state.ordersCompleted===0&&state.moves>0;
+ const firstDelivery=false; // Direct delivery from the request card.
  completeOrderBtn.disabled=!focusedReady;
  completeOrderBtn.textContent=focusedReady?'Deliver →':'Need items';
  questRibbon.classList.toggle('ready-to-deliver',focusedReady);

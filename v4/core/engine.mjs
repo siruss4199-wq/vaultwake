@@ -280,7 +280,7 @@ export function validateState(s){
 
 // Automation is optional and only runs while the player is in the active game.
 // Preserve three empty cells for manual decisions; no offline accumulation.
-export function automationLevel(s){return s.ordersCompleted>=20?3:s.ordersCompleted>=10?2:s.ordersCompleted>=4?1:0;}
+export function automationLevel(s){return s.ordersCompleted>=20?3:s.ordersCompleted>=10?2:s.ordersCompleted>=3?1:0;}
 export function automationInterval(s){return [Infinity,4500,3000,1800][automationLevel(s)];}
-export function setAutomation(s,enabled){if(!automationLevel(s))return result(s,[],false,'Deliver 4 orders to unlock automatic crafting.');const n=cloneState(s);n.autoEnabled=!!enabled;return result(n);}
+export function setAutomation(s,enabled){if(!automationLevel(s))return result(s,[],false,'Deliver 3 orders to unlock automatic crafting.');const n=cloneState(s);n.autoEnabled=!!enabled;return result(n);}
 export function autoProduce(s){if(!s.autoEnabled||!automationLevel(s)||openEmptyIndices(s).length<=3)return result(s,[],false,'Automation paused.');const indices=producerIndices(s);if(!indices.length)return result(s,[],false,'No producers.');const cursor=s.autoCursor??0;const r=tapProducer(s,indices[cursor%indices.length]);if(r.ok){r.state.autoCursor=cursor+1;r.state.autoProduced=(s.autoProduced??0)+1;}return r;}

@@ -11,7 +11,8 @@ const {chromium}=require('playwright');
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.goto('http://127.0.0.1:8080/v4/');await page.waitForFunction(()=>document.querySelectorAll('#board .tile').length===64);
    await page.evaluate(()=>Promise.all([...document.images].map(i=>i.decode().catch(()=>{}))));
-   assert.equal(await page.locator('#requestShelf .shelfRequest:visible').count(),3);
+   assert.equal(await page.locator('#requestShelf .shelfRequest:visible').count(),1);
+   assert.equal(await page.locator('#board .suggested').count(),2);
    assert.equal(await page.locator('#questRibbon').isVisible(),false);
    assert.ok(await page.locator('#requestShelf .requestMiniReward').first().evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>=10),'legible reward size');
    assert.equal(await page.locator('.goalNav').isVisible(),false);
@@ -33,11 +34,11 @@ const {chromium}=require('playwright');
    await page.locator('[data-open-panel="sources"]').tap();assert.equal(await page.locator('#sources .source').count(),1);
    await page.locator('#sourcesPanel .panelHandle').tap();await page.locator('.gameDock [data-open-panel="orders"]').tap();assert.equal(await page.locator('#orders .order').count(),4);
    await page.reload();assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('grove-dispatch-v1')).mergeCount),2);
-   // Onboarding keeps the first delivery explicit rather than silently consuming items.
+   // First delivery needs one deliberate tap, no extra confirmation.
    await page.locator('#requestShelf .shelfRequest.ready').first().tap();
-   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('grove-dispatch-v1')).ordersCompleted),0);
-   await page.locator('#deliveryCoach #completeOrder').tap();
    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('grove-dispatch-v1')).ordersCompleted),1);
+   assert.equal(await page.locator('#deliveryCoach').isVisible(),false);
+   assert.equal(await page.locator('#requestShelf .shelfRequest:visible').count(),3);
    // A deterministic mature-save fixture checks all families, producers and request types.
    await page.evaluate(async()=>{
     const {createInitialState}=await import('/v4/core/state.mjs');
