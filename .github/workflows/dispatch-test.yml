@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/dispatch-core.test.mjs
+      - run: node --test tests/dispatch-core.test.mjs tests/v4-simulation.test.mjs
       - run: node --check v4/app.mjs
       - run: npm install --no-save playwright@1.62.1 && npx playwright install --with-deps chromium
       - run: |
