@@ -56,14 +56,14 @@ export function producerDrop(s,id,tap=s.producerTapCounts[id]??0){
 
 const M=(id,title,icon,coinCost,lightRequired,requirements,unlock=null)=>({id,title,icon,coinCost,lightRequired,requirements,unlock});
 export const MILESTONES=[
- M('garden','Wake the Garden','🌱',80,4,[['leaf',3,1],['wood',1,1]]),
- M('path','Clear the Old Path','🪵',130,7,[['leaf',3,1],['wood',2,1]]),
- M('well','Repair the Forest Well','🪣',190,10,[['leaf',4,1],['wood',2,1]],'moonSpring'),
+ M('garden','Open the Market Stall','🌱',45,2,[['leaf',2,1],['wood',1,1]]),
+ M('path','Build the Supply Road','🪵',80,4,[['leaf',3,1],['wood',1,1]]),
+ M('well','Open the Dewglass Workshop','🪣',120,6,[['leaf',3,1],['wood',2,1]],'moonSpring'),
  M('bridge','Repair the Bridge','🌉',280,14,[['leaf',4,1],['wood',3,1],['water',2,1]]),
  M('lanterns','Restore the Lanterns','🏮',390,19,[['water',3,1],['crystal',2,1]]),
  M('workshop','Rebuild the Workshop','🛠️',520,25,[['wood',4,1],['crystal',3,1]]),
  M('pond','Restore the Moon Pond','🌙',680,32,[['water',4,1],['crystal',3,1]]),
- M('shrine','Awaken the Shrine','⛩️',870,40,[['leaf',5,1],['water',4,1],['crystal',3,1]],'wispNest'),
+ M('shrine','Open the Export Loom','⛩️',650,34,[['leaf',4,1],['water',3,1],['crystal',3,1]],'wispNest'),
  M('archive','Open the Lost Archive','📚',1100,49,[['magic',2,1],['relic',2,1],['wood',4,1]]),
  M('observatory','Repair the Observatory','🔭',1380,59,[['magic',3,1],['crystal',4,1],['relic',2,1]]),
  M('cottage','Rebuild Mivra’s Cottage','🏡',1710,70,[['leaf',5,1],['wood',5,1],['magic',3,1]]),

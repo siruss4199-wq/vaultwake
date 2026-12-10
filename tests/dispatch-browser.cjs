@@ -57,7 +57,8 @@ const {chromium}=require('playwright');
    assert.equal(await page.locator('#requestShelf .shelfRequest:visible').count(),3);
    assert.equal(await page.locator('.shelfBonus:visible').count(),0);
    assert.equal(await page.locator('.shelfRequest[data-kind="special"]').count(),1);
-   await page.locator('.shelfRequest[data-order-id="build2"]').tap();
+   await page.locator('.gameDock [data-open-panel="orders"]').tap();
+   await page.locator('#orders .order').filter({hasText:'Fixture build2'}).tap();
    assert.equal(await page.locator('[data-index="42"]').evaluate(e=>e.classList.contains('wanted')),true);
    
    await page.screenshot({path:`test-artifacts/families-${width}.png`,fullPage:true});

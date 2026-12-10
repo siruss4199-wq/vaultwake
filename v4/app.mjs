@@ -5,7 +5,7 @@ import {CHAINS,MAX_TIER,COLLECTION_TOTAL,producerForm,producerStage,MILESTONES,P
 import {createInitialState,restore,serialize} from './core/state.mjs';
 import {platform} from './platform.mjs';
 import {audio} from './audio.mjs';
-import {chapterProgress,completeMilestone as finishMilestone,completeOrder as finishOrder,currentMilestone,fillOrdersInPlace,frontierName as getFrontierName,initializePlayableState,merge,milestoneReady,move,nextFrontierIndices,orderReady,producerPreview,producerUpgradeCost,requirementProgress,retrieveItem,reviveSparseBoard,storeItem,tapProducer,upgradeProducer} from './core/engine.mjs';
+import {chapterProgress,completeMilestone as finishMilestone,completeOrder as finishOrder,currentMilestone,fillOrdersInPlace,frontierName as getFrontierName,initializePlayableState,merge,milestoneReady,move,nextFrontierIndices,orderReady,producerPreview,producerUpgradeCost,requirementProgress,retrieveItem,reviveSparseBoard,storeItem,tapProducer,upgradeProducer,automationLevel,automationInterval,setAutomation,autoProduce} from './core/engine.mjs';
 
 const KEY='grove-dispatch-v1';
 const $=s=>document.querySelector(s);
@@ -164,6 +164,7 @@ function apply(r){
  haptic(big?[18,30,18]:10);
  const expanded=events.some(x=>x.type==='cell_unlocked');
  msg(
+  events.some(x=>x.type==='order_completed')&&[4,10,20].includes(state.ordersCompleted)?`Auto crafting level ${automationLevel(state)} unlocked! Tap AUTO above the board.`:
   events.some(x=>x.type==='milestone_completed')?'🌿 Restoration complete — gifts are growing on the board!':
   events.some(x=>x.type==='forest_parcel')?'🎁 Forest Parcel! Bonus rewards and gifts dropped!':
   events.some(x=>x.type==='producer_upgraded')?'🌳 Source upgraded — stronger drops unlocked!':
@@ -498,6 +499,9 @@ function render(){
  progressBar.style.width=chapterProgress(state)+'%';
 
  playerLevel.textContent=String(Math.max(1,state.milestoneIndex+1));
+ const auto=$('#autoCraft'),level=automationLevel(state),next=level===0?4:level===1?10:20;
+ auto.textContent=level===0?`AUTO ${state.ordersCompleted}/4`:`AUTO ${state.autoEnabled?'ON':'OFF'} · L${level}`;
+ auto.setAttribute('aria-pressed',String(!!state.autoEnabled));auto.title=level===0?'Deliver 4 orders to unlock auto crafting':level<3?`Automatic crafting. Next speed upgrade at ${next} deliveries`:'Maximum automation speed';
  energy.textContent='×'+(1+Math.max(0,(state.dispatchCombo??0)-1)/10).toFixed(1);energy.parentElement.title='Alternate clients to earn up to 40% more coins. Repeating a client resets the combo.';
  coins.textContent=state.coins;
  light.textContent=state.forestLight;
@@ -596,6 +600,10 @@ audio.bindPlatformMute(platform);
 render();
 platform.startGameplay?.();
 
+
+$('#autoCraft').addEventListener('click',()=>{const r=setAutomation(state,!state.autoEnabled);if(!r.ok){msg(r.reason);return;}state=r.state;render();msg(state.autoEnabled?'Auto crafting on — three spaces reserved.':'Auto crafting paused.');});
+let lastAuto=performance.now();
+setInterval(()=>{const now=performance.now();if(document.hidden||drag||selected!==null||gamePanels.some(p=>!p.hidden&&p.classList.contains('open'))||!state.autoEnabled){lastAuto=now;return;}if(now-lastAuto<automationInterval(state))return;lastAuto=now;const r=autoProduce(state);if(r.ok){state=r.state;render();}},500);
 
 // Refresh optional bonus labels without changing a request or consuming items.
 setInterval(()=>{if(!drag&&state.activeOrders.some(o=>o.kind==='timed'))render();},30000);
