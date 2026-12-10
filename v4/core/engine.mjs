@@ -186,11 +186,11 @@ function lockedByExpansion(s){
 export function nextFrontierIndices(s,count=3){return lockedByExpansion(s).slice(0,count);}
 export function frontierName(s){
  const explored=s.cells.filter(c=>c.terrain!=='locked').length;
- if(explored<34)return 'Mossy Verge';
- if(explored<42)return 'Moonlit Thicket';
- if(explored<50)return 'Whisper Grove';
- if(explored<58)return 'Ancient Hollow';
- return 'Heartwood Edge';
+ if(explored<34)return 'Loading Bay';
+ if(explored<42)return 'Machine Hall';
+ if(explored<50)return 'Assembly Wing';
+ if(explored<58)return 'Export Dock';
+ return 'Mega Factory';
 }
 function unlockBoardCellsInPlace(s,count,events,source='milestone'){
  for(const i of nextFrontierIndices(s,count)){
@@ -223,7 +223,7 @@ function unlockProducerInPlace(s,id,events){
  if(Number.isInteger(slot)){s.cells[slot].content={type:'producer',producerId:id};events.push({type:'producer_unlocked',producerId:id,index:slot});}
 }
 export function completeMilestone(s){
- const m=currentMilestone(s);if(!m)return result(s,[],false,'Lost Clearing chapter is complete.');
+ const m=currentMilestone(s);if(!m)return result(s,[],false,'Factory expansion is complete.');
  if(!milestoneReady(s,m))return result(s,[],false,'Milestone requirements are not ready.');
  const n=cloneState(s),events=[];consumeRequirementsInPlace(n,m.requirements);n.coins-=m.coinCost;n.completedMilestones.push(m.id);n.milestoneIndex++;
  unlockBoardCellsInPlace(n,3+(n.milestoneIndex%3===0?1:0),events,'milestone');unlockProducerInPlace(n,m.unlock,events);

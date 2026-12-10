@@ -165,14 +165,14 @@ function apply(r){
  const expanded=events.some(x=>x.type==='cell_unlocked');
  msg(
   events.some(x=>x.type==='order_completed')&&[3,10,20].includes(state.ordersCompleted)?`Auto crafting level ${automationLevel(state)} unlocked! Tap AUTO above the board.`:
-  events.some(x=>x.type==='milestone_completed')?'🌿 Expansion complete — gifts are growing on the board!':
+  events.some(x=>x.type==='milestone_completed')?'🌿 Expansion complete — new parts added to the board!':
   events.some(x=>x.type==='forest_parcel')?'🎁 Supply Crate! Bonus rewards and gifts dropped!':
   events.some(x=>x.type==='producer_upgraded')?'🌳 Source upgraded — stronger drops unlocked!':
   events.some(x=>x.type==='wisp_burst')?'✦ PRODUCTION STREAK! +2 Light and a bonus drop!':
-  events.some(x=>x.type==='order_completed')&&expanded?'📜 Order delivered — the forest pushed outward!':
+  events.some(x=>x.type==='order_completed')&&expanded?'📜 Order delivered — the factory expanded!':
   events.some(x=>x.type==='order_completed')?'📜 Order delivered — rewards added!':
-  events.some(x=>x.type==='producer_unlocked')?'✨ A new source awakened!':
-  events.some(x=>x.type==='cobweb_cleared')?'🕸️ Vines cleared — item recovered!':
+  events.some(x=>x.type==='producer_unlocked')?'✨ A new machine installed!':
+  events.some(x=>x.type==='cobweb_cleared')?'🕸️ Crate cleared — item recovered!':
   events.some(x=>x.type==='merged')?'✨ Merge complete!':
   events.some(x=>x.type==='produced'&&x.special)?'Special craft recovered!':
   events.some(x=>x.type==='produced')?'New craft produced':
@@ -302,12 +302,12 @@ function renderRestorationMap(){
  restorationMap.innerHTML='';
  mapSummary.textContent=`${state.milestoneIndex}/${MILESTONES.length} restored`;
  const zones=[
-  {name:'Mossy Verge',icon:'🌱',from:0,to:2},
-  {name:'Moonlit Thicket',icon:'⛲',from:3,to:5},
-  {name:'Whisper Grove',icon:'🌙',from:6,to:8},
-  {name:'Ancient Hollow',icon:'⛩️',from:9,to:11},
-  {name:'Heartwood Edge',icon:'🏛️',from:12,to:14},
-  {name:'Forest Heart',icon:'💜',from:15,to:17}
+  {name:'Loading Bay',icon:'🌱',from:0,to:2},
+  {name:'Machine Hall',icon:'⛲',from:3,to:5},
+  {name:'Assembly Wing',icon:'🌙',from:6,to:8},
+  {name:'Export Dock',icon:'⛩️',from:9,to:11},
+  {name:'Mega Factory',icon:'🏛️',from:12,to:14},
+  {name:'Mega Factory',icon:'💜',from:15,to:17}
  ];
  for(const z of zones){
   const done=Math.max(0,Math.min(z.to-z.from+1,state.milestoneIndex-z.from));
@@ -316,14 +316,14 @@ function renderRestorationMap(){
   const el=document.createElement('button');el.type='button';
   el.className='mapZone'+(done===z.to-z.from+1?' complete':current?' current':unlocked?' unlocked':' locked');
   const next=MILESTONES[Math.max(z.from,state.milestoneIndex)]??MILESTONES[z.to];
-  el.innerHTML=`<span class="mapZoneIcon">${z.icon}</span><div><small>${done}/${z.to-z.from+1} RESTORED</small><b>${z.name}</b><em>${done===z.to-z.from+1?'Expandd':current?(next?.title??'Explore'):'Locked'}</em></div><i></i>`;
+  el.innerHTML=`<span class="mapZoneIcon">${z.icon}</span><div><small>${done}/${z.to-z.from+1} RESTORED</small><b>${z.name}</b><em>${done===z.to-z.from+1?'Expanded':current?(next?.title??'Explore'):'Locked'}</em></div><i></i>`;
   el.disabled=!unlocked&&!current;
   if(current)el.addEventListener('click',()=>{closePanels();document.querySelector('.worldStrip')?.scrollIntoView({behavior:'smooth',block:'center'});});
   restorationMap.appendChild(el);
  }
 }
 function tileAria(cell,i){
- if(cell.terrain==='locked')return `${nextFrontierIndices(state,3).includes(i)?'Next to explore':'Unexplored'} forest cell ${i+1}`;
+ if(cell.terrain==='locked')return `${nextFrontierIndices(state,3).includes(i)?'Next to explore':'Unexplored'} factory slot ${i+1}`;
  if(cell.content?.type==='producer'){
   const p=PRODUCERS[cell.content.producerId];
   return `${producerForm(state,p.id)}. ${p.name} source, level ${state.producerLevels[p.id]}. Tap repeatedly to produce items.`;
@@ -471,7 +471,7 @@ function render(){
  const currentWorld=Math.min(3,Math.floor(state.milestoneIndex/5));
  worldNodes.forEach((node,i)=>{node.classList.toggle('complete',i<currentWorld);node.classList.toggle('active',i===currentWorld);});
  activityMilestoneIcon.textContent=m?.icon??'🌳';
- activityMilestoneTitle.textContent=m?.title??'Forest Expandd';
+ activityMilestoneTitle.textContent=m?.title??'Factory Expanded';
  activityMilestoneStep.textContent=`${state.milestoneIndex}/${MILESTONES.length}`;
  const visibleRequests=shelfOrders(state,selectedOrder);
  requestMiniCards.forEach((card,slot)=>{
@@ -493,7 +493,7 @@ function render(){
   const bonusEl=card.querySelector('.shelfBonus');bonusEl.hidden=!bonus;
   bonusEl.textContent=bonus?`◷ ${Math.max(1,Math.ceil((o.bonusUntil-Date.now())/60000))}m · +${bonus}`:'';
  });
- milestoneTitle.textContent=m?.title??'Machine Shop restored';
+ milestoneTitle.textContent=m?.title??'Factory complete';
  if(m){
   const reqs=requirementProgress(state,m.requirements);
   milestoneReq.innerHTML=reqs.map(progressChip).join('')+`<span class="reqChip ${state.coins>=m.coinCost?'done':''}">🪙 <b>${state.coins}/${m.coinCost}</b></span><span class="reqChip ${state.forestLight>=m.lightRequired?'done':''}">✨ <b>${state.forestLight}/${m.lightRequired}</b></span>`;
@@ -567,7 +567,7 @@ function render(){
  else if(state.ordersCompleted===0)hint.textContent='Your first order is pinned above — merge the outlined pieces and keep the Production Streak meter moving.';
  else if(state.milestoneIndex===0)hint.textContent='Orders fund expansion. Keep one eye on the Current Expansion requirements above.';
  else if(empties<=1)hint.textContent='Space is tight — merge a pair or move a valuable singleton into the Storage.';
- else hint.textContent='Choose your next goal: order rewards, vine targets, or the current expansion milestone.';
+ else hint.textContent='Choose your next goal: order rewards, blocked slots, or the current expansion milestone.';
 
  save();
 }
