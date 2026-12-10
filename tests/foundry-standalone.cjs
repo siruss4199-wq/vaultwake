@@ -1,0 +1,5 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const {pathToFileURL}=require('node:url');
+const {resolve}=require('node:path');
+(async()=>{const b=await chromium.launch();try{const p=await b.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});const errors=[];p.on('pageerror',e=>errors.push(e.message));await p.goto(pathToFileURL(resolve('dist/Pocket_Foundry.html')).href);await p.waitForFunction(()=>document.querySelectorAll('#board .tile').length===64);await p.evaluate(()=>Promise.all([...document.images].map(i=>i.decode().catch(()=>{}))));assert.equal(await p.locator('img').evaluateAll(xs=>xs.filter(x=>!x.naturalWidth).length),0);await p.locator('[data-index="28"]').tap();await p.locator('[data-index="35"]').tap();await p.locator('#requestShelf .shelfRequest.ready').first().tap();assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('pocket-foundry-v1')).ordersCompleted),1);assert.deepEqual(errors,[]);await p.screenshot({path:'test-artifacts/standalone.png',fullPage:true});}finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
