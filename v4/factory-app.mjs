@@ -94,7 +94,7 @@ function fitTool(k, cell) {
   const ev = r.events[0];
   if (commit(r)) {
     sfx('build'); tel.first('tool'); tel.log('tool', { line: viewLine, stage: k, tier: ev.tool.tier });
-    bump(stationEls[k]);
+    renderLine(0); bump(stationEls[k]);
     toast(`${stName(viewLine, k)} fitted with ${toolLabel(ev.tool)}${ev.returned ? ` · ${partName(ev.returned.fam, ev.returned.tier)} returned to the bench` : ''}.`);
   }
 }
@@ -731,6 +731,7 @@ function renderUI(fresh, popped) {
   $('pauseBtn').innerHTML = state.paused ? ICONS.play : ICONS.pause;
   $('pauseBtn').setAttribute('aria-label', state.paused ? 'Resume production' : 'Pause production');
   if (drawer) renderDrawer();
+  renderLine(0);
 }
 function updateBadge() {
   const pv = state.lines.reduce((n, _, i) => n + STAGES.filter(k => E.buildCheck(state, i, k).ready).length, 0) + MILESTONES.filter(m => E.milestoneProgress(state, m.id).ready).length;

@@ -251,6 +251,7 @@ async function tools(browser, mobile) {
   let s = await saved(page);
   assert.deepEqual(s.lines[0].tools.assembler, { fam: 'leaf', tier: 2 }, 'tool fitted');
   assert.equal(s.board.cells[7], null, 'part left the bench');
+  await page.waitForFunction(() => /\+20%/.test(document.querySelector('.pf-station[data-stage=assembler] .pf-tool').textContent));
   assert.ok(await page.locator('.pf-station[data-stage=assembler] .pf-tool').isVisible(), 'tool badge shown');
   assert.match(await page.locator('.pf-station[data-stage=assembler] .pf-tool').textContent(), /\+20%/);
   // a raw part is refused with an explanation; the machine card opens instead
