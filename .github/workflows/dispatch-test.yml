@@ -23,6 +23,8 @@ jobs:
       - name: PF2 core and simulation tests
         run: node --test tests/pf2-core.test.mjs
       - run: node --check v4/factory-app.mjs
+      - name: Toy Factory slice core tests
+        run: node --test tests/pf5-core.test.mjs
       - name: PF2 economy simulation report
         run: mkdir -p test-artifacts && node scripts/pf2-economy-sim.mjs 1800 3000 | tee test-artifacts/pf2-economy-1800s.txt
       - run: npm install --no-save playwright@1.62.1 esbuild@0.25.11 && npx playwright install --with-deps chromium
@@ -37,6 +39,16 @@ jobs:
           python3 -m http.server 8081 >/tmp/pf2-http.log 2>&1 &
           for i in $(seq 50); do curl -sf -o /dev/null http://127.0.0.1:8081/v4/machine.html && break; sleep 0.2; done
           PF_BASE=http://127.0.0.1:8081 node tests/pf2-browser.cjs
+      - name: Toy Factory slice build and browser checks
+        run: |
+          node scripts/build-v5.mjs
+          python3 -m http.server 8082 >/tmp/pf5-http.log 2>&1 &
+          for i in $(seq 50); do curl -sf -o /dev/null http://127.0.0.1:8082/v5/index.html && break; sleep 0.2; done
+          PF_BASE=http://127.0.0.1:8082 node tests/pf5-browser.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pocket-foundry-toy-factory-slice
+          path: dist/Pocket_Foundry_ToyFactory_v*.html
       - uses: actions/upload-artifact@v4
         with:
           name: pocket-foundry-v0.4.0

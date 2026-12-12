@@ -1,0 +1,35 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Concept C — Scrapyard Finds</title><style>
+*{box-sizing:border-box;margin:0} body{font-family:"Nunito",system-ui,sans-serif;background:#2a2016}
+.ph{width:390px;height:844px;margin:0 auto;position:relative;overflow:hidden;background:linear-gradient(#ffd89a,#f6c27a 14%,#d6a96b 15%,#c99a5c)}
+.sun{position:absolute;right:30px;top:20px;width:70px;height:70px;border-radius:50%;background:radial-gradient(#fff6c8,#ffd25a 60%,rgba(255,210,90,0) 72%)}
+.hud{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;z-index:5;font-weight:900}
+.pill{display:flex;align-items:center;gap:5px;background:#fff8e8;border-radius:18px;padding:3px 12px 3px 4px;font-size:18px;color:#6b3f1a;box-shadow:0 3px 0 #c9934f}.pill img{width:30px}
+.crane{position:absolute;top:30px;left:-10px;width:300px}
+.wanted{position:absolute;top:72px;right:16px;background:#fff8e8;border-radius:14px;padding:6px;box-shadow:0 4px 0 #c9934f;text-align:center;font-weight:900;color:#a4472a;font-size:12px;transform:rotate(3deg)}.wanted img{width:56px;display:block}
+.yard{position:absolute;left:10px;right:10px;top:220px;display:grid;grid-template-columns:repeat(var(--cols),1fr);gap:2px;padding:8px;border-radius:24px;background:#b98a52;box-shadow:inset 0 4px 10px rgba(0,0,0,.25)}
+.cell{aspect-ratio:1;border-radius:12px;background:radial-gradient(#d4aa70,#c49558);position:relative}
+.cell.alt{background:radial-gradient(#cfa368,#bd8e52)}
+.it{position:absolute;inset:-4%;width:108%;height:108%;object-fit:contain}
+.junk{inset:-12%;width:124%;height:124%;filter:saturate(.9)}
+.glow{box-shadow:0 0 0 3px #fff,0 0 16px #fff2a0}
+.spark{position:absolute;color:#fff;font-size:20px;text-shadow:0 0 8px #ffe36a}
+.bottom{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);display:flex;gap:10px}
+.bottom div{width:64px;height:64px;border-radius:18px;background:#fff8e8;box-shadow:0 4px 0 #c9934f;display:grid;place-items:center}.bottom img{width:56px}
+</style></head><body><div class="ph"><div class="sun"></div>
+<div class="hud"><div class="pill">🔍 23 finds</div><div class="pill"><img src="../assets/world-coin.webp">1,240</div></div>
+<img class="crane" src="../assets/world-crane.webp">
+<div class="wanted">WANTED<img src="../assets/power5.webp">+120</div>
+<div class="yard" id="b"></div>
+<div class="spark" style="left:150px;top:392px">✦</div><div class="spark" style="left:205px;top:428px;font-size:14px">✦</div>
+<div class="bottom"><div><img src="../assets/gen-toolbox.webp"></div><div><img src="../assets/gen-charger.webp"></div></div>
+</div><script src="mock.js"></script><script>
+board(document.getElementById('b'), [
+ 'J  J  J  J  J  J',
+ 'J  J  c2 J  J  J',
+ 'J  g2 g2 p1 J  J',
+ 'J  .  c3 .  J  J',
+ 'J  p2 .  g1 c1 J',
+ 'J  J  .  J  J  J',
+ 'J  J  J  J  J  J'], { glow: ['2,1', '2,2'] });
+</script></body></html>

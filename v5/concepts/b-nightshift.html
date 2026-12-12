@@ -1,0 +1,39 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Concept B — Night Shift</title><style>
+*{box-sizing:border-box;margin:0} body{font-family:"Nunito",system-ui,sans-serif;background:#0b1118}
+.ph{width:390px;height:844px;margin:0 auto;position:relative;overflow:hidden;background:radial-gradient(120% 60% at 50% 30%,#24364a,#0d1520 70%)}
+.ph::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,.025) 0 1px,transparent 1px 48px),repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 48px)}
+.hud{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;color:#dff8ff;font-weight:900;z-index:5}
+.pill{display:flex;align-items:center;gap:6px;background:rgba(0,0,0,.45);border:1px solid rgba(54,230,255,.5);border-radius:14px;padding:3px 12px 3px 4px;font-size:18px;box-shadow:0 0 12px rgba(54,230,255,.25)}.pill img{width:30px}
+.stations{position:absolute;top:58px;left:0;right:0;display:flex;justify-content:space-around}
+.st{width:118px;text-align:center;position:relative}.st img.h{width:118px;filter:brightness(.85) saturate(1.2)}
+.screen{position:absolute;top:-6px;left:50%;transform:translateX(-50%);background:#071a22;border:2px solid #36e6ff;border-radius:10px;padding:2px 4px;display:flex;box-shadow:0 0 14px rgba(54,230,255,.6)}.screen img{width:38px}
+.screen.hot{border-color:#7cff8a;box-shadow:0 0 18px rgba(124,255,138,.8)}
+.grid{position:absolute;left:14px;right:14px;top:222px;display:grid;grid-template-columns:repeat(var(--cols),1fr);gap:5px}
+.cell{aspect-ratio:1;border-radius:9px;background:linear-gradient(#1b2836,#141e29);box-shadow:inset 0 0 0 1px rgba(120,200,255,.12),inset 0 -3px 0 rgba(0,0,0,.35);position:relative}
+.it{position:absolute;inset:-4%;width:108%;height:108%;object-fit:contain;filter:drop-shadow(0 0 6px rgba(120,220,255,.25)) brightness(1.05)}
+.glow{box-shadow:0 0 0 2px #36e6ff,0 0 18px #36e6ff}
+.belt{position:absolute;left:-30px;right:-30px;bottom:66px;height:96px}.belt img.b{width:100%;height:100%;object-fit:cover;filter:brightness(.7)}
+.belt .ri{position:absolute;top:8px;width:60px;filter:drop-shadow(0 4px 4px rgba(0,0,0,.5))}
+.arrow{position:absolute;bottom:170px;left:50%;transform:translateX(-50%);color:#36e6ff;font-weight:900;letter-spacing:.2em;font-size:12px;text-shadow:0 0 8px #36e6ff}
+.dock{position:absolute;bottom:10px;left:12px;right:12px;height:46px;border-radius:14px;background:rgba(0,0,0,.4);border:1px solid rgba(54,230,255,.3)}
+</style></head><body><div class="ph">
+<div class="hud"><div class="pill">⚡ SHIFT 2 · 03:12</div><div class="pill"><img src="../assets/world-coin.webp">1,240</div></div>
+<div class="stations">
+ <div class="st"><img class="h" src="../assets/world-hopper.webp"><div class="screen hot"><img src="../assets/gear3.webp"></div></div>
+ <div class="st"><img class="h" src="../assets/world-hopper.webp"><div class="screen"><img src="../assets/power4.webp"></div></div>
+ <div class="st"><img class="h" src="../assets/world-hopper.webp"><div class="screen"><img src="../assets/crate5.webp"></div></div></div>
+<div class="grid" id="b"></div>
+<div class="arrow">▲ DRAG UP ▲</div>
+<div class="belt"><img class="b" src="../assets/world-belt.webp">
+ <img class="ri" style="left:60px" src="../assets/gear1.webp"><img class="ri" style="left:140px" src="../assets/power1.webp"><img class="ri" style="left:225px" src="../assets/crate1.webp"><img class="ri" style="left:310px" src="../assets/gear1.webp"><img class="ri" style="left:390px" src="../assets/crate1.webp"></div>
+<div class="dock"></div>
+</div><script src="mock.js"></script><script>
+board(document.getElementById('b'), [
+ 'g2 .  c2 .  p2 .',
+ '.  g2 .  c3 .  p1',
+ 'p3 .  .  g1 .  .',
+ '.  c1 g3 .  c2 .',
+ '.  .  .  p1 .  g4',
+ 'c2 .  p2 .  .  .'], { glow: ['0,0', '1,1'] });
+</script></body></html>

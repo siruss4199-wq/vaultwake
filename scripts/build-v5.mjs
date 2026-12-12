@@ -1,0 +1,21 @@
+// Offline single-file build of the Toy Factory slice: code, CSS and every
+// rendered WebP sprite inlined. Output: dist/Pocket_Foundry_ToyFactory_v<ver>.html
+import { readFileSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { build } from 'esbuild';
+import { VERSION } from '../v5/core.mjs';
+const root = resolve('v5');
+const assets = {};
+for (const f of readdirSync(resolve(root, 'assets'))) if (f.endsWith('.webp')) assets[f.slice(0, -5)] = 'data:image/webp;base64,' + readFileSync(resolve(root, 'assets', f)).toString('base64');
+const result = await build({ entryPoints: [resolve(root, 'game.mjs')], bundle: true, write: false, format: 'iife', target: 'es2020', minify: true });
+let html = readFileSync(resolve(root, 'index.html'), 'utf8');
+html = html.replace('<link rel="stylesheet" href="game.css">', () => '<style>' + readFileSync(resolve(root, 'game.css'), 'utf8') + '</style>');
+html = html.replace(/src="assets\/([\w-]+)\.webp"/g, (_, k) => { if (!assets[k]) throw Error('missing asset ' + k); return `src="${assets[k]}"`; });
+const code = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
+const tag = '<script type="module" src="game.mjs"></script>';
+if (!html.includes(tag)) throw Error('entry script tag not found');
+html = html.replace(tag, () => `<script>globalThis.PF_ASSETS=${JSON.stringify(assets)};</script><script>${code}</script>`);
+mkdirSync('dist', { recursive: true });
+const out = `dist/Pocket_Foundry_ToyFactory_v${VERSION}.html`;
+writeFileSync(out, html); writeFileSync('dist/Pocket_Foundry_ToyFactory.html', html);
+console.log('Toy Factory build:', out, Buffer.byteLength(html), 'bytes');

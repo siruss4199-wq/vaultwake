@@ -1,0 +1,45 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Concept A — Toy Factory</title><style>
+*{box-sizing:border-box;margin:0} body{font-family:"Baloo 2","Nunito",system-ui,sans-serif;background:#1e2a33}
+.ph{width:390px;height:844px;margin:0 auto;position:relative;overflow:hidden;background:linear-gradient(#9fd8ff 0,#d9f1ff 32%,#f4e6c8 33%,#ead6ad 100%)}
+.hud{position:absolute;top:12px;left:10px;right:10px;display:flex;justify-content:space-between;align-items:center;z-index:5}
+.lvl{display:flex;align-items:center;gap:6px}.star{width:40px;height:40px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe98a,#f2a81d 70%);border:3px solid #fff;box-shadow:0 3px 0 #c77d12,0 4px 8px rgba(0,0,0,.25);display:grid;place-items:center;font-weight:900;font-size:19px;color:#fff;text-shadow:0 2px 0 #b86d0c}
+.bar{width:92px;height:14px;border-radius:9px;background:rgba(255,255,255,.7);box-shadow:inset 0 2px 3px rgba(0,0,0,.2);overflow:hidden;border:2px solid #fff}.bar i{display:block;height:100%;width:62%;background:linear-gradient(#8ee36a,#3fb04a)}
+.coins{display:flex;align-items:center;gap:4px;background:rgba(28,40,52,.78);border-radius:20px;padding:3px 14px 3px 4px;color:#fff;font-weight:900;font-size:19px;border:2px solid rgba(255,255,255,.6)}.coins img{width:32px}
+.world{position:absolute;top:30px;left:-40px;width:470px;height:300px}.world img.d{width:470px;position:absolute;top:10px}
+.truck{position:absolute;width:150px;left:206px;top:178px}
+.smoke{position:absolute;width:26px;height:26px;border-radius:50%;background:rgba(255,255,255,.85);filter:blur(1px)}
+.order{position:absolute;z-index:4;background:#fff;border-radius:16px;padding:5px 7px;display:flex;gap:2px;box-shadow:0 4px 0 rgba(0,0,0,.12),0 6px 14px rgba(0,0,0,.18)}
+.order img{width:44px;height:44px}.order::after{content:"";position:absolute;bottom:-9px;left:24px;border:9px solid transparent;border-top-color:#fff;border-bottom:0}
+.order .ok{position:absolute;right:-8px;top:-8px;width:24px;height:24px;border-radius:50%;background:#3fb04a;color:#fff;font-weight:900;display:grid;place-items:center;border:2px solid #fff;font-size:14px}
+.order.ready{box-shadow:0 0 0 3px #7ee35a,0 6px 14px rgba(0,0,0,.2)}
+.tray{position:absolute;left:8px;right:8px;bottom:14px;padding:8px;border-radius:22px;background:linear-gradient(#a8703f,#7c4e27);box-shadow:inset 0 3px 0 rgba(255,255,255,.25),0 6px 0 #5b3719,0 10px 22px rgba(0,0,0,.3)}
+.grid{display:grid;grid-template-columns:repeat(var(--cols),1fr);gap:3px;padding:6px;border-radius:15px;background:#e9d7b2;box-shadow:inset 0 3px 6px rgba(0,0,0,.25)}
+.cell{aspect-ratio:1;border-radius:10px;background:#fbf1dc;position:relative;box-shadow:inset 0 -3px 0 rgba(150,110,60,.12)}.cell.alt{background:#f4e5c6}
+.it{position:absolute;inset:-3%;width:106%;height:106%;object-fit:contain;filter:drop-shadow(0 2px 0 rgba(0,0,0,.06))}
+.genCell{background:radial-gradient(circle,#fff7d6,#ffe39a)}.genCell::after{content:"";position:absolute;inset:0;border-radius:10px;box-shadow:inset 0 0 0 2px #f6c445}
+.myst{opacity:.95;filter:saturate(.8)}
+.glow{box-shadow:0 0 0 3px #fff,0 0 14px 4px #ffd34d;z-index:2}
+.hand{position:absolute;width:58px;z-index:6;font-size:46px;filter:drop-shadow(0 3px 2px rgba(0,0,0,.3))}
+.toast{position:absolute;left:50%;transform:translateX(-50%);top:322px;z-index:6;background:linear-gradient(#fff,#fff4d8);border-radius:18px;padding:6px 14px 6px 8px;display:flex;align-items:center;gap:6px;font-weight:900;color:#5a3a1a;box-shadow:0 5px 0 #e3c27a,0 8px 16px rgba(0,0,0,.2);font-size:15px}.toast img{width:40px}
+</style></head><body><div class="ph">
+<div class="hud"><div class="lvl"><div class="star">3</div><div class="bar"><i></i></div></div><div class="coins"><img src="../assets/world-coin.webp">1,240</div></div>
+<div class="world"><img class="d" src="../assets/world-diorama.webp"><img class="truck" src="../assets/world-truck.webp">
+<div class="smoke" style="left:160px;top:12px"></div><div class="smoke" style="left:150px;top:-10px;width:34px;height:34px;opacity:.7"></div><div class="smoke" style="left:189px;top:30px;width:20px;height:20px"></div></div>
+<div class="order ready" style="left:236px;top:160px"><img src="../assets/crate4.webp"><img src="../assets/gear3.webp"><div class="ok">✓</div></div>
+<div class="order" style="left:46px;top:188px"><img src="../assets/power3.webp"></div>
+<div class="toast"><img src="../assets/gear5.webp">New: Gearbox!</div>
+<div class="tray"><div class="grid" id="b"></div></div>
+<div class="hand" style="left:118px;top:560px">👆</div>
+</div><script src="mock.js"></script><script>
+board(document.getElementById('b'), [
+ 'c1 c1 .  p1 ?  g1 .',
+ 'Gl c2 c2 .  p1 g1 ?',
+ '.  c3 .  ?  .  g2 g2',
+ 'p2 .  g3 g3 .  Gt .',
+ '?  c1 .  .  c4 .  p2',
+ 'p1 Gc .  g4 .  ?  c3',
+ '.  p3 ?  .  c2 .  .',
+ 'g1 .  .  p2 .  ?  c1',
+ '?  ?  g2 .  ?  c2 .'], { glow: ['1,1', '1,2'] });
+</script></body></html>

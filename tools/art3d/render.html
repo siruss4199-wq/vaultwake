@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>art render</title>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+</head><body style="margin:0;background:#888">
+<script type="module">
+// Renders one sprite per job: consistent 3/4 camera, key + rim light, soft
+// contact shadow, transparent background. Driven by tools/art3d/render.cjs.
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { chains, generators } from './items.mjs';
+import * as world from './world.mjs';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.VSMShadowMap;
+document.body.appendChild(renderer.domElement);
+const pmrem = new THREE.PMREMGenerator(renderer);
+const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+function blobTex() {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  const gr = g.createRadialGradient(64, 64, 4, 64, 64, 64); gr.addColorStop(0, 'rgba(0,0,0,0.55)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.22)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c);
+}
+const BLOB = blobTex();
+
+// opts: size, elev (deg), yaw (deg), fill (0..1), ortho (bool), shadow (0..1)
+function renderObject(obj, opts = {}) {
+  const { size = 384, w = size, h = size, elev = 30, fill = 0.86, ortho = false, shadow = 1, exposure = 1.05, keyI = 2.4 } = opts;
+  renderer.setSize(w, h); renderer.toneMappingExposure = exposure;
+  const scene = new THREE.Scene(); scene.environment = env; scene.environmentIntensity = 0.85;
+  scene.add(obj);
+  obj.updateMatrixWorld(true);
+  const bb = new THREE.Box3(); const bbOf = () => { bb.makeEmpty(); obj.traverse(o => { if (o.isMesh && !o.userData.noBounds) bb.expandByObject(o); }); return bb; }; bbOf();
+  obj.position.y -= bb.min.y; obj.position.x -= (bb.min.x + bb.max.x) / 2; obj.position.z -= (bb.min.z + bb.max.z) / 2;
+  obj.updateMatrixWorld(true); bbOf();
+  const sz = bb.getSize(new THREE.Vector3()), ctr = bb.getCenter(new THREE.Vector3());
+  // key light from upper left front, warm rim from behind right, cool fill
+  const key = new THREE.DirectionalLight('#fff4e2', keyI); key.position.set(-3, 12, 5).multiplyScalar(Math.max(sz.x, sz.z, 1));
+  key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 6; key.shadow.blurSamples = 16; key.shadow.bias = -0.0004;
+  const sc = key.shadow.camera; const ext = Math.max(sz.x, sz.y, sz.z) * 1.6; Object.assign(sc, { left: -ext, right: ext, top: ext, bottom: -ext, near: 0.1, far: 200 }); sc.updateProjectionMatrix();
+  key.target.position.copy(ctr); scene.add(key, key.target);
+  const rim = new THREE.DirectionalLight('#ffd9a8', 1.6); rim.position.set(5, 4, -6); scene.add(rim);
+  const fillL = new THREE.DirectionalLight('#cfe3ff', 0.5); fillL.position.set(6, 2, 5); scene.add(fillL);
+  if (shadow) {
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(ext * 4, ext * 4), new THREE.ShadowMaterial({ opacity: 0.28 * shadow })); plane.rotation.x = -Math.PI / 2; plane.receiveShadow = true; scene.add(plane);
+    if (opts.blob !== false) { const blob = new THREE.Mesh(new THREE.PlaneGeometry(sz.x * 1.25, sz.z * 1.25), new THREE.MeshBasicMaterial({ map: BLOB, transparent: true, depthWrite: false, opacity: shadow })); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.002; scene.add(blob); }
+  }
+  const e = elev * Math.PI / 180;
+  const dir = new THREE.Vector3(0, Math.sin(e), Math.cos(e));
+  let cam;
+  const radius = bb.getBoundingSphere(new THREE.Sphere()).radius;
+  if (ortho) {
+    const a = w / h, half = radius * (1 / fill);
+    cam = new THREE.OrthographicCamera(-half * a, half * a, half, -half, 0.1, 500);
+    cam.position.copy(ctr).addScaledVector(dir, radius * 6); cam.lookAt(ctr);
+    if (opts.zoom) { cam.zoom = opts.zoom; cam.updateProjectionMatrix(); }
+  } else {
+    cam = new THREE.PerspectiveCamera(24, w / h, 0.1, 500);
+    const dist = radius / Math.sin((24 * Math.PI / 180) / 2) * (1 / fill);
+    cam.position.copy(ctr).addScaledVector(dir, dist); cam.lookAt(ctr);
+  }
+  renderer.render(scene, cam);
+  // tighten: project bbox corners and fit to a centred square crop is done by the caller (alpha trim)
+  return renderer.domElement.toDataURL('image/png');
+}
+
+window.jobs = {
+  item: (chain, tier) => renderObject(chains[chain][tier](), { elev: 26, exposure: 0.95 }),
+  gen: (id) => renderObject(generators[id](), { elev: 26, exposure: 0.95 }),
+  world: (id, o) => renderObject(world[id](), Object.assign({ ortho: true, elev: 32 }, world.opts?.[id] || {}, o || {})),
+  list: () => ({ chains: Object.fromEntries(Object.entries(chains).map(([k, v]) => [k, v.length])), gens: Object.keys(generators), world: Object.keys(world).filter(k => k !== 'opts') })
+};
+window.ready = true;
+</script></body></html>
