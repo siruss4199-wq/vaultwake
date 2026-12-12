@@ -10,11 +10,14 @@ Human playtest data: **none yet** — every gate below that needs testers is UNV
 | PF2-03 | Economy simulator `scripts/pf2-economy-sim.mjs`; quick sale removed; commissions added | coded + simulated | `docs/PF2_EXPERIMENTS.md`; no human C/A comparison yet |
 | PF2-04 | Art: original inline-SVG parts (4 families × 5 tiers), 3 machines × 4 levels with real moving mechanisms, tokens, icons; synthesized SFX | first pass coded | contact sheet `tools/contact-sheet.html`; needs owner art review on a real phone |
 | PF2-05 | Workshop (5x5, L3, stock assist), commissions | coded + tested | engine + browser tests; pacing unmeasured |
-| PF2-06 | Export bay (6x6, fluid/electronics, L4) coded; **line 2 not built** | partial | 6x6 layout test at 320x568 (cells ≥40px) |
+| PF2-06 | Export bay (6x6, fluid/electronics, L4) | coded + tested | 6x6 layout test at 320x568 (cells ≥40px) |
+| PF2-08 | v0.3 review: assist removed, tool sockets, player-chosen goals, no solved hints | coded + tested + simulated | E5/E7/E8; `tests/pf2-core.test.mjs` (30), `tests/pf2-browser.cjs` (tools mouse + touch) |
+| PF2-09 | Line B "kit line" (3 designs compared, kit chosen), Advanced floor, finite commission book | coded + tested + simulated | E6/E7; `scripts/pf2-line2-configs.mjs`; browser test `line B` |
+| PF2-10 | Save schema v2 + v1 migration | coded + tested | fixture `tests/fixtures/pf2-v1-save.json` in node + browser |
 | PF2-07 | Release QA, cover, platform review | open | owner approval required; nothing published |
 
 ## Next actions (in order)
-1. Owner / fresh testers play `Pocket_Foundry_Machine.html` (Gate 1: understand first machine, install < 30 s, first crate < 60 s). Collect the Settings → "Download playtest log" JSON.
-2. If Gate 1 passes: line 2 (independent buffers already supported by the engine) so content reaches 15–30 min.
-3. Art review on device; second art pass where silhouettes confuse (Gearbox vs Relay at 40px is the likeliest risk).
-4. Contract v2 (ship N Precision crates for a one-off bonus) only if testers lack mid-term goals.
+1. Owner / fresh testers play `Pocket_Foundry_v0.3.0.html` for 20–30 minutes and send the playtest log (Settings → Download playtest log). Key questions are in `docs/PF2_EXPERIMENTS.md` → Open questions.
+2. Measure real action pace from the logs. If players reach "all content" before ~20 min, add a Line B product or more Lv-4 cost. If they stall, lower the Second line cost.
+3. If testers miss tools, add a one-time pulse on a machine the first time a T2 part is made.
+4. Device art review of Line B silhouettes at 320 px; sound pass for Line B (bend, strap).

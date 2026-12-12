@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as C from '../v4/core/factory-config.mjs';
 import * as E from '../v4/core/factory-engine.mjs';
 import * as P from '../v4/core/factory-presentation.mjs';
+import fs from 'node:fs';
 
 const fresh = () => E.createFactoryState();
 const run = (s, ms) => { let ev = []; for (let t = 0; t < ms; t += 100) { const r = E.advanceFactory(s, 100); s = r.state; ev = ev.concat(r.events); } return { state: s, events: ev }; };
@@ -112,7 +113,7 @@ test('first crate arrives ~9 s after install and pays 5 G', () => {
   assert.equal(s.gates.firstCrate, true);
 });
 
-test('steady-state throughput equals min(press/stock, assembler, packer)', () => {
+test('steady-state throughput equals the factoryOutput model (Line A)', () => {
   const cases = [
     [{ press: 1, assembler: 1, packer: 1 }, 'standard', 18],
     [{ press: 1, assembler: 2, packer: 1 }, 'standard', 20],
@@ -122,8 +123,8 @@ test('steady-state throughput equals min(press/stock, assembler, packer)', () =>
     [{ press: 4, assembler: 4, packer: 4 }, 'standard', 60]
   ];
   for (const [slots, recipe, expect] of cases) {
-    assert.equal(E.theoreticalRate(slots, recipe), expect);
     let s = withPress(); s.lines[0].slots = { ...slots }; s.lines[0].recipeId = recipe;
+    assert.equal(E.factoryOutput(s).lines[0].rate, expect);
     s = run(s, 30000).state; // warm up
     const c0 = s.counters.crates;
     s = run(s, 120000).state;
@@ -132,11 +133,15 @@ test('steady-state throughput equals min(press/stock, assembler, packer)', () =>
   }
 });
 
-test('spec income examples', () => {
-  assert.equal(E.theoreticalIncome({ press: 1, assembler: 1, packer: 1 }, 'standard'), 90);
-  assert.equal(E.theoreticalIncome({ press: 1, assembler: 2, packer: 1 }, 'standard'), 100);
-  assert.equal(E.theoreticalIncome({ press: 1, assembler: 2, packer: 1 }, 'precision'), 96);
-  assert.equal(E.theoreticalIncome({ press: 2, assembler: 1, packer: 1 }, 'precision'), 144);
+test('spec income examples and tool bonus', () => {
+  const inc = (slots, recipeId, tools) => { const s = withPress(); return E.factoryOutput(s, [{ line: 0, slots, recipeId, tools }]).income; };
+  assert.equal(inc({ press: 1, assembler: 1, packer: 1 }, 'standard'), 90);
+  assert.equal(inc({ press: 1, assembler: 2, packer: 1 }, 'standard'), 100);
+  assert.equal(inc({ press: 1, assembler: 2, packer: 1 }, 'precision'), 96);
+  assert.equal(inc({ press: 2, assembler: 1, packer: 1 }, 'precision'), 144);
+  // a T2 tool (+20%) on the 18/min assembler lifts it to 21.6 (press 24, packer 20 -> 20 limit)
+  assert.equal(inc({ press: 1, assembler: 1, packer: 1 }, 'standard', { assembler: { fam: 'leaf', tier: 2 } }), 100);
+  assert.equal(C.durationUnits('A', 'press', 1, { fam: 'leaf', tier: 4 }), Math.round(C.UNITS_PER_MIN * 100 / (24 * 150)));
 });
 
 test('buffers never overflow, tokens conserved, blocked press does not burst', () => {
@@ -186,8 +191,12 @@ test('upgrade mid-job keeps remaining time, new rate applies next job', () => {
   const rem = s.lines[0].jobs.press.rem;
   put(s, 7, 'leaf', 2); put(s, 8, 'wood', 1); s.coins = 50;
   const r = E.build(s, 0, 'press');
+  assert.ok(r.ok);
   assert.equal(r.state.lines[0].jobs.press.rem, rem);
-  assert.equal(r.state.lines[0].jobs.press.dur, C.durationUnits('press', 1));
+  assert.equal(r.state.lines[0].jobs.press.dur, C.durationUnits('A', 'press', 1, null));
+  const next = run(r.state, 3000).state;
+  assert.equal(next.lines[0].jobs.press.dur, C.durationUnits('A', 'press', 2, null));
+  assert.ok(r.state.lastBuild && r.state.lastBuild.level === 2, 'build feedback recorded');
 });
 
 test('pause does not advance; long frames are clamped (no catch-up)', () => {
@@ -225,7 +234,7 @@ test('two lines run independently', () => {
   assert.equal(s.lines[1].goods.length, 0);
 });
 
-test('milestones: workshop requires two upgraded stages and 12 crates, expands to 5x5', () => {
+test('milestones: workshop requires two upgraded stages and 12 crates, expands to 5x5, opens tools and bigger stock', () => {
   const s = withPress(2); s.lines[0].slots.assembler = 2; s.counters.crates = 11; s.coins = 200;
   assert.equal(E.buyMilestone(s, 'workshop').reason, 'requirements');
   s.counters.crates = 12;
@@ -235,12 +244,113 @@ test('milestones: workshop requires two upgraded stages and 12 crates, expands t
   assert.equal(r.state.board.size, 5);
   assert.equal(r.state.coins, 90);
   assert.equal(E.buyMilestone(r.state, 'workshop').reason, 'done');
-  // old cells all still active after expansion
   for (const c of E.activeCells(4)) assert.ok(E.activeCells(5).includes(c));
   for (const c of E.activeCells(5)) assert.ok(E.activeCells(6).includes(c));
-  const a = E.assist(r.state, 'leaf', 't1');
-  assert.ok(a.ok); assert.equal(E.countParts(a.state, 'leaf', 1), 1);
-  assert.equal(E.assist(s, 'leaf', 't1').reason, 'locked');
+  assert.equal(E.toolsUnlocked(s), false);
+  assert.equal(E.toolsUnlocked(r.state), true);
+  const st = E.stock(r.state, 'leaf');
+  assert.equal(st.events[0].cells.length, 3, 'three raw parts per tap after the workshop');
+  assert.ok(st.events[0].cells.every(c => st.state.board.cells[c].tier === 0), 'stock never hands out merged parts');
+});
+
+test('second line: unlock adds Line B; kits pull Standard goods from Line A', () => {
+  let s = withPress(1); s.lines[0].slots.assembler = 2; s.lines[0].slots.packer = 2;
+  Object.assign(s.gates, { firstCrate: true, precision: true, workshop: true, exportBay: true });
+  s.counters.crates = 90; s.counters.precision = 1; s.coins = 800;
+  const r = E.buyMilestone(s, 'secondLine');
+  assert.ok(r.ok);
+  s = r.state;
+  assert.equal(s.lines.length, 2);
+  assert.equal(s.lines[1].kind, 'B');
+  assert.equal(s.lines[1].recipeId, 'bracket');
+  assert.equal(E.nextModule(s, 1, 'press').cost, 0);
+  put(s, 7, 'leaf', 1); put(s, 8, 'wood', 1);
+  s = E.build(s, 1, 'press').state;
+  // Brackets: B is independent of A
+  let t = run(s, 60000).state;
+  assert.ok(t.counters.bracket > 0);
+  assert.equal(t.lines[1].intake.length, 0);
+  // Kits: A's Standard goods are routed to B's intake
+  s = E.setRecipe(s, 1, 'kit').state;
+  t = run(s, 90000).state;
+  assert.ok(t.counters.kit > 0, 'kits ship');
+  assert.ok(t.lines[1].intake.length <= C.INTAKE_CAP);
+  // Line A on Precision: no Standard goods, so the Kit Bench waits for A goods
+  let p = E.setRecipe(s, 0, 'precision').state;
+  p = run(p, 60000).state;
+  const k0 = p.counters.kit;
+  p = run(p, 60000).state;
+  assert.equal(p.counters.kit, k0, 'no kits without Standard goods from A');
+  assert.equal(E.stageStatus(p, 1, 'assembler'), 'starved');
+  assert.equal(E.starvedOn(p, 1, 'assembler'), 'feed');
+  assert.equal(E.factoryOutput(p).lines[1].rate, 0);
+  assert.equal(P.statusText('assembler', 'starved', 'feed'), 'Needs A goods');
+});
+
+test('two-line model matches measured throughput', () => {
+  const cases = [
+    [{ press: 2, assembler: 2, packer: 2 }, { press: 1, assembler: 1, packer: 1 }, 'kit'],
+    [{ press: 4, assembler: 4, packer: 2 }, { press: 2, assembler: 2, packer: 2 }, 'kit'],
+    [{ press: 3, assembler: 3, packer: 3 }, { press: 2, assembler: 2, packer: 1 }, 'bracket']
+  ];
+  for (const [a, b, recipe] of cases) {
+    let s = withPress(); s.lines[0].slots = { ...a };
+    s.lines.push(E.createLine('B')); s.lines[1].slots = { ...b }; s.lines[1].recipeId = recipe; s.lines[1].installedAt = 0;
+    const model = E.factoryOutput(s);
+    s = run(s, 60000).state;
+    const c = [s.counters.standard, s.counters[recipe]];
+    s = run(s, 240000).state;
+    const got = [(s.counters.standard - c[0]) / 4, (s.counters[recipe] - c[1]) / 4];
+    assert.ok(Math.abs(got[0] - model.lines[0].rate) <= 0.75, `A ${got[0]} vs ${model.lines[0].rate}`);
+    assert.ok(Math.abs(got[1] - model.lines[1].rate) <= 0.75, `B ${got[1]} vs ${model.lines[1].rate}`);
+  }
+});
+
+test('tools: need workshop and tier 1+, swap back into the same cell, removable', () => {
+  let s = withPress(1);
+  put(s, 7, 'leaf', 2);
+  assert.equal(E.fitTool(s, 0, 'press', 7).reason, 'locked');
+  s.gates.workshop = true; s.board.size = 5;
+  put(s, 8, 'wood', 0);
+  assert.equal(E.fitTool(s, 0, 'press', 8).reason, 'tier');
+  assert.equal(E.fitTool(s, 0, 'press', 9).reason, 'empty');
+  let r = E.fitTool(s, 0, 'press', 7);
+  assert.ok(r.ok);
+  assert.deepEqual(r.state.lines[0].tools.press, { fam: 'leaf', tier: 2 });
+  assert.equal(r.state.board.cells[7], null);
+  assert.equal(E.stageRate(r.state.lines[0], 'press'), 28.8);
+  put(r.state, 7, 'wood', 3);
+  const sw = E.fitTool(r.state, 0, 'press', 7);
+  assert.equal(sw.state.lines[0].tools.press.tier, 3);
+  assert.deepEqual([sw.state.board.cells[7].fam, sw.state.board.cells[7].tier], ['leaf', 2], 'old tool returned');
+  const rm = E.removeTool(sw.state, 0, 'press');
+  assert.ok(rm.ok);
+  assert.equal(rm.state.lines[0].tools.press, null);
+  assert.equal(E.countParts(rm.state, 'wood', 3), 1);
+  assert.equal(E.fitTool(s, 0, 'assembler', 7).ok, true, 'any built machine takes a tool');
+  assert.ok(E.validateState(structuredClone(rm.state)));
+});
+
+test('targets: player picks any machine; build clears it; goal follows the pick', () => {
+  let s = withPress(1); s.gates.firstCrate = true; s.counters.crates = 1;
+  const g0 = P.nextGoal(s);
+  assert.equal(g0.kind, 'build');
+  assert.equal(g0.tracked, false);
+  const r = E.setTarget(s, 0, 'packer');
+  assert.ok(r.ok);
+  const g = P.nextGoal(r.state);
+  assert.equal(g.stage, 'packer'); assert.equal(g.tracked, true);
+  assert.equal(E.setTarget(r.state, 0, 'packer').reason, 'same');
+  const pv = P.upgradePreview(r.state, 0, 'packer');
+  assert.equal(pv.rateBefore, 20); assert.equal(pv.rateAfter, 32);
+  put(r.state, 7, 'leaf', 1); put(r.state, 8, 'wood', 2); r.state.coins = 45;
+  const b = E.build(r.state, 0, 'packer');
+  assert.ok(b.ok);
+  assert.equal(b.state.target, null);
+  assert.match(P.buildFeedback(b.state, b.state.lastBuild), /unchanged/, 'no-gain upgrade is explained after the fact');
+  let a = withPress(1); a.gates.firstCrate = true; put(a, 7, 'leaf', 1); put(a, 8, 'wood', 1); a.coins = 35;
+  const ab = E.build(a, 0, 'assembler');
+  assert.match(P.buildFeedback(ab.state, ab.state.lastBuild), /90 → 100 G\/min/);
 });
 
 test('presentation: tutorial guides merge then build; goal follows state', () => {
@@ -249,47 +359,75 @@ test('presentation: tutorial guides merge then build; goal follows state', () =>
   const m = E.act(s, 14, 15).state;
   assert.equal(P.guidance(m).cta, true);
   assert.equal(P.nextGoal(m).chk.ready, true);
-  // deviating: player stocks pins first — guidance still points at the pair
   const d = E.stock(s, 'wood').state;
   assert.deepEqual(P.guidance(d).cells, [14, 15]);
-  const pv = P.upgradePreview({ ...withPress(), gates: { ...fresh().gates, firstCrate: true } }, 0, 'assembler');
-  assert.equal(pv.before.income, 90); assert.equal(pv.after.income, 100);
-  const pk = P.upgradePreview({ ...withPress(), gates: { ...fresh().gates, firstCrate: true } }, 0, 'packer');
-  assert.ok(pk.note, 'packer-first shows no-gain explanation');
+  assert.equal(P.statusText('assembler', 'starved', 'frames'), 'Needs frames');
+  assert.equal(P.statusText('packer', 'idle'), 'Ready');
 });
 
-test('deterministic 10k random action fuzz keeps invariants', () => {
+test('deterministic 10k random action fuzz keeps invariants (two lines, tools, commissions)', () => {
   const rand = rng(20261212);
   let s = fresh();
-  s.coins = 0;
+  const ids = ['workshop', 'exportBay', 'secondLine', 'advancedFloor'];
   for (let i = 0; i < 10000; i++) {
     const cells = E.activeCells(s.board.size);
     const pick = () => cells[Math.floor(rand() * cells.length)];
+    const li = Math.floor(rand() * s.lines.length);
+    const stg = C.STAGES[Math.floor(rand() * 3)];
     const k = rand();
     let r;
-    if (k < 0.25) r = E.stock(s, s.families[Math.floor(rand() * s.families.length)]);
-    else if (k < 0.55) r = E.act(s, pick(), pick());
-    else if (k < 0.6) r = E.scrap(s, pick());
-    else if (k < 0.7) r = E.build(s, 0, C.STAGES[Math.floor(rand() * 3)]);
-    else if (k < 0.72) r = E.setRecipe(s, 0, rand() < 0.5 ? 'standard' : 'precision');
-    else if (k < 0.74) r = E.buyMilestone(s, rand() < 0.5 ? 'workshop' : 'exportBay');
-    else if (k < 0.75) r = E.assist(s, 'leaf', rand() < 0.5 ? 't0' : 't1');
+    if (k < 0.22) r = E.stock(s, s.families[Math.floor(rand() * s.families.length)]);
+    else if (k < 0.5) r = E.act(s, pick(), pick());
+    else if (k < 0.54) r = E.scrap(s, pick());
+    else if (k < 0.64) r = E.build(s, li, stg);
+    else if (k < 0.66) r = E.setRecipe(s, li, C.LINE_KINDS[s.lines[li].kind].products[Math.floor(rand() * 2)]);
+    else if (k < 0.69) r = E.buyMilestone(s, ids[Math.floor(rand() * 4)]);
+    else if (k < 0.71) r = E.fitTool(s, li, stg, pick());
+    else if (k < 0.72) r = E.removeTool(s, li, stg);
+    else if (k < 0.73) r = E.setTarget(s, li, stg);
+    else if (k < 0.74) r = rand() < 0.5 ? E.deliverCommission(s) : E.skipCommission(s);
     else r = E.advanceFactory(s, Math.floor(rand() * 400));
     s = r.state;
+    if (i % 997 === 0) s.coins += 400; // grant (tracked as earned) so late content is exercised
+    if (i % 997 === 0) s.counters.earned += 400;
     assert.ok(Number.isSafeInteger(s.coins) && s.coins >= 0);
     if (i % 250 === 0) assert.ok(E.validateState(structuredClone(s)), `invalid at ${i}`);
   }
   assert.ok(E.validateState(s));
   assert.equal(s.counters.earned - s.counters.spent, s.coins);
+  assert.ok(s.lines.length >= 1);
 });
 
-test('commissions: appear with workshop, exact parts, fixed reward, next after 10 crates, free skip', () => {
+test('same inputs give the same factory (determinism, two lines)', () => {
+  const play = () => { let s = withPress(2); s.lines.push(E.createLine('B')); s.lines[1].slots.press = 1; s.lines[1].recipeId = 'kit'; return run(s, 45000).state; };
+  assert.equal(E.serialize(play()), E.serialize(play()));
+});
+
+test('v1 save from 0.2 migrates to v2 with progress kept', () => {
+  const raw = fs.readFileSync(new URL('./fixtures/pf2-v1-save.json', import.meta.url), 'utf8');
+  const v1 = JSON.parse(raw);
+  const s = E.restore(raw);
+  assert.ok(s, 'restores');
+  assert.equal(s.schemaVersion, 2);
+  assert.equal(s.coins, v1.coins);
+  assert.equal(s.board.size, v1.board.size);
+  assert.equal(s.lines[0].kind, 'A');
+  assert.deepEqual(s.lines[0].slots, v1.lines[0].slots);
+  assert.equal(s.lines[0].jobs.press.rem, v1.lines[0].jobs.press.rem, 'job progress kept');
+  assert.equal(s.counters.crates, v1.counters.crates);
+  assert.ok(s.commission, 'pending commission kept');
+  const after = run(s, 10000).state;
+  assert.ok(E.validateState(structuredClone(after)));
+  if (after.commission) assert.ok(E.skipCommission(after).ok || E.skipCommission(after).reason === 'last');
+});
+
+test('commissions: finite deck, exact parts, income-scaled reward, growing gap, skip to back', () => {
   let s = withPress(2); s.lines[0].slots.assembler = 2; s.counters.crates = 12; s.coins = 110;
   s = E.buyMilestone(s, 'workshop').state;
   assert.ok(s.commission);
   const need = s.commission.need;
-  const value = need.reduce((n, [, t]) => n + C.partValue(t), 0);
-  assert.ok(s.commission.reward >= value * 1.1 && s.commission.reward <= value * 1.25, 'reward 10–25% over part value');
+  const base = C.commissionReward(need);
+  assert.equal(s.commission.reward, base + Math.round(E.factoryOutput(s).income * C.COMMISSION.incomeMinutes));
   assert.equal(E.deliverCommission(s).reason, 'parts');
   const free = E.freeCells(s);
   need.forEach(([fam, tier], i) => put(s, free[i], fam, tier));
@@ -298,16 +436,20 @@ test('commissions: appear with workshop, exact parts, fixed reward, next after 1
   assert.ok(r.ok);
   assert.equal(r.state.coins, coins + s.commission.reward);
   assert.equal(r.state.commission, null);
-  for (const [fam, tier] of need) assert.equal(E.countParts(r.state, fam, tier), E.countParts(s, fam, tier) - need.filter(n => n[0] === fam && n[1] === tier).length);
-  // no new one until 10 more crates ship
-  let t = r.state;
-  t = run(t, 5000).state;
+  assert.equal(r.state.deck.length, C.COMMISSION.deck.length - 1, 'card leaves the deck');
+  assert.equal(r.state.commissionAt, r.state.counters.crates + C.COMMISSION.gap(0));
+  let t = run(r.state, 5000).state;
   assert.equal(t.commission, null);
-  t = run(t, 60000).state;
-  assert.ok(t.commission, 'next commission after 10 crates');
+  t = run(t, 90000).state;
+  assert.ok(t.commission, 'next commission after the gap');
+  const card = t.commission.card;
   const sk = E.skipCommission(t);
   assert.ok(sk.ok && sk.state.commission && sk.state.coins === t.coins);
+  assert.notEqual(sk.state.commission.card, card);
+  assert.equal(sk.state.deck.at(-1), card, 'skipped card goes to the back');
   assert.ok(E.validateState(structuredClone(sk.state)));
+  // families not yet open are never drawn
+  assert.ok(sk.state.commission.need.every(([f]) => sk.state.families.includes(f)));
 });
 
 test('early guidance keeps pointing at the next useful merge or stock tap', () => {

@@ -1,92 +1,73 @@
 // Derived, read-only views for the UI. Pure functions of state.
-import { FAMILIES, PRODUCTS, STAGES, STAGE_NAMES, MODULE_NAMES, MILESTONES, partName, MAX_LEVEL } from './factory-config.mjs';
+// Design rule (v0.3): previews show what a machine itself will do, never which
+// upgrade is "best". Players learn the line from status lights and feedback.
+import { FAMILIES, PRODUCTS, STAGES, LINE_KINDS, MILESTONES, partName, effRate, TOOL_BONUS } from './factory-config.mjs';
 import {
-  activeCells, buildCheck, theoreticalRate, theoreticalIncome, bottleneck, milestoneProgress, countParts, freeCells, canMerge, planBuild
+  activeCells, buildCheck, milestoneProgress, countParts, freeCells, canMerge, planBuild, stageRate, nextModule
 } from './factory-engine.mjs';
 
-export const fmtRate = r => (Number.isInteger(r) ? String(r) : r.toFixed(1));
-export const needLabel = ([fam, tier]) => `${partName(fam, tier)}`;
-export const tierLabel = tier => `T${tier}`;
+export const fmtRate = r => (Number.isInteger(r) ? String(r) : r < 10 ? r.toFixed(1) : String(Math.round(r)));
+export const stageName = (s, lineIdx, stage) => LINE_KINDS[s.lines[lineIdx].kind].names[stage];
+export const moduleName = (s, lineIdx, stage, level) => LINE_KINDS[s.lines[lineIdx].kind].moduleNames[stage][level];
 
-// How to obtain a part: plain recipe text.
 export function partRecipe(fam, tier) {
   if (tier === 0) return `Tap ${FAMILIES[fam].short} stock`;
   return `Merge 2 × ${partName(fam, tier - 1)}`;
 }
-
-export function bestRecipe(s, slots) {
-  const ids = Object.keys(PRODUCTS).filter(id => !PRODUCTS[id].gate || s.gates[PRODUCTS[id].gate]);
-  return ids.reduce((a, b) => (theoreticalIncome(slots, b) > theoreticalIncome(slots, a) ? b : a));
-}
+export const toolLabel = tool => tool ? `${partName(tool.fam, tool.tier)} +${TOOL_BONUS[tool.tier]}%` : 'No tool';
 
 export function upgradePreview(s, lineIdx, stage) {
-  const line = s.lines[lineIdx];
   const chk = buildCheck(s, lineIdx, stage);
-  if (!chk.module) return { ...chk, before: null, after: null };
-  const before = { ...line.slots };
-  const after = { ...line.slots, [stage]: chk.module.level };
-  const recipe = line.recipeId;
-  const inc0 = theoreticalIncome(before, recipe), inc1 = theoreticalIncome(after, recipe);
-  const rate0 = theoreticalRate(before, recipe), rate1 = theoreticalRate(after, recipe);
-  let note = null;
-  if (inc1 <= inc0 && STAGES.every(k => after[k] > 0)) {
-    const limit = bottleneck(after, recipe).map(k => STAGE_NAMES[k]).join(' & ');
-    note = `No gain yet — ${limit} still limits the line. Prepares a later upgrade.`;
-  }
+  const line = s.lines[lineIdx];
+  if (!chk.module) return { ...chk };
+  const m = chk.module;
   return {
-    ...chk, recipe,
-    name: MODULE_NAMES[stage][chk.module.level],
-    before: { rate: rate0, income: inc0 },
-    after: { rate: rate1, income: inc1 },
-    note
+    ...chk,
+    name: moduleName(s, lineIdx, stage, m.level),
+    rateBefore: stageRate(line, stage),
+    rateAfter: effRate(line.kind, stage, m.level, line.tools[stage])
   };
 }
 
-const PLAIN = {
-  idle: 'Empty slot',
-  running: 'Working',
-  starved: 'Needs stock',
-  blocked: 'Output full',
-  paused: 'Paused'
-};
-export function statusText(stage, status) {
-  if (status === 'starved' && stage === 'packer') return 'Needs goods';
+const PLAIN = { idle: 'Empty slot', running: 'Working', starved: 'Needs stock', blocked: 'Output full', paused: 'Paused' };
+const STARVED = { goods: 'Needs goods', stock: 'Needs stock', frames: 'Needs frames', feed: 'Needs A goods' };
+export function statusText(stage, status, starved = null) {
+  if (status === 'starved' && starved) return STARVED[starved];
   if (status === 'idle' && stage !== 'press') return 'Ready';
   return PLAIN[status];
 }
 
-// The single next goal. Never forces a sequence: any open upgrade is allowed.
-export function nextGoal(s) {
-  const line = s.lines[0];
-  if (line.slots.press === 0) {
-    const chk = buildCheck(s, 0, 'press');
-    return { kind: 'build', stage: 'press', title: 'Build the Press', chk,
-      detail: chk.ready ? 'Gear + Bolt are ready. Install it to start the line.' : 'Needs a Gear and a Bolt.' };
-  }
-  if (s.counters.crates === 0) return { kind: 'wait', title: 'First crate on its way', detail: 'Watch the line: stock → goods → crate.' };
-  for (const m of MILESTONES) {
-    const p = milestoneProgress(s, m.id);
-    if (!p.done && p.met) return { kind: 'milestone', id: m.id, title: m.name, p, detail: p.affordable ? m.unlocks.join(' · ') : `Save up ${m.cost} G · ${m.unlocks[0]}` };
-  }
-  // Recommend the bottleneck's next module if its gate is open, else cheapest open module.
-  const open = STAGES.map(k => upgradePreview(s, 0, k)).filter(p => p.module && s.gates[p.module.gate]);
-  if (open.length) {
-    const bn = bottleneck(line.slots, line.recipeId);
-    const ranked = [...open].sort((a, b) => (bn.includes(b.module.stage) - bn.includes(a.module.stage)) || ((b.after.income - b.before.income) - (a.after.income - a.before.income)) || a.module.cost - b.module.cost);
-    const pick = ranked.find(p => p.ready) ?? ranked[0];
-    const stage = pick.module.stage;
-    const gain = pick.after.income - pick.before.income;
-    return { kind: 'build', stage, chk: pick, title: `${STAGE_NAMES[stage]} → Lv ${pick.module.level}`,
-      detail: gain > 0 ? `${fmtRate(pick.before.income)} → ${fmtRate(pick.after.income)} G/min` : (pick.note ?? '') };
-  }
-  const m = MILESTONES.find(x => !s.gates[x.id]);
-  if (m) { const p = milestoneProgress(s, m.id); return { kind: 'milestone', id: m.id, title: m.name, p, detail: p.rows.map(r => `${r.label} ${Math.min(r.have, r.need)}/${r.need}`).join(' · ') }; }
-  if (STAGES.every(k => line.slots[k] >= MAX_LEVEL)) return { kind: 'done', title: 'Line fully upgraded', detail: 'Switch products to tune your income. More floors are coming.' };
-  return { kind: 'done', title: 'Keep the line running', detail: 'More machines are coming in the next update.' };
+function buildGoal(s, lineIdx, stage, tracked) {
+  const pv = upgradePreview(s, lineIdx, stage);
+  const nm = stageName(s, lineIdx, stage);
+  const lvl = pv.module.level;
+  const title = lvl === 1 ? `Build the ${nm}` : `${nm} → Lv ${lvl}`;
+  const detail = lvl === 1 ? (lineIdx === 0 ? 'Gear + Bolt are all it takes.' : 'Starts Line B.') : `${nm} ${fmtRate(pv.rateBefore)} → ${fmtRate(pv.rateAfter)} per min`;
+  return { kind: 'build', line: lineIdx, stage, chk: pv, title, detail, tracked };
 }
 
-// Tutorial hint: which cells to highlight and one line of guidance.
-// Follows current state, so deviating never resets anything.
+// The single next goal: what the player chose to track, else the cheapest open
+// machine. Milestones take over once their requirements are met.
+export function nextGoal(s) {
+  if (s.lines[0].slots.press === 0) return buildGoal(s, 0, 'press', false);
+  if (s.counters.crates === 0) return { kind: 'wait', title: 'First crate on its way', detail: 'Watch the line: stock → goods → crate.' };
+  const b = s.lines.findIndex(l => l.kind === 'B');
+  if (b >= 0 && s.lines[b].slots.press === 0) return buildGoal(s, b, 'press', false);
+  for (const m of MILESTONES) {
+    const p = milestoneProgress(s, m.id);
+    if (!p.done && p.met) return { kind: 'milestone', id: m.id, title: m.name, p, detail: p.affordable ? m.unlocks.join(' · ') : `Save ${m.cost} G · ${m.unlocks[0]}` };
+  }
+  if (s.target && nextModule(s, s.target.line, s.target.stage)) return buildGoal(s, s.target.line, s.target.stage, true);
+  const open = [];
+  s.lines.forEach((_, i) => STAGES.forEach(k => { const c = buildCheck(s, i, k); if (c.module && s.gates[c.module.gate]) open.push({ i, k, cost: c.module.cost }); }));
+  if (open.length) { open.sort((a, z) => a.cost - z.cost || a.i - z.i); return buildGoal(s, open[0].i, open[0].k, false); }
+  const m = MILESTONES.find(x => !s.gates[x.id]);
+  if (m) { const p = milestoneProgress(s, m.id); return { kind: 'milestone', id: m.id, title: m.name, p, detail: p.rows.map(r => `${r.label} ${Math.min(r.have, r.need)}/${r.need}`).join(' · ') }; }
+  return { kind: 'done', title: 'Factory complete', detail: 'Every machine is at its top level. Tune tools and products for the best output.' };
+}
+
+// Tutorial hint: cells to highlight and one line of guidance. Follows the current
+// state, so deviating never resets anything.
 export function guidance(s, selected = null) {
   const line = s.lines[0];
   const cells = activeCells(s.board.size);
@@ -102,22 +83,19 @@ export function guidance(s, selected = null) {
     }
     return { text: `Tap ${FAMILIES[want].short} stock for parts.`, cells: [], stock: want };
   }
-  if (!freeCells(s).length && !cells.some(a => cells.some(b => canMerge(s, a, b)))) {
-    return { text: 'Workbench full — select a part and Scrap it to make room.', cells: [] };
+  if (!freeCells(s).length && !cells.some(a => cells.some(c => canMerge(s, a, c)))) {
+    return { text: 'Workbench full — select a part and Scrap it, or fit it as a tool.', cells: [] };
   }
-  // Early game: keep pointing at the single next useful action toward the goal.
-  if (s.counters.builds < 4) {
-    const g = nextGoal(s);
-    if (g.kind === 'build' && g.chk?.module && s.gates[g.chk.module.gate]) {
-      if (g.chk.ready) return { text: `Tap Build & Install to upgrade the ${STAGE_NAMES[g.stage]}.`, cells: [] };
-      const step = nextStep(s, g.chk.module.need);
-      if (step) return step;
-    }
+  const g = nextGoal(s);
+  const early = s.counters.builds < 4 || (g.kind === 'build' && g.chk.module.level === 1);
+  if (early && g.kind === 'build' && s.gates[g.chk.module.gate]) {
+    if (g.chk.ready) return { text: `Tap Build & Install for the ${stageName(s, g.line, g.stage)}.`, cells: [] };
+    const step = nextStep(s, g.chk.module.need);
+    if (step) return step;
   }
   return { text: null, cells: [] };
 }
 
-// The next merge (or stock tap) that makes progress toward an exact part list.
 export function nextStep(s, need) {
   const plan = planBuild(s, need);
   if (!plan.missing.length) return null;
@@ -134,3 +112,14 @@ export function findPair(s, fam, tier) {
   const cs = activeCells(s.board.size).filter(c => s.board.cells[c]?.fam === fam && s.board.cells[c]?.tier === tier);
   return cs.length >= 2 ? [cs[0], cs[1]] : null;
 }
+
+// Plain-language feedback after a build: what the line actually gained.
+export function buildFeedback(s, lb, label = null) {
+  if (!lb) return null;
+  const nm = label ?? `${stageName(s, lb.line, lb.stage)} Lv ${lb.level}`;
+  const d = lb.afterIncome - lb.beforeIncome;
+  if (lb.level === 1) return `${label ?? stageName(s, lb.line, lb.stage)} installed.`;
+  if (d > 0.01) return `${nm}: factory output ${fmtRate(lb.beforeIncome)} → ${fmtRate(lb.afterIncome)} G/min.`;
+  return `${nm} is faster, but output is unchanged — another machine is holding the line back.`;
+}
+export const productNote = id => `${PRODUCTS[id].price} G · ${PRODUCTS[id].note}`;

@@ -20,7 +20,7 @@ jobs:
         run: node --test tests/pf2-core.test.mjs
       - run: node --check v4/factory-app.mjs
       - name: PF2 economy simulation report
-        run: mkdir -p test-artifacts && node scripts/pf2-economy-sim.mjs 600 3000 | tee test-artifacts/pf2-economy-600s.txt
+        run: mkdir -p test-artifacts && node scripts/pf2-economy-sim.mjs 1800 3000 | tee test-artifacts/pf2-economy-1800s.txt
       - run: npm install --no-save playwright@1.62.1 esbuild@0.25.11 && npx playwright install --with-deps chromium
       - run: |
           python3 -m http.server 8080 >/tmp/dispatch-http.log 2>&1 &
@@ -34,8 +34,8 @@ jobs:
           PF_BASE=http://127.0.0.1:8081 node tests/pf2-browser.cjs
       - uses: actions/upload-artifact@v4
         with:
-          name: pocket-foundry-2-machine-html
-          path: dist/Pocket_Foundry_Machine.html
+          name: pocket-foundry-v0.3.0
+          path: dist/Pocket_Foundry_v*.html
       - uses: actions/upload-artifact@v4
         with:
           name: pocket-foundry-html

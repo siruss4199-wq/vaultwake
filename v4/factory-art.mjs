@@ -190,7 +190,9 @@ export const PART_KEYS = Object.keys(PARTS);
 // viewBox 0 0 120 96. Moving groups are driven by CSS custom properties that
 // the UI sets from real job progress: --ram (press), --arm (assembler),
 // --slide (packer), --spin (flywheel/rollers). No animation without a job.
-const plinth = (x = 8, w = 104) => `<path d="M${x} 80h${w}l6-5H${x + 6}Z" fill="#7b878b" stroke="${INK.iron}" stroke-width="1.5" stroke-linejoin="round"/><rect x="${x}" y="80" width="${w}" height="9" rx="1.5" fill="url(#pf-iron)" stroke="${INK.iron}" stroke-width="1.5"/>`;
+const plinth = (x = 8, w = 104) => `<path d="M${x} 80h${w}l6-5H${x + 6}Z" fill="#7b878b" stroke="${INK.iron}" stroke-width="1.5" stroke-linejoin="round"/><rect x="${x}" y="80" width="${w}" height="9" rx="1.5" fill="url(#pf-iron)" stroke="${INK.iron}" stroke-width="1.5"/>` +
+  `<path d="M${x + 2} 81.5h${w - 4}" stroke="#fff" stroke-width=".8" opacity=".18"/>` + [x + 5, x + w - 5].map(cx => `<circle cx="${cx}" cy="84.5" r="1.5" fill="#8d999d" stroke="${INK.iron}" stroke-width=".7"/>`).join('') +
+  `<path d="M${x + w / 2 - 9} 82.5h18v4h-18Z" fill="url(#pf-brass)" stroke="${INK.brass}" stroke-width=".7"/>`;
 const lamp = (x, y) => `<rect x="${x - 1.2}" y="${y}" width="2.4" height="6" fill="${INK.iron}"/><circle class="pf-lamp" cx="${x}" cy="${y}" r="3.4" stroke="${INK.iron}" stroke-width="1"/>`;
 const roller = (x, y, r = 4.5) => `<g class="pf-spin" style="transform-origin:${x}px ${y}px"><circle cx="${x}" cy="${y}" r="${r}" fill="url(#pf-steel)" stroke="${INK.steel}" stroke-width="1.2"/><path d="M${x - r + 1} ${y}h${2 * r - 2}" stroke="${INK.steel}" stroke-width="1"/></g>`;
 
@@ -242,10 +244,74 @@ function crateBody(x, y, s) {
   return `<g transform="translate(${x} ${y}) scale(${s})">${box(0, 6, 20, 14, 7, 'wood', { topFill: '#ecc690', sideFill: '#94653a' })}` +
     `<path d="M0 13h20M7 6v14M13 6v14" stroke="${INK.wood}" stroke-width="1" opacity=".55"/><path d="M0 6h3v3H0ZM17 6h3v3h-3ZM0 17h3v3H0ZM17 17h3v3h-3Z" fill="url(#pf-brass)"/></g>`;
 }
-export function machineSVG(stage, level) {
+// ---- Line B: frames and kits. Different silhouettes from Line A so the two
+// lines read apart at a glance: a long low press brake, a rotary kit table,
+// and a strapping arch over the conveyor.
+function brakeSVG(level) {
+  let b = plinth();
+  // side housings (C-frames)
+  b += box(10, 26, 14, 50, 6, 'sage') + box(94, 26, 14, 50, 6, 'sage');
+  b += `<path d="M14 34h6M14 40h6" stroke="${INK.sage}" stroke-width="1.2" opacity=".6"/>` + bolt(17, 70) + bolt(101, 70);
+  // lower beam with V-die
+  b += box(22, 64, 74, 10, 5, 'iron', { topFill: '#8c989c' }) + `<path d="M44 64l4-4h22l4 4" fill="url(#pf-steelDark)" stroke="${INK.iron}" stroke-width="1.2"/><path d="M55 60l4 3 4-3" fill="none" stroke="${INK.iron}" stroke-width="1.2"/>`;
+  // sheet on the die (flat at the top of the stroke, bent at the bottom)
+  b += `<g class="pf-sheetFlat"><path d="M38 59h42l3-2.4H41Z" fill="url(#pf-steel)" stroke="${INK.steel}" stroke-width="1"/></g>`;
+  b += `<g class="pf-sheetBent"><path d="M40 52L59 60L78 52" fill="none" stroke="${INK.steel}" stroke-width="3.2" stroke-linejoin="round"/><path d="M40 52L59 60L78 52" fill="none" stroke="#dfe6e7" stroke-width="1.4" stroke-linejoin="round"/></g>`;
+  // upper beam (ram) with punch
+  b += `<g class="pf-ram">${box(20, 30, 78, 12, 6, 'steel', { sideFill: '#8494a0' })}<path d="M50 42h18l-9 9Z" fill="url(#pf-steelDark)" stroke="${INK.steel}" stroke-width="1.2" stroke-linejoin="round"/><rect x="48" y="33" width="22" height="5" rx="1" fill="url(#pf-brass)" stroke="${INK.brass}" stroke-width="1"/></g>`;
+  // crown
+  b += box(8, 18, 102, 8, 7, 'iron', { topFill: '#7c898e' }) + bolt(14, 22) + bolt(104, 22);
+  if (level >= 2) b += `<g class="pf-spin" style="transform-origin:17px 12px"><circle cx="17" cy="12" r="8" fill="none" stroke="${INK.iron}" stroke-width="3.6"/><circle cx="17" cy="12" r="8" fill="none" stroke="url(#pf-steel)" stroke-width="2"/><path d="M9 12h16M17 4v16" stroke="${INK.steel}" stroke-width="1.4"/></g>`;
+  if (level >= 3) b += cylV(36, 2, 18, 4, 'brass', 'url(#pf-brassV)') + cylV(82, 2, 18, 4, 'brass', 'url(#pf-brassV)') + `<path d="M36 4h46" stroke="${INK.iron}" stroke-width="2.2"/>`;
+  if (level >= 4) b += `<path d="M24 46h70" stroke="#e7b04e" stroke-width="1.4" stroke-dasharray="3 3"/>${box(100, 52, 14, 12, 4, 'board')}<circle cx="105" cy="57" r="1.5" fill="#9fd3a9"/><circle cx="110" cy="57" r="1.5" fill="#df6b4a"/>` + lamp(59, 6);
+  return b;
+}
+function kitBenchSVG(level) {
+  let b = plinth();
+  b += box(16, 68, 88, 6, 5, 'wood', { topFill: 'url(#pf-wood)', sideFill: '#8a5d33' });
+  // rotary table: a flattened disc whose fixtures turn with the job (--spin)
+  b += `<ellipse cx="62" cy="66" rx="30" ry="10" fill="#4d585c" stroke="${INK.iron}" stroke-width="1.5"/>`;
+  b += `<g transform="translate(62 62) scale(1 .34)"><g class="pf-spin">` +
+    `<circle r="30" fill="url(#pf-steel)" stroke="${INK.steel}" stroke-width="3"/><circle r="8" fill="url(#pf-brass)" stroke="${INK.brass}" stroke-width="3"/>` +
+    [0, 90, 180, 270].map(a => `<g transform="rotate(${a})"><rect x="14" y="-6" width="12" height="12" rx="2" fill="${level >= 2 ? 'url(#pf-sage)' : 'url(#pf-steelDark)'}" stroke="${INK.iron}" stroke-width="2.4"/></g>`).join('') +
+    `</g></g>`;
+  // the kit being assembled: a bent frame plus a Line A good
+  b += `<g class="pf-workpiece"><path d="M52 54l6 4 6-4" fill="none" stroke="${INK.steel}" stroke-width="3" stroke-linejoin="round"/><path d="M52 54l6 4 6-4" fill="none" stroke="#e6ecec" stroke-width="1.2" stroke-linejoin="round"/>${box(62, 50, 9, 7, 3.5, 'sage')}</g>`;
+  b += armSVG(28, false, level);
+  if (level >= 3) b += armSVG(96, true, level);
+  // parts trays
+  b += `<g>${box(4, 58, 14, 8, 4, 'iron')}<path d="M7 57l3-2 3 2M11 57l3-2 3 2" fill="none" stroke="#dfe6e7" stroke-width="1.4"/></g>`;
+  if (level >= 2) b += `<g>${box(102, 58, 14, 8, 4, 'iron')}${box(104, 52, 5, 5, 2.5, 'sage')}${box(110, 52, 5, 5, 2.5, 'sage')}</g>`;
+  if (level >= 4) b += `<path d="M14 72V16h96v56" fill="none" stroke="#55646a" stroke-width="3"/><path d="M14 16l6-5h96l-6 5" fill="none" stroke="#55646a" stroke-width="2"/>` + lamp(62, 4);
+  return b;
+}
+function strapperSVG(level) {
+  let b = plinth();
+  b += `<rect x="6" y="64" width="108" height="9" rx="4.5" fill="#2d3639" stroke="${INK.iron}" stroke-width="1.5"/>`;
+  const rollers = level >= 2 ? [14, 30, 46, 62, 78, 94, 106] : [16, 60, 104];
+  b += rollers.map(x => roller(x, 68.5, 3.6)).join('');
+  // the kit rides through the arch and comes out strapped
+  b += `<g class="pf-crateRide">${kitBody(18, 42, 1)}<path class="pf-strapBand" d="M27 49v14M18 56h18" stroke="url(#pf-brassH)" stroke-width="2.2"/></g>`;
+  // strapping arch
+  b += `<path d="M42 64V22h30v42" fill="none" stroke="${INK.iron}" stroke-width="7" stroke-linejoin="round"/><path d="M42 64V22h30v42" fill="none" stroke="url(#pf-sage)" stroke-width="4.5" stroke-linejoin="round"/>`;
+  b += `<g class="pf-strapHead">${box(50, 24, 14, 7, 4, 'iron')}<rect x="54" y="31" width="6" height="4" fill="url(#pf-brass)"/></g>`;
+  // strap coil
+  b += `<g class="pf-spin" style="transform-origin:90px 34px"><circle cx="90" cy="34" r="9" fill="url(#pf-brass)" stroke="${INK.brass}" stroke-width="1.5"/><circle cx="90" cy="34" r="3" fill="url(#pf-iron)"/><path d="M90 25v4M90 39v4" stroke="${INK.brass}" stroke-width="1.2"/></g><path d="M81 34H72" stroke="url(#pf-brassH)" stroke-width="1.6"/>`;
+  if (level >= 3) b += `<g>${kitBody(92, 46, .7)}${kitBody(102, 46, .7)}</g>`;
+  if (level >= 2) b += `<path d="M42 22l-6-6M72 22l6-6" stroke="${INK.iron}" stroke-width="2"/>`;
+  if (level >= 4) b += cylV(57, 6, 20, 4, 'steel') + lamp(104, 12);
+  return b;
+}
+function kitBody(x, y, s) {
+  return `<g transform="translate(${x} ${y}) scale(${s})">${box(0, 6, 18, 15, 6, 'steel', { topFill: '#e3e9ea', sideFill: '#8a9aa0' })}` +
+    `<path d="M3 11l3 3 3-3" fill="none" stroke="${INK.steel}" stroke-width="1"/><rect x="10" y="10" width="6" height="5" fill="url(#pf-sage)" stroke="${INK.sage}" stroke-width=".8"/></g>`;
+}
+export function machineSVG(stage, level, kind = 'A') {
   if (level <= 0) return svg(`<path d="M10 84h100" stroke="#8b8273" stroke-width="2" stroke-dasharray="5 5"/><rect x="26" y="26" width="68" height="54" rx="6" fill="none" stroke="#8b8273" stroke-width="2" stroke-dasharray="6 5"/><path d="M60 42v22M49 53h22" stroke="#8b8273" stroke-width="3" stroke-linecap="round"/>`, '0 0 120 96', 'pf-machine empty');
-  const body = stage === 'press' ? pressSVG(level) : stage === 'assembler' ? assemblerSVG(level) : packerSVG(level);
-  return svg(body, '0 0 120 96', `pf-machine ${stage} lv${level}`);
+  const body = kind === 'B'
+    ? (stage === 'press' ? brakeSVG(level) : stage === 'assembler' ? kitBenchSVG(level) : strapperSVG(level))
+    : (stage === 'press' ? pressSVG(level) : stage === 'assembler' ? assemblerSVG(level) : packerSVG(level));
+  return svg(body, '0 0 120 96', `pf-machine ${stage} kind${kind} lv${level}`);
 }
 
 // ---------------------------------------------------------------- tokens & icons
@@ -253,7 +319,10 @@ export const tokenSVG = {
   stock: svg(`<path d="M3 9L13 5L21 8L11 12Z" fill="url(#pf-steel)" stroke="${INK.steel}" stroke-width="1"/><path d="M3 9L11 12V16L3 13Z" fill="#a3b0b5" stroke="${INK.steel}" stroke-width="1"/><path d="M11 12L21 8V12L11 16Z" fill="${EDGE.steel}" stroke="${INK.steel}" stroke-width="1"/>`, '0 0 24 20', 'pf-token'),
   standard: svg(box(4, 8, 13, 10, 5, 'sage') + `<path d="M4 13h13" stroke="${INK.sage}" stroke-width="1"/>`, '0 0 24 20', 'pf-token'),
   precision: svg(box(4, 8, 13, 10, 5, 'brass') + `<circle cx="10.5" cy="13" r="2.6" fill="none" stroke="${INK.brass}" stroke-width="1.2"/>`, '0 0 24 20', 'pf-token'),
-  crate: svg(crateBody(2, -3, 1), '0 0 30 24', 'pf-token')
+  crate: svg(crateBody(2, -3, 1), '0 0 30 24', 'pf-token'),
+  frame: svg(`<path d="M4 7l8 6 8-6" fill="none" stroke="${INK.steel}" stroke-width="4" stroke-linejoin="round"/><path d="M4 7l8 6 8-6" fill="none" stroke="#e6ecec" stroke-width="2" stroke-linejoin="round"/>`, '0 0 24 20', 'pf-token'),
+  bracket: svg(`<path d="M5 5v11h13" fill="none" stroke="${INK.copper}" stroke-width="5" stroke-linejoin="round"/><path d="M5 5v11h13" fill="none" stroke="url(#pf-copper)" stroke-width="3" stroke-linejoin="round"/><circle cx="5" cy="8" r="1" fill="${INK.copper}"/><circle cx="15" cy="16" r="1" fill="${INK.copper}"/>`, '0 0 24 20', 'pf-token'),
+  kit: svg(kitBody(3, -3, .9) + `<path d="M11 3v14" stroke="url(#pf-brassH)" stroke-width="1.6"/>`, '0 0 24 20', 'pf-token')
 };
 export const coinSVG = svg(`<circle cx="12" cy="13" r="9" fill="${EDGE.brass}"/><circle cx="11" cy="11.5" r="9" fill="url(#pf-brass)" stroke="${INK.brass}" stroke-width="1.2"/><path d="${gearPath(11, 11.5, 5.4, 4, 8, 1.8)}" fill="none" stroke="${INK.brass}" stroke-width="1" fill-rule="evenodd"/>`, '0 0 24 24', 'pf-coin');
 const icon = d => svg(`<path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`, '0 0 24 24', 'pf-icon');

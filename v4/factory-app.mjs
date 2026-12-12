@@ -1,15 +1,15 @@
 // Pocket Foundry 2.0 — DOM layer. All game rules live in core/factory-*.mjs.
 import {
-  SAVE_KEY, TELEMETRY_KEY, FAMILIES, STAGES, STAGE_NAMES, STAGE_ROLE, MODULE_NAMES, PRODUCTS, RATES, MILESTONES,
-  STOCK_CAP, GOODS_CAP, MAX_TIER, partName, ASSIST, COMMISSION
+  GAME_VERSION, SAVE_KEY, TELEMETRY_KEY, FAMILIES, STAGES, LINE_KINDS, PRODUCTS, MILESTONES,
+  STOCK_CAP, GOODS_CAP, INTAKE_CAP, MAX_TIER, TOOL_BONUS, partName, COMMISSION
 } from './core/factory-config.mjs';
 import * as E from './core/factory-engine.mjs';
-import { upgradePreview, nextGoal, guidance, statusText, fmtRate, partRecipe, bestRecipe } from './core/factory-presentation.mjs';
+import { upgradePreview, nextGoal, guidance, statusText, fmtRate, partRecipe, buildFeedback, productNote, toolLabel } from './core/factory-presentation.mjs';
 import { ART_DEFS, partSVG, machineSVG, tokenSVG, coinSVG, ICONS } from './factory-art.mjs';
 import { sfx, unlockAudio, setMuted } from './factory-audio.mjs';
 import { createTelemetry } from './factory-telemetry.mjs';
 
-const VERSION = 'pf2-slice-1';
+const VERSION = GAME_VERSION;
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const DEBUG = params.get('debug') === '1';
@@ -21,6 +21,9 @@ let scrapArmed = false;
 let deliverArmed = false;
 let drawer = null;
 let drawerFocus = null;
+let viewLine = 0;
+const K = i => LINE_KINDS[state.lines[i].kind];
+const stName = (i, k) => K(i).names[k];
 let dirty = false;
 let lastSave = 0;
 const tel = createTelemetry(TELEMETRY_KEY, VERSION);
@@ -55,6 +58,7 @@ function commit(r, { silentFail = false } = {}) {
 // ---------------------------------------------------------------- boot
 document.body.insertAdjacentHTML('afterbegin', ART_DEFS);
 $('coinIcon').innerHTML = coinSVG;
+$('verTag').textContent = 'v' + VERSION;
 $('dockBuildIcon').innerHTML = ICONS.build;
 $('dockMachIcon').innerHTML = ICONS.machines;
 $('dockSetIcon').innerHTML = ICONS.settings;
@@ -65,33 +69,71 @@ applyMotion();
 const stationEls = Object.fromEntries(STAGES.map(k => [k, document.querySelector(`.pf-station[data-stage="${k}"]`)]));
 const bufEls = { stock: document.querySelector('[data-buf=stock]'), goods: document.querySelector('[data-buf=goods]') };
 for (const k of STAGES) {
-  stationEls[k].innerHTML = `<span class="pf-prog"><i></i></span><span class="pf-mach"></span><span class="pf-cap"><span>${STAGE_NAMES[k]}</span><em></em></span><span class="pf-status"><i></i><span></span></span>`;
-  stationEls[k].addEventListener('click', () => { tel.input(); openDrawer('build', k); });
+  stationEls[k].innerHTML = `<span class="pf-prog"><i></i></span><span class="pf-mach"></span><span class="pf-tool" hidden></span><span class="pf-cap"><span></span><em></em></span><span class="pf-status"><i></i><span></span></span>`;
+  stationEls[k].addEventListener('click', () => { tel.input(); unlockAudio(); stationTap(k); });
 }
 for (const b of Object.values(bufEls)) b.innerHTML = Array.from({ length: 6 }, () => '<span></span>').join('') + '<b></b><i class="pf-segBelt"></i>';
 const beltEls = { press: bufEls.stock.querySelector('.pf-segBelt'), assembler: bufEls.goods.querySelector('.pf-segBelt'), packer: null };
+$('line').insertAdjacentHTML('beforeend', '<div class="pf-lineTabs" id="lineTabs" hidden></div><div class="pf-feed" id="feed" hidden></div>');
+
+// Tapping a machine: with a merged part selected, fit it as a tool; otherwise
+// make that machine the goal and open its card. The game never picks for you.
+function stationTap(k) {
+  const line = state.lines[viewLine];
+  const part = selected !== null ? state.board.cells[selected] : null;
+  if (part && E.toolsUnlocked(state) && line.slots[k] > 0 && part.tier >= 1) { fitTool(k, selected); return; }
+  if (part && E.toolsUnlocked(state) && part.tier === 0) toast('Raw parts cannot be tools — merge them first.');
+  const r = E.setTarget(state, viewLine, k);
+  if (r.ok) { commit(r); tel.log('target', { line: viewLine, stage: k }); }
+  openDrawer('build', viewLine + ':' + k);
+}
+function fitTool(k, cell) {
+  const r = E.fitTool(state, viewLine, k, cell);
+  if (!r.ok) { sfx('error'); toast(r.reason === 'no_machine' ? 'Build this machine first.' : r.reason === 'tier' ? 'Raw parts cannot be tools — merge them first.' : 'Tools unlock with the Workshop expansion.'); return; }
+  selected = null;
+  const ev = r.events[0];
+  if (commit(r)) {
+    sfx('build'); tel.first('tool'); tel.log('tool', { line: viewLine, stage: k, tier: ev.tool.tier });
+    bump(stationEls[k]);
+    toast(`${stName(viewLine, k)} fitted with ${toolLabel(ev.tool)}${ev.returned ? ` · ${partName(ev.returned.fam, ev.returned.tier)} returned to the bench` : ''}.`);
+  }
+}
+function bump(el) { el.classList.remove('installed'); void el.offsetWidth; el.classList.add('installed'); }
 
 // ---------------------------------------------------------------- line view (per frame)
-const view = { levels: {}, status: {}, buf: {}, coins: -1, spin: { press: 0, assembler: 0, packer: 0 }, stock: 0, goods: 0, income: '' };
+const view = { levels: {}, status: {}, buf: {}, coins: -1, spin: { press: 0, assembler: 0, packer: 0 }, stock: 0, goods: 0, income: '', line: -1, tools: {}, tabs: '', feed: '' };
 
 function renderLine(dt) {
-  const line = state.lines[0];
+  if (viewLine >= state.lines.length) viewLine = 0;
+  const line = state.lines[viewLine];
+  const out = E.factoryOutput(state);
+  if (view.line !== viewLine) { view.line = viewLine; view.levels = {}; view.status = {}; view.buf = {}; view.tools = {}; view.stock = line.stock; view.goods = line.goods.length; $('line').dataset.kind = line.kind; }
   for (const k of STAGES) {
     const el = stationEls[k];
     const lv = line.slots[k];
     if (view.levels[k] !== lv) {
       const was = view.levels[k];
       view.levels[k] = lv;
-      el.querySelector('.pf-mach').innerHTML = machineSVG(k, lv);
+      el.querySelector('.pf-mach').innerHTML = machineSVG(k, lv, line.kind);
+      el.querySelector('.pf-cap span').textContent = stName(viewLine, k);
       el.querySelector('.pf-cap em').textContent = lv ? `Lv ${lv}` : 'Empty';
-      el.setAttribute('aria-label', `${STAGE_NAMES[k]} ${lv ? 'level ' + lv : 'not built'}`);
-      if (was !== undefined && lv > was) { el.classList.remove('installed'); void el.offsetWidth; el.classList.add('installed'); }
+      el.setAttribute('aria-label', `${stName(viewLine, k)} ${lv ? 'level ' + lv : 'not built'}`);
+      if (was !== undefined && lv > was) bump(el);
     }
-    const st = E.stageStatus(state, 0, k);
-    if (view.status[k] !== st) {
-      view.status[k] = st;
+    const tool = line.tools[k];
+    const tk = tool ? tool.fam + tool.tier : '';
+    if (view.tools[k] !== tk) {
+      view.tools[k] = tk;
+      const te = el.querySelector('.pf-tool');
+      te.hidden = !tool;
+      te.innerHTML = tool ? `${partSVG(tool.fam, tool.tier)}<b>+${TOOL_BONUS[tool.tier]}%</b>` : '';
+    }
+    const st = E.stageStatus(state, viewLine, k);
+    const why = st === 'starved' ? E.starvedOn(state, viewLine, k) : null;
+    if (view.status[k] !== st + why) {
+      view.status[k] = st + why;
       el.dataset.status = st;
-      el.querySelector('.pf-status span').textContent = statusText(k, st);
+      el.querySelector('.pf-status span').textContent = statusText(k, st, why);
       beltEls[k]?.classList.toggle('run', st === 'running');
     }
     const p = st === 'running' ? E.jobProgress(line, k) : 0;
@@ -100,22 +142,29 @@ function renderLine(dt) {
     if (svg) {
       if (st === 'running') view.spin[k] = (view.spin[k] + dt * 0.3 * lv) % 360;
       svg.style.setProperty('--spin', view.spin[k].toFixed(1) + 'deg');
-      if (k === 'press') { svg.style.setProperty('--ram', (p < .65 ? p / .65 : (1 - p) / .35).toFixed(3)); svg.style.setProperty('--onBed', st === 'running' ? 1 : 0); }
+      svg.style.setProperty('--ram', (p < .65 ? p / .65 : (1 - p) / .35).toFixed(3));
+      if (k === 'press') {
+        svg.style.setProperty('--onBed', st === 'running' ? 1 : 0);
+        const hit = st === 'running' && p > .6 && p < .72; // impact squash as the ram bottoms out
+        if (hit !== el.classList.contains('impact')) el.classList.toggle('impact', hit);
+      }
       if (k === 'assembler') svg.style.setProperty('--arm', (0.5 - 0.5 * Math.cos(p * Math.PI * 2)).toFixed(3));
       if (k === 'packer') svg.style.setProperty('--slide', p.toFixed(3));
     }
   }
-  // belt speed follows the real line rate
-  const rate = E.theoreticalRate(line.slots, line.recipeId);
+  renderTabs(out);
+  // belt speed follows the line's real rate
+  const rate = out.lines[viewLine].rate;
   const dur = rate > 0 ? Math.max(0.25, 18 / rate) : 2;
   $('line').style.setProperty('--beltDur', dur.toFixed(2) + 's');
 
   // buffers
-  const stockKey = line.stock + '|' + (line.jobs.press ? 1 : 0);
+  const stockTok = line.kind === 'B' ? 'frame' : 'stock';
+  const stockKey = line.stock + '|' + (line.jobs.press ? 1 : 0) + stockTok;
   if (view.buf.stock !== stockKey) {
     view.buf.stock = stockKey;
     const spans = bufEls.stock.querySelectorAll('span');
-    spans.forEach((s, i) => { s.className = i < line.stock ? 'on' : ''; s.innerHTML = tokenSVG.stock; });
+    spans.forEach((s, i) => { s.className = i < line.stock ? 'on' : ''; s.innerHTML = tokenSVG[stockTok]; });
     bufEls.stock.classList.toggle('full', line.stock >= STOCK_CAP);
     bufEls.stock.querySelector('b').textContent = `${line.stock}/${STOCK_CAP}`;
   }
@@ -128,12 +177,12 @@ function renderLine(dt) {
     bufEls.goods.querySelector('b').textContent = `${line.goods.length}/${GOODS_CAP}`;
   }
   // token flights for newly produced stock / goods
-  if (line.stock > view.stock) fly('stock', 'press', bufEls.stock);
+  if (line.stock > view.stock) fly(stockTok, 'press', bufEls.stock);
   if (line.goods.length > view.goods) fly(line.goods[line.goods.length - 1], 'assembler', bufEls.goods);
   view.stock = line.stock; view.goods = line.goods.length;
 
   if (view.coins !== state.coins) { view.coins = state.coins; $('coins').textContent = state.coins; }
-  const inc = line.slots.press ? `${fmtRate(E.theoreticalIncome(line.slots, line.recipeId))} G/min` : '';
+  const inc = state.lines[0].slots.press ? `${fmtRate(out.income)} G/min` : '';
   if (view.income !== inc) { view.income = inc; $('income').textContent = inc; }
   $('pausedTag').hidden = !(state.paused || runtimePaused());
 }
@@ -150,6 +199,19 @@ function fly(token, fromStage, toEl) {
   fx.appendChild(el);
   requestAnimationFrame(() => { el.style.transform = `translate(${b.left + b.width / 2 - a.right + 10}px, ${b.top + b.height / 2 - a.bottom + 24}px)`; el.style.opacity = '.2'; });
   setTimeout(() => el.remove(), 480);
+}
+// Line tabs (only once Line B exists) and the A→B feed indicator.
+function renderTabs(out) {
+  const tag = state.lines.length > 1 ? `${K(viewLine).title} · ${fmtRate(out.lines[viewLine].rate)}/min` : '';
+  if (view.tabs !== tag) { view.tabs = tag; $('lineTabs').hidden = !tag; $('lineTabs').textContent = tag; }
+  const b = state.lines.findIndex(l => l.kind === 'B');
+  let feed = '';
+  if (b >= 0 && state.lines[b].recipeId === 'kit' && state.lines[b].slots.press > 0) {
+    const n = state.lines[b].intake.length;
+    feed = viewLine === b ? `A goods ${n}/${INTAKE_CAP}` : `Standard → Line B ${n}/${INTAKE_CAP}`;
+    if (state.lines[0].recipeId !== 'standard') feed = viewLine === b ? 'Waiting: Line A makes Precision' : 'Line B kits need Standard';
+  }
+  if (view.feed !== feed) { view.feed = feed; $('feed').hidden = !feed; $('feed').textContent = feed; $('feed').classList.toggle('warn', /Waiting|need/.test(feed)); }
 }
 function saleFx(ev) {
   const w = document.querySelector('.pf-wallet');
@@ -168,7 +230,8 @@ function handleEvents(events) {
   let saleSound = false;
   for (const ev of events) {
     if (ev.type === 'sold') {
-      saleFx(ev); saleSound = true;
+      if (ev.line === viewLine) saleFx(ev);
+      saleSound = true;
       tel.first('sale');
       if (state.counters.crates === 1) toast('First crate sold! Income now flows automatically.');
     } else if (ev.type === 'merged') {
@@ -182,10 +245,14 @@ function handleEvents(events) {
       if (ev.id === 'precision') toast('Precision product unlocked — 2 stock → one 8 G crate.');
     } else if (ev.type === 'milestone') {
       sfx('milestone'); tel.log('milestone', { id: ev.id });
-      toast(ev.id === 'workshop' ? 'Workshop expanded: 5×5 bench, Level 3 machines, stock assist.' : 'Export bay open: 6×6 bench, Fluid & Electronics stock, Level 4 machines.');
+      toast({ workshop: 'Workshop: 5×5 bench, Level 3 machines, 3 parts per tap — and tool sockets: drag a merged part onto a machine.',
+        exportBay: 'Export bay open: 6×6 bench, Fluid & Electronics stock, Level 4 machines.',
+        secondLine: 'Second line delivered! Build the Frame Press to start Line B.',
+        advancedFloor: 'Advanced floor: Level 3–4 for Line B, 4 parts per tap.' }[ev.id]);
+      if (ev.id === 'secondLine') viewLine = state.lines.length - 1;
     } else if (ev.type === 'stocked') sfx('click');
     else if (ev.type === 'scrapped') sfx('ratchet');
-    else if (ev.type === 'delivered') { sfx('sale'); tel.first('commission'); tel.log('commission', { reward: ev.reward }); toast(`Commission delivered: +${ev.reward} G`); const w = document.querySelector('.pf-wallet'); w.classList.remove('pulse'); void w.offsetWidth; w.classList.add('pulse'); }
+    else if (ev.type === 'delivered') { sfx('sale'); tel.first('commission'); tel.log('commission', { reward: ev.reward }); toast(`Commission delivered: +${ev.reward} G · ${ev.left} left in the order book`); const w = document.querySelector('.pf-wallet'); w.classList.remove('pulse'); void w.offsetWidth; w.classList.add('pulse'); }
     else if (ev.type === 'commission' && !ev.skipped) { tel.log('commission_offer', { reward: ev.reward }); }
     else if (ev.type === 'recipe') { sfx('select'); tel.log('recipe', { id: ev.recipeId }); }
   }
@@ -267,7 +334,7 @@ function shake(i) { const el = cellEls.get(i); if (!el) return; el.classList.rem
 function select(i) {
   selected = i; scrapArmed = false;
   if (i !== null) sfx('select');
-  renderBoard(); renderInfo();
+  renderBoard(); renderInfo(); updateBadge();
 }
 function tryAct(from, to) {
   const target = state.board.cells[to];
@@ -289,7 +356,7 @@ $('board').addEventListener('pointerdown', e => {
   const el = e.target.closest('.pf-cell'); if (!el) return;
   unlockAudio(); tel.input();
   const i = +el.dataset.cell;
-  drag = { i, x: e.clientX, y: e.clientY, moved: false, id: e.pointerId, ghost: null, over: null, hasPart: !!state.board.cells[i] };
+  drag = { i, x: e.clientX, y: e.clientY, moved: false, id: e.pointerId, ghost: null, over: null, station: null, hasPart: !!state.board.cells[i] };
   try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
 });
 $('board').addEventListener('pointermove', e => {
@@ -306,9 +373,13 @@ $('board').addEventListener('pointermove', e => {
     if (selected !== drag.i) { selected = drag.i; renderBoard(); renderInfo(); }
   }
   drag.ghost.style.left = e.clientX + 'px'; drag.ghost.style.top = e.clientY + 'px';
-  const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.pf-cell');
+  const hit = document.elementFromPoint(e.clientX, e.clientY);
+  const over = hit?.closest('.pf-cell');
   const oi = over ? +over.dataset.cell : null;
   if (drag.over !== oi) { if (drag.over !== null) cellEls.get(drag.over)?.classList.remove('drop'); drag.over = oi; if (oi !== null && oi !== drag.i) over.classList.add('drop'); }
+  const stn = E.toolsUnlocked(state) ? hit?.closest('.pf-station') : null;
+  const sk = stn ? stn.dataset.stage : null;
+  if (drag.station !== sk) { if (drag.station) stationEls[drag.station].classList.remove('drop'); drag.station = sk; if (sk) stn.classList.add('drop'); }
 });
 function endDrag(e, cancelled) {
   if (!drag || e.pointerId !== drag.id) return;
@@ -316,7 +387,9 @@ function endDrag(e, cancelled) {
   d.ghost?.remove();
   cellEls.get(d.i)?.classList.remove('drag-src');
   if (d.over !== null) cellEls.get(d.over)?.classList.remove('drop');
+  if (d.station) stationEls[d.station].classList.remove('drop');
   if (cancelled) { renderBoard(); return; }
+  if (d.moved && d.station) { fitTool(d.station, d.i); return; }
   if (d.moved) {
     if (d.over !== null && d.over !== d.i) tryAct(d.i, d.over);
     else { selected = d.i; renderBoard(); renderInfo(); }
@@ -334,7 +407,7 @@ $('board').addEventListener('lostpointercapture', e => { if (drag && e.pointerId
 // Tap outside the board and UI cancels selection.
 document.addEventListener('pointerdown', e => {
   if (selected === null) return;
-  if (e.target.closest('.pf-board, .pf-info, .pf-goal, .pf-drawer, button')) return;
+  if (e.target.closest('.pf-board, .pf-info, .pf-goal, .pf-drawer, .pf-station, button')) return;
   select(null);
 });
 
@@ -344,9 +417,10 @@ function renderInfo() {
   if (selected !== null && state.board.cells[selected]) {
     const c = state.board.cells[selected];
     const next = c.tier < MAX_TIER ? `Merge 2 → ${partName(c.fam, c.tier + 1)}` : 'Top tier';
-    const uses = usesOf(c.fam, c.tier);
+    const toolTxt = E.toolsUnlocked(state) && c.tier >= 1 ? `Tool +${TOOL_BONUS[c.tier]}%: tap a machine` : '';
+    const uses = [usesOf(c.fam, c.tier), toolTxt].filter(Boolean).join(' · ');
     info.className = 'pf-info';
-    info.innerHTML = `${partSVG(c.fam, c.tier)}<div><b>${partName(c.fam, c.tier)} <span style="font-weight:600;color:var(--muted)">· ${FAMILIES[c.fam].name} T${c.tier}</span></b><small>${next}${uses ? ' · Used in ' + uses : ''}</small></div>` +
+    info.innerHTML = `${partSVG(c.fam, c.tier)}<div><b>${partName(c.fam, c.tier)} <span style="font-weight:600;color:var(--muted)">· ${FAMILIES[c.fam].name} T${c.tier}</span></b><small>${next}${uses ? ' · ' + uses : ''}</small></div>` +
       `<button class="pf-scrap ${scrapArmed ? 'confirm' : ''}" type="button" id="scrapBtn">${ICONS.scrap}${scrapArmed ? 'Confirm scrap' : 'Scrap'}</button>`;
     $('scrapBtn').onclick = () => {
       tel.input();
@@ -361,12 +435,10 @@ function renderInfo() {
   if (state.commission) { renderCommissionInfo(info); return; }
   deliverArmed = false;
   info.className = 'pf-info tip';
-  const line = state.lines[0];
-  if (state.gates[COMMISSION.gate]) { info.textContent = `Next commission in ${Math.max(0, state.commissionAt - state.counters.crates)} crates.`; return; }
-  if (state.counters.crates > 0 && state.counters.builds < 6) {
-    const bn = E.bottleneck(line.slots, line.recipeId).map(k => STAGE_NAMES[k]).join(' & ');
-    info.textContent = `Bottleneck: ${bn} — upgrade it for more output.`;
-  } else info.textContent = state.counters.merges < 3 ? 'Drag or tap two identical parts to merge.' : '';
+  if (E.toolsUnlocked(state) && state.counters.tools === 0) { info.textContent = 'New: drag a merged part onto a machine to fit it as a tool (+10% per tier).'; return; }
+  if (state.gates[COMMISSION.gate] && state.deck.length) { info.textContent = `Next commission in ${Math.max(0, state.commissionAt - state.counters.crates)} crates · ${state.deck.length} in the order book.`; return; }
+  if (state.counters.crates > 0 && state.counters.builds < 4) info.textContent = 'Tap a machine to inspect it and make it your goal. Status lights show what each one waits for.';
+  else info.textContent = state.counters.merges < 3 ? 'Drag or tap two identical parts to merge.' : '';
 }
 function goalCells() {
   const g = nextGoal(state);
@@ -389,14 +461,15 @@ function renderCommissionInfo(info) {
   });
 }
 function usesOf(fam, tier) {
-  const line = state.lines[0];
   const names = [];
-  for (const k of STAGES) {
-    const m = E.nextModule(state, 0, k);
-    if (m && m.need.some(([f, t]) => f === fam && t === tier)) names.push(`${STAGE_NAMES[k]} Lv${m.level}`);
-  }
+  state.lines.forEach((l, i) => {
+    for (const k of STAGES) {
+      const m = E.nextModule(state, i, k);
+      if (m && state.gates[m.gate] && m.need.some(([f, t]) => f === fam && t === tier)) names.push(`${stName(i, k)} Lv${m.level}`);
+    }
+  });
   if (state.commission?.need.some(([f, t]) => f === fam && t === tier)) names.push('Commission');
-  return names.join(', ');
+  return names.length ? 'Used in ' + names.slice(0, 3).join(', ') : '';
 }
 
 // ---------------------------------------------------------------- goal card
@@ -415,7 +488,7 @@ const REASON = { parts: 'Need parts', coins: 'Need coins', gate: 'Locked', max_l
 function renderGoal() {
   const g = nextGoal(state);
   const btn = $('goalBtn');
-  $('goalKicker').textContent = g.kind === 'milestone' ? 'EXPANSION' : g.kind === 'wait' ? 'RUNNING' : 'NEXT GOAL';
+  $('goalKicker').textContent = g.kind === 'milestone' ? 'EXPANSION' : g.kind === 'wait' ? 'RUNNING' : g.tracked ? 'YOUR GOAL' : g.kind === 'build' && state.lines.length > 1 ? `NEXT · ${K(g.line).title.toUpperCase()}` : 'NEXT GOAL';
   $('goalTitle').textContent = g.title;
   $('goalDetail').textContent = g.detail ?? '';
   btn.hidden = false; btn.className = 'pf-cta'; btn.disabled = false;
@@ -425,7 +498,7 @@ function renderGoal() {
     btn.textContent = g.chk.ready ? 'Build & Install' : (g.chk.reason === 'coins' ? `${m.cost} G` : REASON[g.chk.reason]);
     btn.disabled = !g.chk.ready;
     btn.classList.toggle('ready', g.chk.ready);
-    btn.onclick = () => doBuild(g.stage);
+    btn.onclick = () => doBuild(g.line, g.stage);
   } else if (g.kind === 'milestone') {
     const p = g.p;
     $('goalNeeds').innerHTML = p.rows.map(r => `<span class="pf-need txt ${r.have >= r.need ? 'have' : ''}">${r.label} ${Math.min(r.have, r.need)}/${r.need}</span>`).join('') + `<span class="pf-need cost ${state.coins >= p.milestone.cost ? 'have' : ''}"><span class="pf-coinIcon">${coinSVG}</span>${p.milestone.cost} G</span>`;
@@ -444,13 +517,14 @@ function renderGoal() {
   };
 }
 
-function doBuild(stage) {
+function doBuild(li, stage) {
   tel.input(); unlockAudio();
-  const chk = E.buildCheck(state, 0, stage);
+  const chk = E.buildCheck(state, li, stage);
   if (!chk.ready) { sfx('error'); toast(chk.reason === 'coins' ? `Need ${chk.module.cost} G.` : chk.reason === 'parts' ? `Missing: ${chk.plan.missing.map(n => partName(...n)).join(', ')}.` : 'Not available yet.'); return; }
+  if (viewLine !== li) { viewLine = li; renderLine(0); }
   const target = stationEls[stage].querySelector('.pf-mach').getBoundingClientRect();
   const flights = chk.plan.cells.map(i => ({ i, rect: cellEls.get(i)?.getBoundingClientRect(), html: cellEls.get(i)?.querySelector('.pf-part')?.outerHTML }));
-  if (commit(E.build(state, 0, stage))) {
+  if (commit(E.build(state, li, stage))) {
     selected = null;
     if (!state.settings.reducedMotion) for (const f of flights) {
       if (!f.rect || !f.html) continue;
@@ -462,33 +536,40 @@ function doBuild(stage) {
       requestAnimationFrame(() => { el.style.transform = `translate(${target.left + target.width / 2 - f.rect.left - f.rect.width / 2}px, ${target.top + target.height / 2 - f.rect.top - f.rect.height / 2}px) scale(.35)`; el.style.opacity = '0'; });
       setTimeout(() => el.remove(), 520);
     }
-    const lv = state.lines[0].slots[stage];
-    toast(`${MODULE_NAMES[stage][lv]} installed${lv > 1 ? ` — ${STAGE_NAMES[stage]} now ${RATES[stage][lv]}/min` : ''}.`);
+    const lv = state.lines[li].slots[stage];
+    toast(lv === 1 ? `${K(li).moduleNames[stage][1]} installed — ${K(li).role[stage].toLowerCase()}.` : buildFeedback(state, state.lastBuild, K(li).moduleNames[stage][lv]));
+    tel.log('build_effect', { gain: +(state.lastBuild.afterIncome - state.lastBuild.beforeIncome).toFixed(2) });
     if (drawer) renderDrawer();
   }
 }
 
 // ---------------------------------------------------------------- product bar
+// Products show price and what they consume, never a computed "best" choice.
 function renderProduct() {
-  const line = state.lines[0];
+  const li = viewLine, line = state.lines[li];
   const el = $('product');
-  el.hidden = !state.gates.precision;
+  el.hidden = state.lines.length === 1 && !state.gates.precision;
   if (el.hidden) { el.innerHTML = ''; return; }
   const meas = E.measuredRate(line);
-  el.innerHTML = `<span>Product</span><div class="pf-seg">` + Object.values(PRODUCTS).map(p => {
+  const tabs = state.lines.length > 1
+    ? `<div class="pf-tabs" role="tablist" aria-label="Line">${state.lines.map((l, i) => `<button type="button" role="tab" data-line="${i}" aria-selected="${i === li}">${l.kind}</button>`).join('')}</div>`
+    : '<span>Product</span>';
+  el.innerHTML = tabs + `<div class="pf-seg">` + K(li).products.map(id => PRODUCTS[id]).map(p => {
     const locked = p.gate && !state.gates[p.gate];
-    const inc = fmtRate(E.theoreticalIncome(line.slots, p.id));
-    return `<button type="button" data-recipe="${p.id}" aria-pressed="${line.recipeId === p.id}" ${locked ? 'disabled' : ''}>${tokenSVG[p.id]}${p.name} <small>${p.price}G · ${inc}/m</small></button>`;
+    return `<button type="button" data-recipe="${p.id}" aria-pressed="${line.recipeId === p.id}" ${locked ? 'disabled' : ''} title="${productNote(p.id)}">${tokenSVG[p.id]}${p.name} <small>${p.price}G · ${p.tag}</small></button>`;
   }).join('') + `</div><span class="pf-meas" title="Measured over the last 30 active seconds">${meas === null ? '' : meas + '/min'}</span>`;
-  for (const b of el.querySelectorAll('[data-recipe]')) b.onclick = () => { tel.input(); unlockAudio(); commit(E.setRecipe(state, 0, b.dataset.recipe), { silentFail: true }); };
+  for (const b of el.querySelectorAll('[data-recipe]')) b.onclick = () => { tel.input(); unlockAudio(); commit(E.setRecipe(state, li, b.dataset.recipe), { silentFail: true }); };
+  for (const b of el.querySelectorAll('[data-line]')) b.onclick = () => { tel.input(); unlockAudio(); if (viewLine === +b.dataset.line) return; sfx('select'); viewLine = +b.dataset.line; tel.log('view_line', { line: viewLine }); renderUI(); renderLine(0); };
 }
 
 // ---------------------------------------------------------------- stock row
 function renderStock() {
   const g = guidance(state, selected);
   const el = $('stock');
-  let h = state.families.map(f => `<button type="button" class="pf-stockBtn ${g.stock === f ? 'hint' : ''}" data-fam="${f}" aria-label="Get two ${partName(f, 0)}" title="${FAMILIES[f].name} stock">${partSVG(f, 0)}<span>${FAMILIES[f].short}<br><small>+2 ${partName(f, 0).toLowerCase()}</small></span></button>`).join('');
-  if (state.gates[ASSIST.gate]) h += `<button type="button" class="pf-stockBtn assist" id="assistBtn" aria-label="Stock assist">Assist</button>`;
+  const n = E.stockBatch(state);
+  const many = state.families.length > 2;
+  const h = state.families.map(f => `<button type="button" class="pf-stockBtn ${g.stock === f ? 'hint' : ''}" data-fam="${f}" aria-label="Get ${n} ${partName(f, 0)}" title="${FAMILIES[f].name} stock">${partSVG(f, 0)}<span>${FAMILIES[f].short}<br><small>+${n}${many ? '' : ' ' + partName(f, 0).toLowerCase()}</small></span></button>`).join('');
+  el.classList.toggle('many', many);
   el.innerHTML = h;
   for (const b of el.querySelectorAll('[data-fam]')) b.onclick = () => {
     tel.input(); unlockAudio();
@@ -497,7 +578,6 @@ function renderStock() {
     const cells = new Set(r.events[0].cells);
     state = r.state; handleEvents(r.events); save(); renderUI(cells);
   };
-  $('assistBtn')?.addEventListener('click', () => { tel.input(); openDrawer('assist'); });
   el.style.flexWrap = state.families.length > 2 ? 'wrap' : '';
 }
 
@@ -514,23 +594,31 @@ for (const el of document.querySelectorAll('[data-close]')) el.addEventListener(
 for (const el of document.querySelectorAll('[data-drawer]')) el.addEventListener('click', () => { tel.input(); unlockAudio(); openDrawer(el.dataset.drawer); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (drawer) closeDrawer(); else if (selected !== null) select(null); } });
 
-function stageBuildCard(k) {
-  const pv = upgradePreview(state, 0, k);
-  const lv = state.lines[0].slots[k];
-  const cur = lv ? `Now: ${MODULE_NAMES[k][lv]} · ${RATES[k][lv]}/min` : 'Empty slot';
-  if (!pv.module) return `<div class="pf-card" data-stage-card="${k}"><div class="pf-cardHead"><span class="pf-thumb">${machineSVG(k, lv)}</span><div><b>${STAGE_NAMES[k]} · Lv ${lv}</b><small>${cur} — max level</small></div></div></div>`;
+const GATE_TEXT = { firstCrate: 'Ship your first crate', workshop: 'Workshop expansion', exportBay: 'Export bay', secondLine: 'Second line', advancedFloor: 'Advanced floor' };
+function toolRow(li, k) {
+  if (!E.toolsUnlocked(state) || state.lines[li].slots[k] <= 0) return '';
+  const t = state.lines[li].tools[k];
+  return `<div class="pf-row pf-toolRow"><span>${t ? `${partSVG(t.fam, t.tier)}Tool: ${toolLabel(t)}` : 'Tool socket empty — drag a merged part onto this machine'}</span>${t ? `<button class="pf-btn ghost" type="button" data-untool="${li}:${k}">Remove</button>` : ''}</div>`;
+}
+function stageBuildCard(li, k) {
+  const pv = upgradePreview(state, li, k);
+  const line = state.lines[li];
+  const lv = line.slots[k];
+  const id = li + ':' + k;
+  const isTarget = state.target?.line === li && state.target?.stage === k;
+  const cur = lv ? `Now: ${K(li).moduleNames[k][lv]} · ${fmtRate(E.stageRate(line, k))}/min` : 'Empty slot';
+  const focusStyle = drawerFocus === id ? 'style="box-shadow:inset 0 0 0 2px var(--brass)"' : '';
+  if (!pv.module) return `<div class="pf-card" data-stage-card="${id}" ${focusStyle}><div class="pf-cardHead"><span class="pf-thumb">${machineSVG(k, lv, line.kind)}</span><div><b>${stName(li, k)} · Lv ${lv}</b><small>${cur} — top level</small></div></div>${toolRow(li, k)}</div>`;
   const m = pv.module;
   const gateLocked = !state.gates[m.gate];
-  const gateText = { firstCrate: 'Ship your first crate', workshop: 'Workshop expansion', exportBay: 'Export bay' }[m.gate];
-  const gain = pv.after.income - pv.before.income;
-  const delta = !STAGES.every(s => (s === k ? m.level : state.lines[0].slots[s]) > 0) ? '' :
-    gain > 0 ? `<span class="pf-delta">Income ${fmtRate(pv.before.income)} → ${fmtRate(pv.after.income)} G/min</span>` : `<span class="pf-delta none">${pv.note ?? 'No change'}</span>`;
-  const btn = gateLocked ? `<span class="pf-lock">${ICONS.lock}Unlocks with: ${gateText}</span>` :
-    `<button class="pf-btn ${pv.ready ? 'ready' : ''}" type="button" data-build="${k}" ${pv.ready ? '' : 'disabled'}>${pv.ready ? 'Build & Install' : pv.reason === 'coins' ? `Need ${m.cost} G` : 'Need parts'}</button>`;
-  return `<div class="pf-card" data-stage-card="${k}" ${drawerFocus === k ? 'style="box-shadow:inset 0 0 0 2px var(--brass)"' : ''}>
-    <div class="pf-cardHead"><span class="pf-thumb">${machineSVG(k, m.level)}</span><div><b>${STAGE_NAMES[k]} → Lv ${m.level} · ${MODULE_NAMES[k][m.level]}</b><small>${cur} → ${RATES[k][m.level]}/min</small></div></div>
+  const delta = m.level === 1 ? `<span class="pf-delta">${K(li).role[k]}</span>` : `<span class="pf-delta">Machine speed ${fmtRate(pv.rateBefore)} → ${fmtRate(pv.rateAfter)}/min</span>`;
+  const btn = gateLocked ? `<span class="pf-lock">${ICONS.lock}Unlocks with: ${GATE_TEXT[m.gate]}</span>` :
+    `<button class="pf-btn ${pv.ready ? 'ready' : ''}" type="button" data-build="${id}" ${pv.ready ? '' : 'disabled'}>${pv.ready ? 'Build & Install' : pv.reason === 'coins' ? `Need ${m.cost} G` : 'Need parts'}</button>`;
+  const track = gateLocked ? '' : isTarget ? `<span class="pf-goalTag">${ICONS.check}Goal</span>` : `<button class="pf-btn ghost" type="button" data-target="${id}">Set goal</button>`;
+  return `<div class="pf-card" data-stage-card="${id}" ${focusStyle}>
+    <div class="pf-cardHead"><span class="pf-thumb">${machineSVG(k, m.level, line.kind)}</span><div><b>${stName(li, k)} → Lv ${m.level} · ${K(li).moduleNames[k][m.level]}</b><small>${cur}</small></div></div>
     <div class="pf-row">${needChips(m.need, m.cost)}</div>
-    <div class="pf-row" style="justify-content:space-between">${delta}${btn}</div></div>`;
+    <div class="pf-row" style="justify-content:space-between">${delta}<span class="pf-row" style="gap:6px;flex-wrap:nowrap">${track}${btn}</span></div>${toolRow(li, k)}</div>`;
 }
 function milestoneCard(m) {
   const p = E.milestoneProgress(state, m.id);
@@ -544,28 +632,31 @@ function milestoneCard(m) {
 function renderDrawer() {
   if (!drawer) return;
   const body = $('drawerBody');
-  const line = state.lines[0];
   let title = '', h = '';
   if (drawer === 'build') {
     title = 'Build & upgrade';
-    h = `<div class="pf-row" style="justify-content:space-between"><div class="pf-sectionTitle">Line A machines</div><button class="pf-btn ghost" style="min-height:34px" type="button" data-goto="machines">Line stats</button></div>` + STAGES.map(stageBuildCard).join('') +
+    h = `<span class="pf-note">Pick any machine as your goal. Cards show what that machine itself will do — watch the line to see what it changes.</span>` +
+      state.lines.map((l, li) => li).sort((x, y) => (y === viewLine) - (x === viewLine)).map((li, n) => `<div class="pf-row" style="justify-content:space-between"><div class="pf-sectionTitle">${K(li).title} machines</div>${n === 0 ? '<button class="pf-btn ghost" style="min-height:34px" type="button" data-goto="machines">Line stats</button>' : ''}</div>` + STAGES.map(k => stageBuildCard(li, k)).join('')).join('') +
       `<div class="pf-sectionTitle">Expansions</div>` + MILESTONES.map(milestoneCard).join('');
   } else if (drawer === 'machines') {
     title = 'Machines';
-    const rate = E.theoreticalRate(line.slots, line.recipeId), meas = E.measuredRate(line);
-    const bn = line.slots.press ? E.bottleneck(line.slots, line.recipeId).map(k => STAGE_NAMES[k]).join(' & ') : '—';
+    const out = E.factoryOutput(state);
     h = `<div class="pf-card"><dl class="pf-kv">
-      <dt>Product</dt><dd>${PRODUCTS[line.recipeId].name} · ${PRODUCTS[line.recipeId].price} G per crate</dd>
-      <dt>Line rate (theoretical)</dt><dd>${fmtRate(rate)} crates/min</dd>
-      <dt>Income (theoretical)</dt><dd>${fmtRate(rate * PRODUCTS[line.recipeId].price)} G/min</dd>
-      <dt>Measured, last 30 s</dt><dd>${meas === null ? 'collecting…' : meas + ' crates/min'}</dd>
-      <dt>Bottleneck</dt><dd>${bn}</dd>
-      <dt>Best product for this build</dt><dd>${line.slots.press ? PRODUCTS[bestRecipe(state, line.slots)].name : '—'}</dd>
-      <dt>Crates shipped</dt><dd>${state.counters.crates}</dd></dl></div>` +
-      STAGES.map(k => {
-        const lv = line.slots[k], st = E.stageStatus(state, 0, k);
-        return `<div class="pf-card"><div class="pf-cardHead"><span class="pf-thumb">${machineSVG(k, lv)}</span><div><b>${STAGE_NAMES[k]} · ${lv ? 'Lv ' + lv + ' ' + MODULE_NAMES[k][lv] : 'not built'}</b><small>${STAGE_ROLE[k]}</small></div></div>
-        <div class="pf-row" style="justify-content:space-between"><span>${lv ? RATES[k][lv] + ' / min' : '—'} · ${statusText(k, st)}</span><button class="pf-btn ghost" type="button" data-goto-build="${k}">Upgrade</button></div></div>`;
+      <dt>Factory income (expected)</dt><dd>${fmtRate(out.income)} G/min</dd>
+      <dt>Crates shipped</dt><dd>${state.counters.crates}</dd>
+      <dt>Tools fitted</dt><dd>${state.lines.reduce((n, l) => n + STAGES.filter(k => l.tools[k]).length, 0)}</dd></dl></div>` +
+      state.lines.map((line, li) => {
+        const meas = E.measuredRate(line);
+        return `<div class="pf-sectionTitle">${K(li).title}</div><div class="pf-card"><dl class="pf-kv">
+        <dt>Product</dt><dd>${PRODUCTS[line.recipeId].name} · ${productNote(line.recipeId)}</dd>
+        <dt>Line rate (expected)</dt><dd>${fmtRate(out.lines[li].rate)} crates/min</dd>
+        <dt>Measured, last 30 s</dt><dd>${meas === null ? 'collecting…' : meas + ' crates/min'}</dd>
+        ${line.kind === 'B' ? `<dt>A goods waiting</dt><dd>${line.intake.length}/${INTAKE_CAP}</dd>` : ''}</dl></div>` +
+        STAGES.map(k => {
+          const lv = line.slots[k], st = E.stageStatus(state, li, k);
+          return `<div class="pf-card"><div class="pf-cardHead"><span class="pf-thumb">${machineSVG(k, lv, line.kind)}</span><div><b>${stName(li, k)} · ${lv ? 'Lv ' + lv + ' ' + K(li).moduleNames[k][lv] : 'not built'}</b><small>${K(li).role[k]}</small></div></div>
+          <div class="pf-row" style="justify-content:space-between"><span>${lv ? fmtRate(E.stageRate(line, k)) + ' / min' : '—'} · ${statusText(k, st, st === 'starved' ? E.starvedOn(state, li, k) : null)}</span><button class="pf-btn ghost" type="button" data-goto-build="${li}:${k}">Upgrade</button></div>${toolRow(li, k)}</div>`;
+        }).join('');
       }).join('') +
       `<div class="pf-card"><div class="pf-toggle"><span>Pause production</span><button type="button" data-toggle="paused" aria-pressed="${state.paused}"></button></div></div>`;
   } else if (drawer === 'settings') {
@@ -578,41 +669,28 @@ function renderDrawer() {
       <button class="pf-btn ghost" type="button" data-goto="machines">Machines &amp; line stats</button>
       <div class="pf-card"><b>Playtest data</b><span class="pf-note">Stored only on this device. Nothing is uploaded.</span><button class="pf-btn ghost" type="button" id="exportLog">Download playtest log</button></div>
       <div class="pf-card"><b>Start over</b><span class="pf-note">Erases this workshop. A backup copy of the save is kept on this device.</span><button class="pf-btn danger" type="button" id="resetBtn">Reset progress</button></div>
-      <span class="pf-note" style="text-align:center">Pocket Foundry · ${VERSION}</span>`;
+      <span class="pf-note" style="text-align:center" id="versionNote">Pocket Foundry v${VERSION}</span>`;
   } else if (drawer === 'contracts') {
     title = 'Commissions';
     const c = state.commission;
     if (c) {
       const chk = E.commissionCheck(state, goalCells());
       h = `<div class="pf-card"><b>Deliver these three parts</b><div class="pf-row">${needChips(c.need, 0)}</div>
-        <div class="pf-row" style="justify-content:space-between"><span class="pf-delta">Reward ${c.reward} G</span><span class="pf-note">Fixed price · no time limit</span></div>
-        <div class="pf-row"><button class="pf-btn ${chk.ready ? 'ready' : ''}" type="button" id="drawerDeliver" ${chk.ready ? '' : 'disabled'}>${chk.ready ? 'Deliver' : 'Missing parts'}</button><button class="pf-btn ghost" type="button" id="skipComm">Show another</button></div></div>`;
-    } else h = `<div class="pf-card"><b>No commission right now</b><span class="pf-note">${state.gates[COMMISSION.gate] ? `The next one arrives after ${Math.max(0, state.commissionAt - state.counters.crates)} more crates ship.` : 'Commissions open with the Workshop expansion.'}</span></div>`;
-    h += `<span class="pf-note">Commissions are optional extra income. Ignoring or skipping one never costs anything; a new one arrives every ${COMMISSION.every} crates shipped.</span>`;
-  } else if (drawer === 'assist') {
-    title = 'Stock assist';
-    h = `<span class="pf-note">Free, no timer: pick exactly what you need.</span><div class="pf-assistGrid">` +
-      state.families.flatMap(f => [
-        `<button type="button" data-assist="${f}:t0">${partSVG(f, 0)}<span>2 × ${partName(f, 0)}</span></button>`,
-        `<button type="button" data-assist="${f}:t1">${partSVG(f, 1)}<span>1 × ${partName(f, 1)}</span></button>`
-      ]).join('') + '</div>';
+        <div class="pf-row" style="justify-content:space-between"><span class="pf-delta">Reward ${c.reward} G</span><span class="pf-note">No time limit</span></div>
+        <div class="pf-row"><button class="pf-btn ${chk.ready ? 'ready' : ''}" type="button" id="drawerDeliver" ${chk.ready ? '' : 'disabled'}>${chk.ready ? 'Deliver' : 'Missing parts'}</button><button class="pf-btn ghost" type="button" id="skipComm">Later (to the back)</button></div></div>`;
+    } else h = `<div class="pf-card"><b>No commission right now</b><span class="pf-note">${!state.gates[COMMISSION.gate] ? 'Commissions open with the Workshop expansion.' : state.deck.length ? `The next one arrives after ${Math.max(0, state.commissionAt - state.counters.crates)} more crates ship.` : 'Order book complete — every commission delivered.'}</span></div>`;
+    h += `<span class="pf-note">Commissions are optional. The order book holds ${state.deck.length} of ${COMMISSION.deck.length} cards; each is delivered once and the wait grows a little after each delivery. "Later" moves a card to the back at no cost.</span>`;
   }
   $('drawerTitle').textContent = title;
   const scroll = body.scrollTop;
   if (body.dataset.html !== h) { body.innerHTML = h; body.dataset.html = h; body.scrollTop = scroll; }
-  for (const b of body.querySelectorAll('[data-build]')) b.onclick = () => doBuild(b.dataset.build);
+  for (const b of body.querySelectorAll('[data-build]')) b.onclick = () => { const [li, k] = b.dataset.build.split(':'); doBuild(+li, k); };
+  for (const b of body.querySelectorAll('[data-target]')) b.onclick = () => { tel.input(); const [li, k] = b.dataset.target.split(':'); drawerFocus = b.dataset.target; commit(E.setTarget(state, +li, k), { silentFail: true }); sfx('select'); };
+  for (const b of body.querySelectorAll('[data-untool]')) b.onclick = () => { tel.input(); const [li, k] = b.dataset.untool.split(':'); const r = E.removeTool(state, +li, k); if (!r.ok) { toast('Workbench full — make room first.'); return; } commit(r); sfx('ratchet'); };
   for (const b of body.querySelectorAll('[data-milestone]')) b.onclick = () => { tel.input(); commit(E.buyMilestone(state, b.dataset.milestone)); renderDrawer(); };
   for (const b of body.querySelectorAll('[data-goto]')) b.onclick = () => openDrawer(b.dataset.goto);
   for (const b of body.querySelectorAll('[data-goto-build]')) b.onclick = () => openDrawer('build', b.dataset.gotoBuild);
   for (const b of body.querySelectorAll('[data-recipe]')) b.onclick = () => { const [fam, tier] = b.dataset.recipe.split(':'); toast(`${partName(fam, +tier)}: ${partRecipe(fam, +tier)}.`); };
-  for (const b of body.querySelectorAll('[data-assist]')) b.onclick = () => {
-    tel.input();
-    const [fam, mode] = b.dataset.assist.split(':');
-    const r = E.assist(state, fam, mode);
-    if (!r.ok) { toast(r.reason === 'board_full' ? 'Workbench full.' : 'Not available.'); return; }
-    const cells = new Set(r.events[0].cells);
-    state = r.state; handleEvents(r.events); save(); renderUI(cells); closeDrawer();
-  };
   for (const b of body.querySelectorAll('[data-toggle]')) b.onclick = () => {
     tel.input();
     const k = b.dataset.toggle;
@@ -623,7 +701,7 @@ function renderDrawer() {
     renderDrawer();
   };
   $('drawerDeliver')?.addEventListener('click', () => { tel.input(); deliverArmed = false; commit(E.deliverCommission(state, goalCells())); closeDrawer(); });
-  $('skipComm')?.addEventListener('click', () => { tel.input(); commit(E.skipCommission(state)); tel.log('commission_skip'); });
+  $('skipComm')?.addEventListener('click', () => { tel.input(); const r = E.skipCommission(state); if (!r.ok) { toast('This is the only open commission.'); return; } commit(r); tel.log('commission_skip'); });
   $('exportLog')?.addEventListener('click', () => {
     tel.save();
     const blob = new Blob([tel.export()], { type: 'application/json' });
@@ -634,7 +712,7 @@ function renderDrawer() {
     const b = e.currentTarget;
     if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Tap again to erase'; return; }
     try { localStorage.setItem(SAVE_KEY + '-backup', E.serialize(state)); } catch { /* ignore */ }
-    state = E.createFactoryState(); selected = null; tel.log('reset'); save(); closeDrawer(); renderUI(); toast('Fresh workshop.');
+    state = E.createFactoryState(); selected = null; viewLine = 0; tel.log('reset'); save(); closeDrawer(); renderUI(); toast('Fresh workshop.');
   });
 }
 
@@ -655,10 +733,15 @@ function renderUI(fresh, popped) {
   if (drawer) renderDrawer();
 }
 function updateBadge() {
-  const pv = STAGES.map(k => E.buildCheck(state, 0, k)).filter(c => c.ready).length + MILESTONES.filter(m => E.milestoneProgress(state, m.id).ready).length;
+  const pv = state.lines.reduce((n, _, i) => n + STAGES.filter(k => E.buildCheck(state, i, k).ready).length, 0) + MILESTONES.filter(m => E.milestoneProgress(state, m.id).ready).length;
   $('buildBadge').hidden = !pv; $('buildBadge').textContent = pv;
   const g = nextGoal(state);
-  for (const k of STAGES) stationEls[k].classList.toggle('hint', g.kind === 'build' && g.stage === k && !!g.chk?.ready);
+  const part = selected !== null ? state.board.cells[selected] : null;
+  for (const k of STAGES) {
+    stationEls[k].classList.toggle('hint', g.kind === 'build' && g.line === viewLine && g.stage === k && !!g.chk?.ready);
+    stationEls[k].classList.toggle('target', state.target?.line === viewLine && state.target?.stage === k);
+    stationEls[k].classList.toggle('toolable', !!part && part.tier >= 1 && E.toolsUnlocked(state) && state.lines[viewLine].slots[k] > 0);
+  }
 }
 $('pauseBtn').addEventListener('click', () => { tel.input(); commit(E.setPaused(state, !state.paused)); });
 
@@ -684,7 +767,7 @@ function frame(now) {
       handleEvents(r.events);
       renderGoal(); renderProduct(); renderBoard(); renderInfo();
       updateBadge();
-      if (drawer && drawer !== 'assist') renderDrawer();
+      if (drawer) renderDrawer();
     }
   }
   renderLine(dt);
@@ -709,5 +792,9 @@ requestAnimationFrame(frame);
 if (DEBUG) window.__pf = {
   get state() { return state; },
   advance(ms) { for (let t = 0; t < ms; t += 100) { const r = E.advanceFactory(state, 100); state = r.state; handleEvents(r.events); } save(); renderUI(); },
-  grant(coins) { const s = structuredClone(state); s.coins += coins; s.counters.earned += coins; state = s; save(); renderUI(); }
+  grant(coins) { const s = structuredClone(state); s.coins += coins; s.counters.earned += coins; state = s; save(); renderUI(); },
+  run(name, ...args) { const r = E[name](state, ...args); if (r.ok) commit(r); return { ok: r.ok, reason: r.reason }; }, // e.g. run('buyMilestone','secondLine')
+  patch(fn) { const s = structuredClone(state); fn(s); state = s; save(); renderUI(); },
+  get viewLine() { return viewLine; },
+  version: VERSION
 };

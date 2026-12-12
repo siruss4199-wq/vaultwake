@@ -101,13 +101,18 @@ async function flow(browser, vp) {
   await mergeAll(page, vp, 0);
   s = await saved(page);
   const before = s.coins, earnedBefore = s.counters.earned;
-  await tapOrClick(page, page.locator('[data-drawer=build]'), vp.mobile);
-  await page.locator('[data-build=assembler]').waitFor();
+  // Tapping a machine makes it the player's goal and opens its card.
+  await tapOrClick(page, page.locator('.pf-station[data-stage=assembler]'), vp.mobile);
+  await page.locator('[data-build="0:assembler"]').waitFor();
+  assert.deepEqual((await saved(page)).target, { line: 0, stage: 'assembler' }, 'tapped machine becomes the goal');
+  assert.equal(await page.locator('#drawerBody').getByText(/Bottleneck|Best product/).count(), 0, 'no solved recommendation shown');
   await page.waitForTimeout(350);
   await page.screenshot({ path: `${OUT}/pf2-${vp.name}-2-build-drawer.png` });
-  await tapOrClick(page, page.locator('[data-build=assembler]'), vp.mobile);
+  await tapOrClick(page, page.locator('[data-build="0:assembler"]'), vp.mobile);
   s = await saved(page);
   assert.equal(s.lines[0].slots.assembler, 2, 'assembler upgraded');
+  assert.equal(s.target, null, 'goal cleared after building it');
+  await page.waitForFunction(() => /G\/min/.test(document.getElementById('toast').textContent), null, { timeout: 3000 });
   assert.equal(s.coins, before - 35 + (s.counters.earned - earnedBefore), 'charged exactly 35 G');
   assert.equal(s.gates.precision, true);
   await page.keyboard.press('Escape');
@@ -189,7 +194,7 @@ async function fullBoardAndLateGame(browser) {
   const E = await import('../v4/core/factory-engine.mjs');
   const n = E.createFactoryState();
   n.board.size = 6;
-  n.gates = { start: true, firstCrate: true, precision: true, workshop: true, exportBay: true };
+  n.gates = { ...n.gates, firstCrate: true, precision: true, workshop: true, exportBay: true };
   n.families = ['leaf', 'wood', 'water', 'crystal'];
   n.lines[0].slots = { press: 3, assembler: 3, packer: 3 };
   n.lines[0].installedAt = 0;
@@ -197,7 +202,7 @@ async function fullBoardAndLateGame(browser) {
   let id = n.nextId;
   n.board.cells = n.board.cells.map((_, i) => ({ id: id++, fam: n.families[i % 4], tier: 4 - (i % 3) }));
   n.nextId = id;
-  n.commission = { need: [['leaf', 2], ['wood', 1], ['leaf', 1]], reward: 29 };
+  n.commission = { card: 0, need: [['leaf', 2], ['wood', 1], ['leaf', 1]], reward: 29 };
   assert.ok(E.validateState(structuredClone(n)), 'seeded save valid');
   await page.addInitScript(([k, v]) => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem(k, v); sessionStorage.setItem('seeded', '1'); } }, [KEY, JSON.stringify(n)]);
   await page.goto(URL);
@@ -216,6 +221,121 @@ async function fullBoardAndLateGame(browser) {
   await page.locator('.pf-stockBtn[data-fam=leaf]').tap();
   assert.equal((await saved(page)).board.cells[0]?.tier, 0, 'stock fills freed cell');
   await page.screenshot({ path: `${OUT}/pf2-320x568-6x6-recovered.png` });
+  assert.deepEqual(errors, []);
+  await ctx.close();
+}
+
+// Tools: drag a merged part onto a machine (mouse) or select it and tap the machine (touch).
+async function tools(browser, mobile) {
+  const ctx = await browser.newContext(mobile ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 720 } });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const E = await import('../v4/core/factory-engine.mjs');
+  const n = E.createFactoryState();
+  n.board.size = 5; Object.assign(n.gates, { firstCrate: true, precision: true, workshop: true });
+  n.lines[0].slots = { press: 2, assembler: 2, packer: 2 }; n.lines[0].installedAt = 0; n.counters.crates = 20;
+  n.board.cells = n.board.cells.map(() => null);
+  n.board.cells[7] = { id: n.nextId++, fam: 'leaf', tier: 2 };
+  n.board.cells[8] = { id: n.nextId++, fam: 'wood', tier: 0 };
+  await page.addInitScript(([k, v]) => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem(k, v); sessionStorage.setItem('seeded', '1'); } }, [KEY, JSON.stringify(n)]);
+  await page.goto(URL);
+  await page.waitForSelector('.pf-cell');
+  const station = page.locator('.pf-station[data-stage=assembler]');
+  if (mobile) { await cell(page, 7).tap(); await station.tap(); }
+  else {
+    const a = await cell(page, 7).boundingBox(), b = await station.boundingBox();
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2); await page.mouse.down();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 10 }); await page.mouse.up();
+  }
+  let s = await saved(page);
+  assert.deepEqual(s.lines[0].tools.assembler, { fam: 'leaf', tier: 2 }, 'tool fitted');
+  assert.equal(s.board.cells[7], null, 'part left the bench');
+  assert.ok(await page.locator('.pf-station[data-stage=assembler] .pf-tool').isVisible(), 'tool badge shown');
+  assert.match(await page.locator('.pf-station[data-stage=assembler] .pf-tool').textContent(), /\+20%/);
+  // a raw part is refused with an explanation; the machine card opens instead
+  if (mobile) { await cell(page, 8).tap(); await station.tap(); assert.equal((await saved(page)).lines[0].tools.assembler.tier, 2); await page.keyboard.press('Escape'); }
+  // removable from the machine card
+  await page.locator('.pf-station[data-stage=packer]').click();
+  await page.locator('[data-untool="0:assembler"]').click();
+  s = await saved(page);
+  assert.equal(s.lines[0].tools.assembler, null, 'tool removed');
+  assert.equal(s.board.cells.filter(c => c && c.fam === 'leaf' && c.tier === 2).length, 1, 'tool returned to the bench');
+  await page.keyboard.press('Escape');
+  await page.screenshot({ path: `${OUT}/pf2-tools-${mobile ? 'touch' : 'mouse'}.png` });
+  assert.deepEqual(errors, []);
+  await ctx.close();
+}
+
+// Line B: unlock, build the Frame Press, switch tabs, make kits from Line A goods.
+async function lineB(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const E = await import('../v4/core/factory-engine.mjs');
+  const n = E.createFactoryState();
+  n.board.size = 6; n.families = ['leaf', 'wood', 'water', 'crystal'];
+  Object.assign(n.gates, { firstCrate: true, precision: true, workshop: true, exportBay: true });
+  n.lines[0].slots = { press: 3, assembler: 3, packer: 2 }; n.lines[0].installedAt = 0;
+  n.counters.crates = 95; n.counters.precision = 3; n.coins = 900; n.counters.earned = 900;
+  n.board.cells = n.board.cells.map(() => null);
+  n.board.cells[7] = { id: n.nextId++, fam: 'leaf', tier: 1 };
+  n.board.cells[8] = { id: n.nextId++, fam: 'wood', tier: 1 };
+  await page.addInitScript(([k, v]) => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem(k, v); sessionStorage.setItem('seeded', '1'); } }, [KEY, JSON.stringify(n)]);
+  await page.goto(URL);
+  await page.waitForSelector('.pf-cell');
+  assert.equal(await page.locator('#goalKicker').textContent(), 'EXPANSION');
+  await page.locator('#goalBtn').tap();
+  let s = await saved(page);
+  assert.equal(s.lines.length, 2, 'second line bought');
+  await page.waitForFunction(() => !!document.querySelector('#product [data-line="1"]'));
+  assert.equal(await page.evaluate(() => __pf.viewLine), 1, 'view moves to the new line');
+  assert.match(await page.locator('#goalTitle').textContent(), /Frame Press/);
+  await page.locator('#goalBtn').tap();
+  s = await saved(page);
+  assert.equal(s.lines[1].slots.press, 1, 'Frame Press built');
+  assert.equal(await page.locator('.pf-station[data-stage=assembler] .pf-cap span').textContent(), 'Kit Bench');
+  await page.locator('#product [data-recipe=kit]').tap();
+  assert.equal((await saved(page)).lines[1].recipeId, 'kit');
+  await page.evaluate(() => __pf.advance(60000));
+  s = await saved(page);
+  assert.ok(s.counters.kit > 0, 'kits shipped');
+  assert.match(await page.locator('#feed').textContent(), /A goods \d\/6/);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${OUT}/pf2-line-b.png` });
+  await assertLayout(page, { name: '390 line B' }, 'line B');
+  // Line A on Precision starves the Kit Bench, and the UI says why.
+  await page.locator('#product [data-line="0"]').tap();
+  await page.locator('#product [data-recipe=precision]').tap();
+  await page.evaluate(() => __pf.advance(40000));
+  await page.locator('#product [data-line="1"]').tap();
+  await page.waitForTimeout(200);
+  assert.match(await page.locator('#feed').textContent(), /Precision/);
+  assert.match(await page.locator('.pf-station[data-stage=assembler] .pf-status span').textContent(), /Needs A goods/);
+  await page.screenshot({ path: `${OUT}/pf2-line-b-starved.png` });
+  await page.locator('[data-drawer=build]').tap();
+  await page.waitForTimeout(350);
+  await page.screenshot({ path: `${OUT}/pf2-line-b-build.png` });
+  assert.deepEqual(errors, []);
+  await ctx.close();
+}
+
+// A 0.2 save (schema 1) loads with its progress.
+async function v1Migration(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const raw = fs.readFileSync('tests/fixtures/pf2-v1-save.json', 'utf8');
+  await page.addInitScript(([k, v]) => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem(k, v); sessionStorage.setItem('seeded', '1'); } }, [KEY, raw]);
+  await page.goto(URL);
+  await page.waitForSelector('.pf-cell');
+  assert.equal(await page.locator('.pf-cell').count(), 25, '5x5 kept');
+  assert.equal(await page.locator('#coins').textContent(), String(JSON.parse(raw).coins));
+  assert.equal(await page.evaluate(() => document.getElementById('toast').textContent.includes('unreadable')), false, 'not treated as corrupt');
+  await page.evaluate(() => __pf.advance(2000));
+  assert.equal((await saved(page)).schemaVersion, 2, 'saved as v2');
   assert.deepEqual(errors, []);
   await ctx.close();
 }
@@ -273,6 +393,10 @@ async function standalone(browser) {
   try {
     for (const vp of VIEWPORTS) { await flow(browser, vp); console.log('ok', vp.name); }
     await fullBoardAndLateGame(browser); console.log('ok full board + 6x6');
+    await tools(browser, false); console.log('ok tools (mouse drag)');
+    await tools(browser, true); console.log('ok tools (touch)');
+    await lineB(browser); console.log('ok line B');
+    await v1Migration(browser); console.log('ok v1 save migration');
     await corruptSave(browser); console.log('ok corrupt save');
     await realTimeFirstCrate(browser); console.log('ok real-time first crate');
     await standalone(browser); console.log('ok standalone offline');
