@@ -148,13 +148,14 @@ export function merge(s,from,to){
  }
  return result(n,events);
 }
-export function tapProducer(s,index,automatic=false){
+export function tapProducer(s,index,automatic=false,rawChain=null){
  if(!isOpen(s,index)||s.cells[index].content?.type!=='producer')return result(s,[],false,'Tap an unlocked producer.');
  const id=s.cells[index].content.producerId,p=PRODUCERS[id],level=s.producerLevels[id]??0;
  if(level<=0)return result(s,[],false,'Producer is locked.');
  const empty=openEmptyIndices(s);if(!empty.length)return result(s,[],false,'Board is full — merge or store items.');
  const n=cloneState(s),tap=n.producerTapCounts[id]??0;
- const {chain,tier,special}=automatic?automaticDrop(s,id,tap):producerDrop(s,id,tap);
+ if(rawChain!==null&&!p.chains.includes(rawChain))return result(s,[],false,'Unsupported raw material.');
+ const {chain,tier,special}=rawChain!==null?{chain:rawChain,tier:0,special:false}:automatic?automaticDrop(s,id,tap):producerDrop(s,id,tap);
  n.producerTapCounts[id]=tap+1;
  const target=empty[0];n.cells[target].content={type:'item',chain,tier};n.energy=n.maxEnergy;
  const events=[{type:'produced',producerId:id,producerIndex:index,index:target,energySpent:0,special,item:structuredClone(n.cells[target].content)}];discoverInPlace(n,n.cells[target].content,events);
@@ -289,3 +290,8 @@ export const PRODUCTION_MODES=['speed','quality','focusA','focusB'];
 export function setProductionMode(s,id,mode){if(!PRODUCERS[id]||!(s.producerLevels[id]>0)||!automationLevel(s)||!PRODUCTION_MODES.includes(mode))return result(s,[],false,'Unlock automatic production first.');const n=cloneState(s);n.productionModes={...n.productionModes,[id]:mode};return result(n);}
 export function automaticDrop(s,id,tap=s.producerTapCounts[id]??0){const d=producerDrop(s,id,tap),mode=s.productionModes?.[id]??'speed';if(mode==='quality')return {...d,tier:Math.min(MAX_TIER,d.tier+1)};if(mode==='focusA'||mode==='focusB')return {...d,chain:PRODUCERS[id].chains[mode==='focusA'?0:1]};return d;}
 export function automaticPreview(s,id,count=3){return Array.from({length:count},(_,i)=>automaticDrop(s,id,(s.producerTapCounts[id]??0)+i));}
+
+// Raw stock remains available at every machine level; upgrades cannot strand low-tier orders.
+export function requestRawPart(s,id,chain){const i=producerIndices(s).find(i=>s.cells[i].content.producerId===id);if(i===undefined)return result(s,[],false,'Machine not installed.');return tapProducer(s,i,false,chain);}
+// A full board can always recover without a currency cost or reward exploit.
+export function scrapPart(s,i){if(!isOpen(s,i)||s.cells[i].content?.type!=='item'||openEmptyIndices(s).length>0)return result(s,[],false,'Scrap is available for items on a full board.');const n=cloneState(s);n.cells[i].content=null;return result(n,[{type:'scrapped',index:i}]);}

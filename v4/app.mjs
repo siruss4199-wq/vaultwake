@@ -5,7 +5,7 @@ import {CHAINS,MAX_TIER,COLLECTION_TOTAL,producerForm,producerStage,MILESTONES,P
 import {createInitialState,restore,serialize} from './core/state.mjs';
 import {platform} from './platform.mjs';
 import {audio} from './audio.mjs';
-import {chapterProgress,completeMilestone as finishMilestone,completeOrder as finishOrder,currentMilestone,fillOrdersInPlace,frontierName as getFrontierName,initializePlayableState,merge,milestoneReady,move,nextFrontierIndices,orderReady,producerPreview,producerUpgradeCost,requirementProgress,retrieveItem,reviveSparseBoard,storeItem,tapProducer,upgradeProducer,automationLevel,automationInterval,setAutomation,autoProduce,setProductionMode,automaticPreview} from './core/engine.mjs';
+import {chapterProgress,completeMilestone as finishMilestone,completeOrder as finishOrder,currentMilestone,fillOrdersInPlace,frontierName as getFrontierName,initializePlayableState,merge,milestoneReady,move,nextFrontierIndices,orderReady,producerPreview,producerUpgradeCost,requirementProgress,retrieveItem,reviveSparseBoard,storeItem,tapProducer,upgradeProducer,automationLevel,automationInterval,setAutomation,autoProduce,setProductionMode,automaticPreview,requestRawPart,scrapPart} from './core/engine.mjs';
 
 const KEY='pocket-foundry-v1';
 const $=s=>document.querySelector(s);
@@ -519,6 +519,7 @@ function render(){
   card.innerHTML=`<span class="sourceIcon">${producerArt(state,id)}</span><div class="sourceInfo"><b>${producerForm(state,id)} · Lv${level}</b><div class="sourcePips">${pips}</div><small>${p.name} · special every ${[16,14,12][producerStage(state,id)]} taps</small><div class="dropPreview">${preview.map(x=>{const d=itemDef(x.chain,x.tier);return `<span title="${d.name}${x.special?' · guaranteed special':''}">${itemArt(x.chain,x.tier)}${x.special?'<b>✦</b>':''}</span>`;}).join('')}</div></div><button class="sourceUpgradeBtn" type="button" ${maxed?'disabled':''}>${maxed?'MAX':`Upgrade<br><small>${cost.coins} 🪙 · ${cost.light} ✨</small>`}</button>`;
   card.querySelector('.sourceUpgradeBtn')?.addEventListener('click',e=>{e.stopPropagation();audio.unlock();apply(upgradeProducer(state,id));});
   if(automationLevel(state)){const mode=document.createElement('select');mode.className='machineMode';mode.setAttribute('aria-label',p.name+' automatic production mode');for(const [value,label] of [['speed','Speed · faster parts'],['quality','Quality · higher tier'],['focusA','Focus · '+CHAINS[p.chains[0]].name],['focusB','Focus · '+CHAINS[p.chains[1]].name]])mode.add(new Option(label,value));mode.value=state.productionModes?.[id]??'speed';mode.addEventListener('change',()=>apply(setProductionMode(state,id,mode.value)));const preview=document.createElement('div');preview.className='autoPreview';preview.innerHTML='<small>AUTO NEXT</small>'+automaticPreview(state,id).map(x=>itemArt(x.chain,x.tier)).join('');card.querySelector('.sourceInfo').append(mode,preview);}
+   const raw=document.createElement('div');raw.className='rawParts';raw.innerHTML='<small>RAW STOCK</small>';for(const chain of p.chains){const btn=document.createElement('button');btn.type='button';btn.textContent=itemDef(chain,0).name;btn.addEventListener('click',()=>apply(requestRawPart(state,id,chain)));raw.appendChild(btn);}card.querySelector('.sourceInfo').appendChild(raw);
    sourcesEl.appendChild(card);
  }
 
@@ -542,6 +543,7 @@ function render(){
  document.body.classList.toggle('deliveryTutorial',firstDelivery);
  completeMilestoneBtn.disabled=!milestoneReady(state,m);
  storeBtn.disabled=!(Number.isInteger(selected)&&state.cells[selected]?.content?.type==='item');
+ const scrap=$('#scrapPart');scrap.hidden=empties!==0;scrap.disabled=storeBtn.disabled;
 
  storageEl.innerHTML='';
  state.storage.forEach((x,i)=>{
@@ -574,6 +576,7 @@ function render(){
 
 completeOrderBtn.addEventListener('click',()=>{audio.unlock();if(selectedOrder){lastRewardOrigin=requestShelf;apply(finishOrder(state,selectedOrder));}});
 completeMilestoneBtn.addEventListener('click',()=>{audio.unlock();apply(finishMilestone(state));});
+$('#scrapPart').addEventListener('click',()=>{if(Number.isInteger(selected)&&confirm('Scrap this part permanently to free one slot?'))apply(scrapPart(state,selected));});
 storeBtn.addEventListener('click',()=>{audio.unlock();Number.isInteger(selected)&&apply(storeItem(state,selected));});
 panelButtons.forEach(b=>b.addEventListener('click',()=>togglePanel(b.dataset.openPanel)));
 requestMiniCards.forEach(card=>card.addEventListener('click',()=>{
