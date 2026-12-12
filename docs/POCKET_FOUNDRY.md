@@ -3,3 +3,6 @@ Separate branch from Grove Dispatch. Original Vaultwake main and Grove Dispatch 
 
 ## Recovery improvement
 Machine upgrades previously made exact low-tier orders difficult or impossible after raw stock ran out. Machines now offer an explicit raw-stock action for either supported chain at every level; normal tap and automation remain unchanged. On a full board, select an item and confirm Scrap part to free a slot without reward or currency cost. This is a recovery and strategic flexibility change, not a measured playtime increase. Next: improve order/progression alignment and actual production decisions; keep CI green before art polish and delivery.
+
+## Pocket Foundry 2.0 (machine line) — current direction
+v2 supersedes v1 per `docs/PF2_DESIGN.md`. Entry: `v4/machine.html` (or `v4/index.html?design=machine`). Separate save key `pocket-foundry-v2`; the v1 save and page above are kept untouched as baseline A. Status: `docs/PF2_BACKLOG.md`, evidence: `docs/PF2_EXPERIMENTS.md`, handoff: `docs/PF2_HANDOFF.md`.

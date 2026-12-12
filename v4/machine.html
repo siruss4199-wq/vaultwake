@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2e383b">
+<title>Pocket Foundry — Merge parts. Build machines.</title>
+<link rel="stylesheet" href="./factory.css">
+</head>
+<body>
+<main class="pf" id="app">
+  <header class="pf-top">
+    <div class="pf-brand"><b>Pocket Foundry</b><small>Line A</small></div>
+    <div class="pf-wallet" aria-label="Balance"><span id="coinIcon" class="pf-coinIcon"></span><b id="coins">0</b><span class="pf-unit">G</span><small id="income"></small></div>
+    <button id="pauseBtn" class="pf-iconbtn" type="button" aria-label="Pause production"></button>
+  </header>
+
+  <section class="pf-line" id="line" aria-label="Production line">
+    <div class="pf-wall" aria-hidden="true"></div>
+    <div class="pf-stations">
+      <button class="pf-station" data-stage="press" type="button"></button>
+      <div class="pf-buf" data-buf="stock" aria-label="Stock buffer"></div>
+      <button class="pf-station" data-stage="assembler" type="button"></button>
+      <div class="pf-buf" data-buf="goods" aria-label="Goods buffer"></div>
+      <button class="pf-station" data-stage="packer" type="button"></button>
+    </div>
+    <div class="pf-fx" id="fx" aria-hidden="true"></div>
+    <div class="pf-pausedTag" id="pausedTag" hidden>Paused</div>
+  </section>
+
+  <section class="pf-product" id="product" aria-label="Product"></section>
+
+  <section class="pf-goal" id="goal" aria-live="polite">
+    <div class="pf-goalText"><small id="goalKicker">NEXT</small><b id="goalTitle"></b><span id="goalDetail"></span></div>
+    <div class="pf-needs" id="goalNeeds"></div>
+    <button class="pf-cta" id="goalBtn" type="button"></button>
+  </section>
+
+  <section class="pf-bench" id="bench" aria-label="Workbench">
+    <div class="pf-board" id="board" role="grid" aria-label="Workbench"></div>
+  </section>
+
+  <div class="pf-info" id="info" aria-live="polite"></div>
+
+  <div class="pf-bottom">
+  <section class="pf-stock" id="stock" aria-label="Stock supply"></section>
+
+  <nav class="pf-dock" aria-label="Menu">
+    <button type="button" data-drawer="build"><span id="dockBuildIcon"></span><b>Build</b><em id="buildBadge" hidden></em></button>
+    <button type="button" data-drawer="machines"><span id="dockMachIcon"></span><b>Machines</b></button>
+    <button type="button" data-drawer="settings"><span id="dockSetIcon"></span><b>Settings</b></button>
+  </nav>
+  </div>
+</main>
+
+<div class="pf-drawer" id="drawer" hidden>
+  <div class="pf-scrim" data-close></div>
+  <section class="pf-sheet" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+    <header><b id="drawerTitle"></b><button class="pf-iconbtn" type="button" data-close aria-label="Close" id="drawerClose"></button></header>
+    <div class="pf-sheetBody" id="drawerBody"></div>
+  </section>
+</div>
+<div class="pf-toast" id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="./factory-app.mjs"></script>
+</body>
+</html>

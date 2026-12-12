@@ -1,0 +1,16 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+body{background:#efe9dc;font:12px system-ui;margin:12px;color:#333}
+.row{display:flex;gap:10px;align-items:center;margin:6px 0}
+.t{background:#f8f4ea;border-radius:8px;box-shadow:inset 0 0 0 1px #d9cfbd;display:grid;place-items:center}
+.t svg{width:88%;height:88%}
+.m{width:150px;height:120px;background:#d8d0bf;border-radius:8px;display:grid;place-items:center}
+.m svg{width:100%;height:100%}
+</style></head><body><div id="out"></div><script type="module">
+import {ART_DEFS,partSVG,machineSVG,tokenSVG,coinSVG,ICONS} from '../v4/factory-art.mjs';
+document.body.insertAdjacentHTML('afterbegin',ART_DEFS);
+let h='';
+for(const sz of [40,48,64]){for(const fam of ['leaf','wood','water','crystal']){h+=`<div class="row"><b style="width:70px">${fam} ${sz}</b>`;for(let t=0;t<5;t++)h+=`<div class="t" style="width:${sz}px;height:${sz}px">${partSVG(fam,t)}</div>`;h+='</div>';}}
+for(const st of ['press','assembler','packer']){h+=`<div class="row"><b style="width:70px">${st}</b>`;for(let l=0;l<5;l++)h+=`<div class="m">${machineSVG(st,l)}</div>`;h+='</div>';}
+h+='<div class="row">'+Object.values(tokenSVG).map(s=>`<div style="width:48px;height:40px">${s}</div>`).join('')+`<div style="width:32px">${coinSVG}</div>`+Object.values(ICONS).map(s=>`<div style="width:28px">${s}</div>`).join('')+'</div>';
+document.getElementById('out').innerHTML=h;
+</script></body></html>
