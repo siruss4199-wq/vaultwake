@@ -1,4 +1,4 @@
-// Offline single-file build of the Toy Factory slice: code, CSS and every
+// Offline single-file build of Pocket Foundry: Toy Factory: code, CSS and every
 // rendered WebP sprite inlined. Output: dist/Pocket_Foundry_ToyFactory_v<ver>.html
 import { readFileSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -6,7 +6,9 @@ import { build } from 'esbuild';
 import { VERSION } from '../v5/core.mjs';
 const root = resolve('v5');
 const assets = {};
-for (const f of readdirSync(resolve(root, 'assets'))) if (f.endsWith('.webp')) assets[f.slice(0, -5)] = 'data:image/webp;base64,' + readFileSync(resolve(root, 'assets', f)).toString('base64');
+// concept-only sprites (old diorama, night shift, scrapyard) stay out of the game file
+const SKIP = /^world-(diorama|dioramaNight|belt|hopper|junk|crane|yard|truck|van)\.webp$/;
+for (const f of readdirSync(resolve(root, 'assets'))) if (f.endsWith('.webp') && !SKIP.test(f)) assets[f.slice(0, -5)] = 'data:image/webp;base64,' + readFileSync(resolve(root, 'assets', f)).toString('base64');
 const result = await build({ entryPoints: [resolve(root, 'game.mjs')], bundle: true, write: false, format: 'iife', target: 'es2020', minify: true });
 let html = readFileSync(resolve(root, 'index.html'), 'utf8');
 html = html.replace('<link rel="stylesheet" href="game.css">', () => '<style>' + readFileSync(resolve(root, 'game.css'), 'utf8') + '</style>');

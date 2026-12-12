@@ -7,8 +7,9 @@
 // contact shadow, transparent background. Driven by tools/art3d/render.cjs.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { chains, generators } from './items.mjs';
+import { chains, generators, machines } from './items.mjs';
 import * as world from './world.mjs';
+import * as F from './factory.mjs';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
@@ -66,11 +67,54 @@ function renderObject(obj, opts = {}) {
   return renderer.domElement.toDataURL('image/png');
 }
 
+// Factory island: one fixed camera for every layer so the game can stack them.
+function renderFactory({ w = 1600, h = 1000, elev = 31, zoom = 1.0, exposure = 0.95 } = {}) {
+  const root = F.factory();
+  renderer.setSize(w, h); renderer.toneMappingExposure = exposure;
+  const scene = new THREE.Scene(); scene.environment = env; scene.environmentIntensity = 0.85; scene.add(root);
+  root.updateMatrixWorld(true);
+  const bb = new THREE.Box3(); root.traverse(o => { if (o.isMesh && !o.userData.noBounds) bb.expandByObject(o); });
+  root.position.y -= bb.min.y; root.updateMatrixWorld(true); bb.makeEmpty(); root.traverse(o => { if (o.isMesh && !o.userData.noBounds) bb.expandByObject(o); });
+  const sz = bb.getSize(new THREE.Vector3()), ctr = bb.getCenter(new THREE.Vector3());
+  const key = new THREE.DirectionalLight('#fff4e2', 2.4); key.position.set(-3, 12, 5).multiplyScalar(Math.max(sz.x, sz.z));
+  key.castShadow = true; key.shadow.mapSize.set(4096, 4096); key.shadow.radius = 5; key.shadow.blurSamples = 16; key.shadow.bias = -0.0003;
+  const ext = Math.max(sz.x, sz.y, sz.z) * 0.9; Object.assign(key.shadow.camera, { left: -ext, right: ext, top: ext, bottom: -ext, near: 0.1, far: 400 }); key.shadow.camera.updateProjectionMatrix();
+  key.target.position.copy(ctr); scene.add(key, key.target);
+  const rim = new THREE.DirectionalLight('#ffd9a8', 1.6); rim.position.set(5, 4, -6); scene.add(rim);
+  const fillL = new THREE.DirectionalLight('#cfe3ff', 0.5); fillL.position.set(6, 2, 5); scene.add(fillL);
+  const e = elev * Math.PI / 180, dir = new THREE.Vector3(0, Math.sin(e), Math.cos(e));
+  const radius = bb.getBoundingSphere(new THREE.Sphere()).radius, a = w / h, half = radius * 0.62;
+  const cam = new THREE.OrthographicCamera(-half * a, half * a, half, -half, 0.1, 800);
+  cam.position.copy(ctr).addScaledVector(dir, radius * 6); cam.lookAt(ctr); cam.zoom = zoom; cam.updateProjectionMatrix();
+  // layers
+  const groups = root.children.filter(c => c.userData.layer);
+  const mats = new Map(); root.traverse(o => { if (o.isMesh) mats.set(o, o.material); });
+  const shadowMat = new THREE.ShadowMaterial({ opacity: 0.22 });
+  const out = {};
+  for (const L of groups) {
+    for (const G of groups) {
+      const isBase = G.userData.layer === 'base';
+      G.visible = G === L || isBase;
+      // in a building layer the base only catches that building's shadow (its own shadows are in the base layer already)
+      if (isBase) G.traverse(o => { if (o.isMesh) { o.material = (G === L) ? mats.get(o) : shadowMat; o.castShadow = G === L; } if (o.isSprite) o.visible = G === L; });
+    }
+    renderer.render(scene, cam);
+    out[L.userData.layer] = renderer.domElement.toDataURL('image/png');
+  }
+  const anchors = {};
+  root.traverse(o => { if (o.name?.startsWith('A:')) { const v = o.getWorldPosition(new THREE.Vector3()).project(cam); anchors[o.name.slice(2)] = [(v.x + 1) / 2 * w, (1 - v.y) / 2 * h]; } });
+  return { layers: out, anchors, size: [w, h] };
+}
+
 window.jobs = {
+  factory: (o) => renderFactory(o),
+  veh: (k) => renderObject(F.vehicle(k), { size: 512, elev: 31, ortho: true, fill: 0.9 }),
+  icon: (id) => renderObject(F.buildingIcon(id), { elev: 30, exposure: 0.95, ortho: true, fill: 0.9 }),
   item: (chain, tier) => renderObject(chains[chain][tier](), { elev: 26, exposure: 0.95 }),
   gen: (id) => renderObject(generators[id](), { elev: 26, exposure: 0.95 }),
+  mach: (id) => renderObject(machines[id](), { elev: 26, exposure: 0.95 }),
   world: (id, o) => renderObject(world[id](), Object.assign({ ortho: true, elev: 32 }, world.opts?.[id] || {}, o || {})),
-  list: () => ({ chains: Object.fromEntries(Object.entries(chains).map(([k, v]) => [k, v.length])), gens: Object.keys(generators), world: Object.keys(world).filter(k => k !== 'opts') })
+  list: () => ({ chains: Object.fromEntries(Object.entries(chains).map(([k, v]) => [k, v.length])), gens: Object.keys(generators), machs: Object.keys(machines), world: Object.keys(world).filter(k => k !== 'opts') })
 };
 window.ready = true;
 </script></body></html>

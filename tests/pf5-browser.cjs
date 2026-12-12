@@ -1,4 +1,4 @@
-// Toy Factory slice browser checks. Needs a static server at the repo root (PF_BASE).
+// Toy Factory browser checks. Needs a static server at the repo root (PF_BASE).
 // Usage: PF_BASE=http://127.0.0.1:8080 node tests/pf5-browser.cjs
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -35,16 +35,42 @@ async function play(browser, name, opts, mode, url) {
   assert.equal(s.cells[11].k, 'item', 'mystery box beside the merge opened');
   await p.waitForSelector('.disc'); await p.locator('.disc').dispatchEvent('pointerdown');
   await p.waitForFunction(() => document.querySelector('.bubble[data-slot=truck]')?.classList.contains('ready'));
+  const c0 = (await S(p)).coins;
   await p.locator('.bubble[data-slot=truck]').click({ force: true });
-  await p.waitForFunction(() => __pf5.state.coins === 6 && document.getElementById('coins').textContent === '6', null, { timeout: 5000 });
+  await p.waitForFunction(c => __pf5.state.coins === c + 6 && document.getElementById('coins').textContent === String(c + 6), c0, { timeout: 5000 });
   await p.waitForFunction(() => document.querySelector('.bubble[data-slot=truck]'), null, { timeout: 5000 }); // a new truck arrives
   // generator tap places a part; reload keeps the board
   const before = (await S(p)).stats.spawns;
   if (mode === 'drag') await p.locator('.cell[data-i="23"]').click(); else await p.locator('.cell[data-i="23"]').tap();
   await p.waitForFunction(n => __pf5.state.stats.spawns === n + 1, before);
+  // the factory: build sign in view, the Toy Workshop builds and drops the press on the board
+  const sign = await p.locator('.site').boundingBox();
+  assert.ok(sign && sign.y >= 0 && sign.x >= 0 && sign.x + sign.width <= vp.width + 1, `${name}: build sign on screen`);
+  for (const b of await p.locator('.bubble').all()) { const r = await b.boundingBox(); assert.ok(r.y >= 0 && r.x >= -1 && r.x + r.width <= vp.width + 1, `${name}: order bubble on screen`); }
+  await p.evaluate(() => __pf5.set({ coins: 60 }));
+  await p.waitForSelector('.site.ready');
+  await p.locator('.site').click({ force: true });
+  await p.waitForFunction(() => __pf5.state.built.includes('toyshop') && document.querySelector('.layer[data-layer="bld-toyshop"]'));
+  await p.waitForFunction(() => document.querySelector('.cell.mach .pc'), null, { timeout: 8000 });
+  // feed the press with a metal part and a wood part (tap-tap or drag) -> a toy appears
+  const st = await S(p); const press = st.cells.findIndex(x => x?.k === 'mach');
+  const g = st.cells.findIndex(x => x?.k === 'item' && x.c === 'gear'), c = st.cells.findIndex(x => x?.k === 'item' && x.c === 'crate');
+  for (const from of [g, c]) {
+    if (mode === 'drag') { const a = await center(p, from), b = await center(p, press); await p.mouse.move(a.x, a.y); await p.mouse.down(); for (let k = 1; k <= 6; k++) await p.mouse.move(a.x + (b.x - a.x) * k / 6, a.y + (b.y - a.y) * k / 6); await p.mouse.up(); }
+    else { await p.locator(`.cell[data-i="${from}"]`).tap(); await p.locator(`.cell[data-i="${press}"]`).tap(); }
+    await p.waitForTimeout(150);
+  }
+  await p.waitForFunction(() => __pf5.state.stats.toys === 1, null, { timeout: 5000 });
+  assert.ok((await S(p)).cells.some(x => x?.k === 'item' && x.c === 'toy'), 'a toy came out of the press');
+  await p.evaluate(() => document.querySelectorAll('.disc').forEach(d => d.dispatchEvent(new Event('pointerdown'))));
+  // collection book opens and closes
+  await p.locator('#book').click(); await p.waitForSelector('.bookSheet'); assert.ok(await p.locator('.bookSheet .row').count() === 4);
+  await p.locator('.bookSheet').dispatchEvent('pointerdown'); assert.equal(await p.locator('.bookSheet').count(), 0);
+  await p.waitForTimeout(400);
   const snap = JSON.stringify((await S(p)).cells);
   await p.goto(url.replace('&reset', '')); await p.waitForSelector('.cell .pc');
   assert.equal(JSON.stringify((await S(p)).cells), snap, 'board survives reload');
+  assert.equal(await p.locator('.layer[data-layer="bld-toyshop"]').count(), 1, 'the building is still there after reload');
   await p.screenshot({ path: `${OUT}/pf5-${name}.png` });
   assert.deepEqual(errors, []);
   await ctx.close();

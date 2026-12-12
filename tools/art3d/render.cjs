@@ -14,6 +14,7 @@ const filter = process.argv[2] ? new RegExp(process.argv[2]) : null;
   const jobs = [];
   for (const [c, n] of Object.entries(L.chains)) for (let t = 0; t < n; t++) jobs.push([`${c}${t + 1}`, `jobs.item('${c}',${t})`]);
   for (const g of L.gens) jobs.push([`gen-${g}`, `jobs.gen('${g}')`]);
+  for (const m of L.machs) jobs.push([`mach-${m}`, `jobs.mach('${m}')`]);
   for (const w of L.world) jobs.push([`world-${w}`, `jobs.world('${w}')`]);
   for (const [name, code] of jobs) {
     if (filter && !filter.test(name)) continue;

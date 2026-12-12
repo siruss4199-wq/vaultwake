@@ -1,6 +1,6 @@
 // Merge items: 3 chains x 7 tiers + 3 generators. Each builder returns a Group
 // standing on y = 0. Tiers grow in size, material value and "life" (glow).
-import { THREE, M, rbox, box, cyl, sphere, torus, lathe, cone, gear, hex, thread, group, at, woodTex, stripeTex, halo } from './kit.mjs';
+import { THREE, M, rbox, box, cyl, sphere, torus, lathe, cone, gear, hex, thread, group, at, sh, woodTex, stripeTex, noiseTex, halo } from './kit.mjs';
 
 const PI = Math.PI;
 
@@ -102,7 +102,7 @@ const powerChain = [
   () => group(
     at(lathe([[0, 0], [0.18, 0], [0.24, 0.06], [0.26, 0.5]], M.brass()), 0, 0),
     ...[0.12, 0.22, 0.32, 0.42].map(y => at(torus(0.265, 0.03, M.brass()), 0, y, 0, PI / 2)),
-    at(lathe([[0.26, 0.5], [0.3, 0.7], [0.55, 1.05], [0.62, 1.35], [0.52, 1.7], [0.3, 1.88], [0, 1.92]], M.glass('#fff6cc')), 0, 0),
+    at(lathe(new THREE.SplineCurve([[0.26, 0.5], [0.3, 0.7], [0.55, 1.05], [0.62, 1.35], [0.52, 1.7], [0.3, 1.88], [0, 1.92]].map(([x, y]) => new THREE.Vector2(x, y))).getPoints(40).map(v => [v.x, v.y]), new THREE.MeshPhysicalMaterial({ color: '#ffd968', emissive: '#ffb52e', emissiveIntensity: 0.75, roughness: 0.15, transparent: true, opacity: 0.82, clearcoat: 1 })), 0, 0),
     at(sphere(0.2, M.glow('#ffcf5a', 4)), 0, 1.2, 0), at(torus(0.14, 0.025, M.glow('#fff0b0', 5)), 0, 1.2, 0), at(halo('#ffc93c', 2.0, 0.8), 0, 1.25, 0.2)),
   // 4 battery pack: three cells strapped + terminal box
   () => { const g = group(at(rbox(1.7, 0.18, 0.9, 0.06, M.darkSteel()), 0, 0.09));
@@ -135,6 +135,7 @@ const powerChain = [
 ];
 
 // ---------------------------------------------------------------- generators (tap to spawn)
+const pedestal = (inner) => group(at(cyl(1.15, 1.25, 0.22, M.darkSteel()), 0, 0.11), at(torus(1.15, 0.06, M.gold()), 0, 0.22, 0, PI / 2), at(cyl(1.05, 1.05, 0.04, M.gold()), 0, 0.23), at(inner, 0, 0.25, 0, 0, 0, 0, 0.92), at(halo('#ffd34d', 2.6, 0.3), 0, 0.3, 0.6));
 export const generators = {
   // red toolbox -> gear chain
   toolbox: () => { const r = M.paint('#d6453a', 0.38); return at(group(
@@ -160,4 +161,113 @@ export const generators = {
       at(rbox(0.5, 0.18, 0.05, 0.05, M.paint('#20242a')), 0, 0.45, 0.46)), 0, 0, 0, 0, 0.35); }
 };
 
-export const chains = { gear: gearChain, crate: crateChain, power: powerChain };
+// ---------------------------------------------------------------- TOY chain (products of the Toy Press)
+const toyRed = () => M.plastic('#e8443a'), toyBlue = () => M.plastic('#3d7fe0'), toyYel = () => M.plastic('#f7c531'), toyGreen = () => M.plastic('#4cbf5a');
+const wheel = (r, w) => group(at(cyl(r, r, w, M.rubber()), 0, 0, 0, PI / 2), at(cyl(r * 0.55, r * 0.55, w * 1.06, M.chrome()), 0, 0, 0, PI / 2));
+const windKey = (s = 1) => group(at(cyl(0.05 * s, 0.05 * s, 0.35 * s, M.brass()), 0, 0, 0, 0, 0, PI / 2), at(torus(0.16 * s, 0.05 * s, M.brass()), 0.22 * s, 0.12 * s, 0, 0, PI / 2), at(torus(0.16 * s, 0.05 * s, M.brass()), 0.22 * s, -0.12 * s, 0, 0, PI / 2));
+const toyChain = [
+  // 1 stacked toy blocks with raised shapes
+  () => { const g = group();
+    const blk = (m, x, y, z, ry, shape) => { const b = group(at(rbox(0.7, 0.7, 0.7, 0.1, m), 0, 0, 0)); b.add(at(shape, 0, 0, 0.36)); return at(b, x, y, z, 0, ry); };
+    const star = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.06, 5), M.plastic('#fff4d6')); star.rotation.x = PI / 2;
+    const ring = torus(0.17, 0.05, M.plastic('#fff4d6')); const tri = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.06, 3), M.plastic('#fff4d6')); tri.rotation.x = PI / 2;
+    g.add(blk(toyRed(), -0.4, 0.35, 0.1, 0.2, star), blk(toyBlue(), 0.4, 0.35, -0.05, -0.15, ring), blk(toyYel(), 0, 1.05, 0.02, 0.35, tri));
+    return g; },
+  // 2 spinning top: striped lathe body with a handle
+  () => { const g = group(); const prof = [[0, 0], [0.12, 0.08], [0.55, 0.45], [0.78, 0.7], [0.8, 0.82], [0.6, 0.98], [0.2, 1.06], [0, 1.08]];
+    const cols = ['#e8443a', '#fff4d6', '#3d7fe0', '#fff4d6', '#f7c531'];
+    for (let i = 0; i < prof.length - 1; i++) { const seg = lathe([prof[i], prof[i + 1]], M.plastic(cols[i % cols.length])); g.add(seg); }
+    g.add(at(cyl(0.06, 0.08, 0.5, M.wood(4)), 0, 1.3), at(sphere(0.1, M.plastic('#e8443a')), 0, 1.56));
+    return at(g, 0, 0, 0, 0.12, 0, 0.12); },
+  // 3 rubber duck
+  () => { const y = M.plastic('#ffd23a'); const g = group(at(sphere(0.62, y), 0, 0.55, 0), at(sphere(0.42, y), 0.42, 1.18, 0), at(sphere(0.3, y), -0.55, 0.75, 0));
+    g.children[0].scale.set(1.1, 0.78, 0.95); g.children[2].scale.set(1, 0.7, 0.8);
+    const beak = at(cone(0.16, 0.36, M.plastic('#ff8a2a')), 0.86, 1.1, 0, 0, 0, -PI / 2); beak.scale.set(1, 1, 0.55); g.add(beak);
+    for (const z of [-0.2, 0.2]) { g.add(at(sphere(0.085, M.paint('#1d1d22', 0.2)), 0.68, 1.3, z)); g.add(at(sphere(0.03, M.paint('#ffffff', 0.2)), 0.73, 1.33, z * 1.1)); }
+    g.add(at(sphere(0.16, M.plastic('#ffb03a')), 0.05, 0.75, 0.5)); g.children.at(-1).scale.set(1.4, 0.6, 0.5);
+    return at(g, 0, 0, 0, 0, -0.5); },
+  // 4 wind-up car
+  () => { const r = M.plastic('#e8443a'); const g = group(at(rbox(1.9, 0.5, 1.0, 0.2, r), 0, 0.5), at(rbox(1.0, 0.5, 0.9, 0.2, r), -0.15, 0.95), at(rbox(0.9, 0.36, 0.92, 0.14, M.glass('#bfe9ff')), -0.15, 0.98));
+    for (const x of [-0.6, 0.6]) for (const z of [-0.5, 0.5]) g.add(at(wheel(0.26, 0.18), x, 0.26, z));
+    g.add(at(rbox(0.12, 0.12, 0.7, 0.05, M.chrome()), 0.98, 0.42), at(sphere(0.08, M.glow('#fff4c0', 1.5)), 0.96, 0.58, 0.3), at(sphere(0.08, M.glow('#fff4c0', 1.5)), 0.96, 0.58, -0.3));
+    g.add(at(windKey(1.1), -1.15, 0.7, 0)); g.add(at(rbox(1.92, 0.08, 1.02, 0.03, M.plastic('#fff4d6')), 0, 0.6));
+    return at(g, 0, 0, 0, 0, 0.55); },
+  // 5 tin robot
+  () => { const b = M.plastic('#3d7fe0'), s = M.steel(); const g = group(
+      at(rbox(0.9, 0.95, 0.65, 0.12, b), 0, 0.95), at(rbox(0.7, 0.55, 0.55, 0.14, M.chrome()), 0, 1.72),
+      at(rbox(0.5, 0.3, 0.06, 0.06, M.paint('#20242a')), 0, 0.98, 0.33), ...[-0.12, 0, 0.12].map((x, i) => at(sphere(0.045, M.glow(['#ff6b4a', '#ffd34d', '#7cff8a'][i], 2.5)), x, 0.98, 0.37)),
+      ...[-0.15, 0.15].map(x => at(sphere(0.09, M.glow('#7ff3ff', 3)), x, 1.78, 0.28)),
+      at(cyl(0.025, 0.025, 0.3, s), 0, 2.12), at(sphere(0.08, M.glow('#ff6b4a', 3)), 0, 2.3),
+      ...[-0.25, 0.25].map(x => at(rbox(0.26, 0.5, 0.3, 0.08, M.paint('#20242a')), x, 0.3)),
+      ...[-1, 1].map(sx => at(rbox(0.2, 0.7, 0.22, 0.08, b), sx * 0.6, 0.98, 0, 0, 0, sx * 0.25)),
+      ...[-1, 1].map(sx => at(torus(0.1, 0.04, s), sx * 0.7, 0.58, 0, PI / 2)),
+      at(windKey(1), 0, 1.0, -0.45, 0, PI / 2));
+    return at(g, 0, 0, 0, 0, -0.35); },
+  // 6 toy train: engine + wagon
+  () => { const g = group(); const red = M.plastic('#e8443a'), grn = M.plastic('#4cbf5a');
+    const eng = group(at(rbox(1.5, 0.25, 0.9, 0.06, M.paint('#20242a')), 0, 0.35), at(cyl(0.38, 0.38, 0.95, red), 0.25, 0.78, 0, 0, 0, PI / 2), at(rbox(0.6, 0.9, 0.86, 0.1, red), -0.45, 0.95), at(rbox(0.75, 0.12, 1.0, 0.05, M.plastic('#2d2f36')), -0.45, 1.45), at(rbox(0.5, 0.35, 0.88, 0.08, M.glass('#bfe9ff')), -0.45, 1.12),
+      at(cyl(0.12, 0.16, 0.42, M.paint('#20242a')), 0.5, 1.35), at(cyl(0.2, 0.14, 0.12, M.gold()), 0.5, 1.6), at(sphere(0.12, M.gold()), 0.05, 1.2), at(sphere(0.1, M.glow('#fff4c0', 2)), 0.74, 0.85), at(cone(0.3, 0.3, M.chrome(), 4), 0.82, 0.38, 0, 0, PI / 4, -PI / 2));
+    for (const x of [-0.45, 0.05, 0.5]) for (const z of [-0.46, 0.46]) eng.add(at(wheel(x < 0 ? 0.3 : 0.22, 0.12), x, x < 0 ? 0.3 : 0.22, z));
+    const wag = group(at(rbox(1.0, 0.25, 0.9, 0.06, M.paint('#20242a')), 0, 0.35), at(rbox(1.0, 0.5, 0.86, 0.08, grn), 0, 0.7), at(rbox(0.45, 0.4, 0.45, 0.08, toyYel()), -0.2, 1.1, 0, 0, 0.3), at(rbox(0.38, 0.38, 0.38, 0.08, toyBlue()), 0.25, 1.08, 0.05, 0, -0.2));
+    for (const x of [-0.3, 0.3]) for (const z of [-0.46, 0.46]) wag.add(at(wheel(0.2, 0.12), x, 0.2, z));
+    g.add(at(eng, 0.6, 0, 0), at(wag, -1.05, 0, 0), at(cyl(0.04, 0.04, 0.4, M.darkSteel()), -0.35, 0.35, 0, 0, 0, PI / 2));
+    return at(g, 0, 0, 0, 0, 0.5); },
+  // 7 toy rocket on a launch stand, engines glowing
+  () => { const w = M.plastic('#f6f2ea'), r = M.plastic('#e8443a'); const g = group(
+      at(cyl(0.85, 1.0, 0.22, M.darkSteel()), 0, 0.11), at(torus(0.9, 0.05, M.gold()), 0, 0.23, 0, PI / 2),
+      at(lathe([[0, 0], [0.42, 0], [0.5, 0.3], [0.52, 1.2], [0.46, 1.7], [0.3, 2.1], [0, 2.4]], w), 0, 0.45),
+      at(lathe([[0.46, 1.7], [0.3, 2.1], [0, 2.4], [0, 1.7]], r), 0, 0.45),
+      at(cyl(0.51, 0.51, 0.12, r, 40), 0, 1.1), at(cyl(0.2, 0.2, 0.06, M.gold()), 0, 1.55, 0.47, PI / 2), at(sphere(0.15, M.glow('#7ff3ff', 2.5)), 0, 1.55, 0.44));
+    for (let i = 0; i < 3; i++) { const a = i / 3 * PI * 2 + 0.5; const f = rbox(0.08, 0.6, 0.45, 0.04, r); g.add(at(f, Math.cos(a) * 0.55, 0.65, Math.sin(a) * 0.55, 0, -a)); }
+    g.add(at(cone(0.3, 0.4, M.glow('#ffb347', 3.5)), 0, 0.3, 0, PI), at(halo('#ffa230', 2.0, 0.85), 0, 0.3, 0.3), at(halo('#ffd34d', 3.2, 0.35), 0, 1.4, 0));
+    return at(g, 0, 0, 0, 0, 0, 0.12); }
+];
+
+// ---------------------------------------------------------------- machines + special boxes
+export const machines = {
+  // Toy Press: two hoppers (metal + wood) feed a stamping press; a toy pops out of the chute.
+  press: (powered = false) => { const body = M.paint('#e8443a', 0.4), y = M.paint('#f7c531', 0.4); const g = group(
+      at(rbox(1.9, 0.2, 1.2, 0.06, M.darkSteel()), 0, 0.1), at(rbox(1.5, 1.0, 1.0, 0.14, body), 0, 0.7),
+      at(rbox(1.55, 0.16, 1.05, 0.05, M.tex(stripeTex('#f7c531', '#2a2a2a', 6), 0.5)), 0, 0.28),
+      at(rbox(0.7, 0.4, 0.06, 0.08, M.paint('#20242a', 0.3)), 0, 0.85, 0.52), at(sphere(0.08, M.glow(powered ? '#7cff8a' : '#ffb347', powered ? 3 : 1.5)), -0.2, 0.85, 0.56), at(sphere(0.08, M.glow('#ff6b4a', 1.5)), 0.2, 0.85, 0.56),
+      at(cyl(0.12, 0.12, 0.7, M.chrome()), 0, 1.45), at(rbox(0.7, 0.18, 0.5, 0.06, y), 0, 1.85));
+    // hoppers
+    const hop = (m, x) => { const f = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.16, 0.5, 4, 1, true), m); f.rotation.y = PI / 4; f.material.side = THREE.DoubleSide; sh(f); return at(group(f, at(torus(0.27, 0.04, M.darkSteel()), 0, 0.25, 0, PI / 2)), x, 1.45, -0.1); };
+    g.add(hop(M.steel(), -0.55), hop(M.wood(6), 0.55));
+    g.add(at(hex(0.13, 0.1, M.steel(), 0.05), -0.55, 1.7, -0.1), at(rbox(0.3, 0.07, 0.12, 0.03, M.wood(3)), 0.55, 1.7, -0.1, 0, 0.4));
+    // output chute with a toy block
+    g.add(at(rbox(0.5, 0.08, 0.7, 0.04, M.steel()), 0.95, 0.45, 0.25, 0.35, 0, -0.35), at(rbox(0.28, 0.28, 0.28, 0.05, M.plastic('#3d7fe0')), 1.15, 0.35, 0.45, 0, 0.4));
+    if (powered) { g.add(at(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(-0.75, 0.6, 0), new THREE.Vector3(-1.1, 0.4, 0.2), new THREE.Vector3(-1.0, 0.12, 0.5)]), 20, 0.05, 8), M.rubber()))); g.add(at(rbox(0.3, 0.3, 0.3, 0.06, M.paint('#f5c518')), -1.0, 0.25, 0.55), at(sphere(0.05, M.glow('#7cff8a', 3)), -1.0, 0.3, 0.71), at(halo('#9dff7a', 2.8, 0.5), 0, 0.9, 0.5));
+      g.add(at(rbox(1.56, 0.12, 1.06, 0.05, M.glow('#7cff8a', 2.2)), 0, 0.5), at(rbox(0.5, 0.36, 0.36, 0.08, M.paint('#f5c518')), 0, 2.13), at(rbox(0.16, 0.1, 0.16, 0.03, M.glow('#7cff8a', 3)), 0, 2.35)); }
+    return at(g, 0, 0, 0, 0, 0.45); },
+  // Iron-bound box: needs two nearby merges to open.
+  ironbox: () => { const card = M.tex(noiseTex('#b98a54', 16, 9), 0.85);
+    const g = group(at(rbox(1.5, 1.2, 1.5, 0.08, card), 0, 0.6));
+    for (const x of [-0.45, 0.45]) g.add(at(rbox(0.16, 1.24, 1.54, 0.03, M.darkSteel()), x, 0.6, 0));
+    g.add(at(rbox(1.54, 0.16, 1.54, 0.03, M.darkSteel()), 0, 1.0, 0));
+    for (const x of [-0.45, 0.45]) for (const z of [-0.6, 0.6]) g.add(at(sphere(0.05, M.steel()), x, 1.0, z * 1.28));
+    const lock = group(at(rbox(0.42, 0.36, 0.14, 0.06, M.gold()), 0, 0, 0), at(torus(0.13, 0.04, M.steel(), PI), 0, 0.17, 0), at(cyl(0.04, 0.04, 0.16, M.paint('#3a2a1e')), 0, -0.02, 0.06, PI / 2));
+    g.add(at(lock, 0, 0.6, 0.8));
+    return at(g, 0, 0, 0, 0, 0.45); },
+  // Gift crate from level-ups: tap to open.
+  gift: () => { const g = group(at(rbox(1.3, 1.0, 1.3, 0.1, M.plastic('#4cbf5a')), 0, 0.5), at(rbox(1.4, 0.3, 1.4, 0.1, M.plastic('#3aa64a')), 0, 1.1),
+      at(rbox(0.25, 1.32, 1.33, 0.04, M.plastic('#f7c531')), 0, 0.68, 0), at(rbox(1.33, 1.32, 0.25, 0.04, M.plastic('#f7c531')), 0, 0.68, 0));
+    for (const s of [-1, 1]) { const l = torus(0.25, 0.08, M.plastic('#f7c531')); l.scale.set(1, 0.6, 1); g.add(at(l, s * 0.24, 1.38, 0, 0, 0, s * 0.5)); }
+    g.add(at(sphere(0.12, M.plastic('#f7c531')), 0, 1.33, 0));
+    return at(g, 0, 0, 0, 0, 0.5); },
+  // Robot arm (the automation helper that flies onto the board)
+  arm: () => { const y = M.paint('#f2b330', 0.35); const g = group(at(cyl(0.5, 0.6, 0.25, M.darkSteel()), 0, 0.12), at(cyl(0.32, 0.38, 0.3, y), 0, 0.4), at(sphere(0.2, M.darkSteel()), 0, 0.6));
+    const up = group(at(rbox(0.22, 1.1, 0.26, 0.08, y), 0, 0.55), at(sphere(0.17, M.darkSteel()), 0, 1.1));
+    const fore = group(at(rbox(0.2, 0.9, 0.22, 0.08, y), 0, 0.45), at(cyl(0.12, 0.12, 0.14, M.darkSteel()), 0, 0.92), at(rbox(0.06, 0.3, 0.16, 0.02, M.steel()), -0.1, 1.1), at(rbox(0.06, 0.3, 0.16, 0.02, M.steel()), 0.1, 1.1));
+    fore.position.set(0, 1.1, 0); fore.rotation.z = -1.4; up.add(fore);
+    up.position.set(0, 0.6, 0); up.rotation.z = 0.5; g.add(up);
+    g.add(at(sphere(0.05, M.glow('#7cff8a', 3)), 0.25, 0.45, 0.3));
+    return at(g, 0, 0, 0, 0, 0.3); }
+};
+
+machines.press2 = () => machines.press(true);
+const _press = machines.press; machines.press = () => _press(false);
+export const chains = { gear: gearChain, crate: crateChain, power: powerChain, toy: toyChain };
+
+// Upgraded generators (Machine Shop): same producer on a golden pedestal.
+for (const k of ['toolbox', 'lumber', 'charger']) { const f = generators[k]; generators[k + '2'] = () => pedestal(f()); }

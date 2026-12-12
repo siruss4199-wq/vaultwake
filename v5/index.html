@@ -11,10 +11,10 @@
 <main class="app" id="app">
   <section class="world" id="world" aria-label="Your factory">
     <div class="stage" id="stage">
-      <img class="dio" src="assets/world-diorama.webp" alt="" draggable="false">
-      <div class="belt" id="belt"></div>
-      <div class="smokeLayer" id="smoke"></div>
+      <div class="layers" id="layers"></div>
+      <div class="life" id="life"></div>
       <div class="lot" id="lot"></div>
+      <div class="signs" id="signs"></div>
     </div>
     <header class="hud">
       <div class="lvl" id="lvl" aria-label="Level"><b id="lvlNum">1</b><span class="xp"><i id="xpFill"></i></span></div>
@@ -28,6 +28,7 @@
     <button class="bin" id="bin" type="button" aria-label="Recycle: drag a part here">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8l1 2h4v2H3V6h4zM5 9h14l-1.2 11.2A2 2 0 0 1 15.8 22H8.2a2 2 0 0 1-2-1.8z" fill="currentColor"/></svg>
     </button>
+    <button class="round book" id="book" type="button" aria-label="Collection"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5C4 4.7 4.7 4 5.5 4H11v15H5.5A1.5 1.5 0 0 0 4 20.5zM20 5.5c0-.8-.7-1.5-1.5-1.5H13v15h5.5c.8 0 1.5.7 1.5 1.5z" fill="currentColor"/></svg></button>
     <div class="spacer"></div>
     <button class="round" id="mute" type="button" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="on" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg></button>
     <button class="round" id="restart" type="button" aria-label="Start over"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5a7 7 0 1 1-6.6 4.7" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M3 4v6h6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>

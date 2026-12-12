@@ -23,8 +23,8 @@ jobs:
       - name: PF2 core and simulation tests
         run: node --test tests/pf2-core.test.mjs
       - run: node --check v4/factory-app.mjs
-      - name: Toy Factory slice core tests
-        run: node --test tests/pf5-core.test.mjs
+      - name: Toy Factory core tests and pacing model
+        run: node --test tests/pf5-core.test.mjs && mkdir -p test-artifacts && node tools/pf5-pacing.mjs 35 | tee test-artifacts/toy-factory-pacing.txt
       - name: PF2 economy simulation report
         run: mkdir -p test-artifacts && node scripts/pf2-economy-sim.mjs 1800 3000 | tee test-artifacts/pf2-economy-1800s.txt
       - run: npm install --no-save playwright@1.62.1 esbuild@0.25.11 && npx playwright install --with-deps chromium
@@ -39,7 +39,7 @@ jobs:
           python3 -m http.server 8081 >/tmp/pf2-http.log 2>&1 &
           for i in $(seq 50); do curl -sf -o /dev/null http://127.0.0.1:8081/v4/machine.html && break; sleep 0.2; done
           PF_BASE=http://127.0.0.1:8081 node tests/pf2-browser.cjs
-      - name: Toy Factory slice build and browser checks
+      - name: Toy Factory build and browser checks
         run: |
           node scripts/build-v5.mjs
           python3 -m http.server 8082 >/tmp/pf5-http.log 2>&1 &

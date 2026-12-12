@@ -18,15 +18,15 @@ export const opts = {
   yard: { w: 1400, h: 1000, elev: 34, zoom: 1.9, blob: false, shadow: 0.6 }
 };
 
-const tree = (s = 1, c = '#4f9d45') => group(at(cyl(0.08 * s, 0.11 * s, 0.6 * s, M.wood(2, '#7a5230', '#4a2f18')), 0, 0.3 * s), at(sphere(0.42 * s, M.paint(c, 0.8), 18), 0, 0.85 * s), at(sphere(0.3 * s, M.paint(c, 0.8), 18), 0.22 * s, 1.15 * s, 0.05 * s), at(sphere(0.28 * s, M.paint(c, 0.8), 18), -0.2 * s, 1.08 * s, -0.08 * s));
-const pine = (s = 1) => group(at(cyl(0.07 * s, 0.09 * s, 0.4 * s, M.wood(2, '#7a5230', '#4a2f18')), 0, 0.2 * s), at(cone(0.45 * s, 0.8 * s, M.paint('#3f8a4f', 0.8), 10), 0, 0.75 * s), at(cone(0.34 * s, 0.6 * s, M.paint('#4b9d5a', 0.8), 10), 0, 1.15 * s));
-const barrel = (c) => group(at(cyl(0.22, 0.22, 0.55, M.paint(c, 0.4)), 0, 0.28), ...[0.1, 0.46].map(y => at(torus(0.225, 0.025, M.darkSteel()), 0, y, 0, PI / 2)));
-const pallet = () => group(...[-0.3, 0, 0.3].map(z => at(box(0.9, 0.08, 0.18, M.wood(5)), 0, 0.17, z)), ...[-0.35, 0, 0.35].map(x => at(box(0.14, 0.12, 0.8, M.wood(6)), x, 0.06, 0)));
-const lamp = () => group(at(cyl(0.04, 0.05, 1.6, M.darkSteel()), 0, 0.8), at(rbox(0.36, 0.08, 0.14, 0.03, M.darkSteel()), 0.14, 1.6, 0), at(sphere(0.06, M.glow('#ffe7a0', 2)), 0.26, 1.55, 0));
-const fence = (n) => { const g = group(); for (let i = 0; i < n; i++) g.add(at(box(0.06, 0.4, 0.06, M.paint('#f4efe4', 0.6)), i * 0.4, 0.2, 0)); g.add(at(box(n * 0.4, 0.05, 0.04, M.paint('#f4efe4', 0.6)), (n - 1) * 0.2, 0.3, 0)); g.add(at(box(n * 0.4, 0.05, 0.04, M.paint('#f4efe4', 0.6)), (n - 1) * 0.2, 0.15, 0)); return g; };
+export const tree = (s = 1, c = '#4f9d45') => group(at(cyl(0.08 * s, 0.11 * s, 0.6 * s, M.wood(2, '#7a5230', '#4a2f18')), 0, 0.3 * s), at(sphere(0.42 * s, M.paint(c, 0.8), 18), 0, 0.85 * s), at(sphere(0.3 * s, M.paint(c, 0.8), 18), 0.22 * s, 1.15 * s, 0.05 * s), at(sphere(0.28 * s, M.paint(c, 0.8), 18), -0.2 * s, 1.08 * s, -0.08 * s));
+export const pine = (s = 1) => group(at(cyl(0.07 * s, 0.09 * s, 0.4 * s, M.wood(2, '#7a5230', '#4a2f18')), 0, 0.2 * s), at(cone(0.45 * s, 0.8 * s, M.paint('#3f8a4f', 0.8), 10), 0, 0.75 * s), at(cone(0.34 * s, 0.6 * s, M.paint('#4b9d5a', 0.8), 10), 0, 1.15 * s));
+export const barrel = (c) => group(at(cyl(0.22, 0.22, 0.55, M.paint(c, 0.4)), 0, 0.28), ...[0.1, 0.46].map(y => at(torus(0.225, 0.025, M.darkSteel()), 0, y, 0, PI / 2)));
+export const pallet = () => group(...[-0.3, 0, 0.3].map(z => at(box(0.9, 0.08, 0.18, M.wood(5)), 0, 0.17, z)), ...[-0.35, 0, 0.35].map(x => at(box(0.14, 0.12, 0.8, M.wood(6)), x, 0.06, 0)));
+export const lamp = () => group(at(cyl(0.04, 0.05, 1.6, M.darkSteel()), 0, 0.8), at(rbox(0.36, 0.08, 0.14, 0.03, M.darkSteel()), 0.14, 1.6, 0), at(sphere(0.06, M.glow('#ffe7a0', 2)), 0.26, 1.55, 0));
+export const fence = (n) => { const g = group(); for (let i = 0; i < n; i++) g.add(at(box(0.06, 0.4, 0.06, M.paint('#f4efe4', 0.6)), i * 0.4, 0.2, 0)); g.add(at(box(n * 0.4, 0.05, 0.04, M.paint('#f4efe4', 0.6)), (n - 1) * 0.2, 0.3, 0)); g.add(at(box(n * 0.4, 0.05, 0.04, M.paint('#f4efe4', 0.6)), (n - 1) * 0.2, 0.15, 0)); return g; };
 
 // sawtooth roof hall
-function hall(w, h, d, wall, roofCol = '#4f5b66') {
+export function hall(w, h, d, wall, roofCol = '#4f5b66') {
   const g = group(at(box(w, h, d, wall), 0, h / 2));
   const n = Math.round(w / 1.2), tw = w / n;
   for (let i = 0; i < n; i++) {
@@ -37,9 +37,9 @@ function hall(w, h, d, wall, roofCol = '#4f5b66') {
   }
   return g;
 }
-const windows = (g, w, h, z, n, rows = 1, lit = false) => { for (let r = 0; r < rows; r++) for (let i = 0; i < n; i++) g.add(at(box(0.36, 0.42, 0.04, lit ? M.glow('#ffd37a', 1.2) : M.paint('#8fc6e6', 0.15)), -w / 2 + (i + 0.5) * w / n, 0.7 + r * 0.75, z)); };
+export const windows = (g, w, h, z, n, rows = 1, lit = false) => { for (let r = 0; r < rows; r++) for (let i = 0; i < n; i++) g.add(at(box(0.36, 0.42, 0.04, lit ? M.glow('#ffd37a', 1.2) : M.paint('#8fc6e6', 0.15)), -w / 2 + (i + 0.5) * w / n, 0.7 + r * 0.75, z)); };
 
-function base(w, d, top = '#79b95a') {
+export function base(w, d, top = '#79b95a') {
   return group(at(rbox(w, 0.9, d, 0.25, M.paint('#9b6b45', 0.9)), 0, -0.45), at(rbox(w + 0.02, 0.18, d + 0.02, 0.1, M.paint(top, 0.85)), 0, -0.06));
 }
 
