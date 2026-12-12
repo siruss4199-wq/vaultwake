@@ -265,7 +265,7 @@ async function tryDeliver(slot) {
   delivering = true; unlockAudio();
   const ev = r.events.find(e => e.type === 'delivered');
   const target = centerOf(b);
-  await Promise.all(ev.cells.map((i, k) => { const from = centerOf(cells[i]); cells[i].querySelector('.pc')?.remove(); return flyImg(ART(state.cells[i].c + state.cells[i].t), from, target, { size: from.w, dur: 520, arc: -80, scaleTo: 0.5, delay: k * 90 }); }));
+  await Promise.all(ev.cells.map((i, k) => { const from = centerOf(cells[i]); cells[i].querySelector('.pc')?.remove(); cells[i].classList.remove('want'); return flyImg(ART(state.cells[i].c + state.cells[i].t), from, target, { size: from.w, dur: 520, arc: -80, scaleTo: 0.5, delay: k * 90 }); }));
   apply(r); renderBoard();
   sfx('ship'); buzz('build'); tel.first('deliver'); tel.log('deliver', { reward: o.reward });
   plus(`+${o.reward}`, target);
