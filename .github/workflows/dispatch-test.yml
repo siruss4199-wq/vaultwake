@@ -24,7 +24,7 @@ jobs:
         run: node --test tests/pf2-core.test.mjs
       - run: node --check v4/factory-app.mjs
       - name: Toy Factory core tests and pacing model
-        run: node --test tests/pf5-core.test.mjs && mkdir -p test-artifacts && node tools/pf5-pacing.mjs 35 | tee test-artifacts/toy-factory-pacing.txt
+        run: node --test tests/pf5-core.test.mjs && mkdir -p test-artifacts && node tools/pf5-pacing.mjs 35 | tee test-artifacts/toy-factory-pacing.txt && node tools/pf5-pacing.mjs compare 30 | tee test-artifacts/toy-factory-spawn-modes.txt
       - name: PF2 economy simulation report
         run: mkdir -p test-artifacts && node scripts/pf2-economy-sim.mjs 1800 3000 | tee test-artifacts/pf2-economy-1800s.txt
       - run: npm install --no-save playwright@1.62.1 esbuild@0.25.11 && npx playwright install --with-deps chromium

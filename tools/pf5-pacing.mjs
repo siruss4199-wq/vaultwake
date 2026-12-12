@@ -8,9 +8,12 @@ import * as C from '../v5/core.mjs';
 // seconds per action, including a moment to look and decide
 export const COST = { merge: 2.8, spawn: 1.2, feed: 3.0, deliver: 3.5, build: 6, open: 1.5, recycle: 2.5, discover: 2.0, level: 2.5 };
 
-export function simulate({ minutes = 35, cost = COST } = {}) {
-  let s = C.createState();
-  let t = 0; const log = { builds: {}, levels: {}, at: {}, counts: {}, spawnStreak: 0, stuck: 0, perMin: [] };
+// A "moment" is anything with its own celebration: a discovery, an opened gift,
+// a frame or building, a special delivery, a level-up, a golden find, a tier 5+ merge.
+const MOMENT = new Set(['discovered', 'opened', 'framed', 'built', 'levelUp', 'goldFound']); // light golden finds included
+export function simulate({ minutes = 35, cost = COST, spawnMode = 'pair', seed = 12345 } = {}) {
+  let s = C.createState({ spawnMode, seed });
+  let t = 0; const log = { builds: {}, frames: {}, levels: {}, at: {}, counts: {}, spawnStreak: 0, stuck: 0, perMin: [], moments: [], ev: {} };
   let streak = 0;
   const marks = [1, 5, 10, 20, 30];
   const act = (kind, r) => {
@@ -18,7 +21,7 @@ export function simulate({ minutes = 35, cost = COST } = {}) {
     s = r.state; t += cost[kind]; log.counts[kind] = (log.counts[kind] || 0) + 1;
     const m = Math.floor(t / 60); (log.perMin[m] ||= {})[kind] = (log.perMin[m][kind] || 0) + 1;
     streak = kind === 'spawn' ? streak + 1 : 0; log.spawnStreak = Math.max(log.spawnStreak, streak);
-    for (const e of r.events) { if (e.type === 'discovered') t += cost.discover; if (e.type === 'levelUp') t += cost.level; if (e.type === 'built') log.builds[e.id] = +(t / 60).toFixed(1); if (e.type === 'levelUp') log.levels[e.level] = +(t / 60).toFixed(1); }
+    for (const e of r.events) { log.ev[e.type] = (log.ev[e.type] || 0) + 1; if (MOMENT.has(e.type) || (e.type === 'merged' && e.t >= 5) || (e.type === 'delivered' && e.order.special)) log.moments.push(t / 60); if (e.type === 'framed') log.frames[e.id] = +(t / 60).toFixed(1); if (e.type === 'discovered') t += cost.discover; if (e.type === 'levelUp') t += cost.level; if (e.type === 'built') log.builds[e.id] = +(t / 60).toFixed(1); if (e.type === 'levelUp') log.levels[e.level] = +(t / 60).toFixed(1); }
     return true;
   };
   const items = (c, k) => s.cells.map((x, i) => (x?.k === 'item' && x.c === c && x.t === k ? i : -1)).filter(i => i >= 0);
@@ -38,14 +41,14 @@ export function simulate({ minutes = 35, cost = COST } = {}) {
       return k > 1 ? work('toy', k - 1, depth + 1) : null;
     }
     if (k > 1) { const lo = items(c, k - 1); if (lo.length >= 2) return () => act('merge', C.drop(s, lo[0], lo[1])); return work(c, k - 1, depth + 1); }
-    const g = genOf(c); return g >= 0 ? () => act('spawn', C.spawn(s, g)) : null;
+    const g = genOf(c); return g >= 0 && (!s.cells[g].spent || !C.hintPair(s)) ? () => act('spawn', C.spawn(s, g)) : null;
   }
   const end = minutes * 60;
   while (t < end) {
     for (const m of marks) if (t >= m * 60 && !log.at[m]) log.at[m] = { level: s.level, built: s.built.length, coins: s.coins };
     const ready = s.orders.find(o => C.orderCells(s, o));
     if (ready && act('deliver', C.deliver(s, ready.id))) continue;
-    if (C.nextProject(s) && s.coins >= C.nextProject(s).cost && act('build', C.build(s))) continue;
+    if (C.nextProject(s) && s.coins >= C.stepCost(s) && act('build', C.build(s))) continue;
     const gift = s.cells.findIndex(x => x?.k === 'gift'); if (gift >= 0 && act('open', C.open(s, gift))) continue;
     // what is still missing, counting duplicates (an order can want two of the same)
     const needs = [];
@@ -61,12 +64,32 @@ export function simulate({ minutes = 35, cost = COST } = {}) {
     if (worst >= 0 && act('recycle', C.recycle(s, worst))) continue;
     log.stuck++; t += 5; if (log.stuck > 50) break;
   }
+  // longest stretch without a celebration, inside the first 30 minutes
+  const ms = [0, ...log.moments.filter(x => x <= 30), Math.min(30, minutes)]; log.longestQuiet = +Math.max(...ms.slice(1).map((x, i) => x - ms[i])).toFixed(2);
+  log.momentsPerMin = +(log.moments.filter(x => x <= 30).length / Math.min(30, minutes)).toFixed(2);
   log.final = { minutes, level: s.level, built: [...s.built], coins: s.coins, stats: s.stats, seen: Object.keys(s.seen).length };
   return log;
 }
 
+// Compare the spawn experiments over several seeds (same bot, same costs).
+export function compare(minutes = 30, seeds = [12345, 777, 4242, 99, 31337]) {
+  const rows = {};
+  for (const mode of C.SPAWN_MODES) {
+    const rs = seeds.map(seed => simulate({ minutes, spawnMode: mode, seed }));
+    const avg = f => +(rs.reduce((n, r) => n + f(r), 0) / rs.length).toFixed(2);
+    rows[mode] = {
+      tapsPerMin: avg(r => r.final.stats.taps / minutes), manualMergesPerMin: avg(r => r.final.stats.manual / minutes), robotMergesPerMin: avg(r => r.final.stats.robot / minutes),
+      manualMergesPerTap: avg(r => r.final.stats.manual / Math.max(1, r.final.stats.taps)), built: avg(r => r.final.built.length), level: avg(r => r.final.level),
+      toyshop: avg(r => r.builds.toyshop || 99), robot: avg(r => r.builds.robot || 99), rocket: avg(r => r.builds.rocket || 99),
+      momentsPerMin: avg(r => r.momentsPerMin), longestQuietMin: avg(r => r.longestQuiet), stuck: avg(r => r.stuck)
+    };
+  }
+  return rows;
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const r = simulate({ minutes: +(process.argv[2] || 35) });
-  console.log(JSON.stringify({ builds: r.builds, levels: r.levels, at: r.at, counts: r.counts, spawnStreak: r.spawnStreak, stuck: r.stuck, final: r.final }, null, 1));
+  if (process.argv[2] === 'compare') { console.table(compare(+(process.argv[3] || 30))); process.exit(0); }
+  const r = simulate({ minutes: +(process.argv[2] || 35), spawnMode: process.argv[3] || 'pair' });
+  console.log(JSON.stringify({ builds: r.builds, frames: r.frames, longestQuiet: r.longestQuiet, momentsPerMin: r.momentsPerMin, levels: r.levels, at: r.at, counts: r.counts, spawnStreak: r.spawnStreak, stuck: r.stuck, final: r.final }, null, 1));
   console.log('per minute (spawn/merge/feed/deliver):', r.perMin.map((m, i) => `${i}:${m?.spawn || 0}/${m?.merge || 0}/${m?.feed || 0}/${m?.deliver || 0}`).join(' '));
 }

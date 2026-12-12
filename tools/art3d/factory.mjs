@@ -25,6 +25,28 @@ function plot(w, d) {
   return g;
 }
 
+// The frame stage: a poured slab, scaffolding with plank decks, a little crane
+// with a hanging beam. Shown between the first and second build payment.
+function frame(w, d, h) {
+  const g = group(at(box(w, 0.12, d, M.tex(noiseTex('#b9b5ab', 12), 0.9)), 0, 0.06));
+  const pole = M.paint('#9aa5ae', 0.35), deck = M.wood(4), xs = [-w / 2 + 0.15, 0, w / 2 - 0.15], zs = [-d / 2 + 0.15, d / 2 - 0.15];
+  for (const x of xs) for (const z of zs) g.add(at(cyl(0.04, 0.04, h, pole), x, h / 2, z));
+  for (const y of [h * 0.45, h * 0.9]) {
+    for (const z of zs) g.add(at(cyl(0.03, 0.03, w - 0.3, pole), 0, y, z, 0, 0, PI / 2));
+    for (const x of xs) g.add(at(cyl(0.03, 0.03, d - 0.3, pole), x, y, 0, PI / 2));
+    g.add(at(box(w - 0.2, 0.05, 0.42, deck), 0, y + 0.04, d / 2 - 0.15));
+  }
+  // half-built walls inside the scaffold, so the building is visibly on its way
+  g.add(at(rbox(w * 0.78, h * 0.42, d * 0.7, 0.04, M.paint('#e9dcc4', 0.7)), 0, 0.12 + h * 0.21, 0));
+  g.add(at(rbox(w * 0.6, 0.05, 0.05, 0.02, M.tex(stripeTex('#e8443a', '#ffffff', 8), 0.5)), 0, 0.5, d / 2 + 0.05));
+  g.add(at(rbox(0.45, 0.3, 0.35, 0.04, M.wood(6)), w / 2 - 0.4, 0.27, -d / 2 + 0.4), at(rbox(0.6, 0.12, 0.3, 0.02, M.paint('#d9d2c0', 0.6)), -w / 2 + 0.5, 0.18, -d / 2 + 0.35));
+  // crane: a yellow mast, a jib, a hook with a beam
+  const ch = h + 1.0, crane = group(at(box(0.18, ch, 0.18, M.paint('#f2c230', 0.4)), 0, ch / 2), at(box(2.0, 0.12, 0.14, M.paint('#f2c230', 0.4)), 0.6, ch, 0), at(box(0.4, 0.3, 0.3, M.paint('#56616c', 0.5)), -0.35, ch - 0.1, 0));
+  crane.add(at(cyl(0.012, 0.012, 0.7, M.darkSteel()), 1.4, ch - 0.35, 0), at(box(0.7, 0.08, 0.1, M.paint('#e8443a', 0.5)), 1.4, ch - 0.72, 0));
+  g.add(at(crane, -w / 2 + 0.3, 0, -d / 2 + 0.3, 0, 0.5));
+  return g;
+}
+
 // ---------------------------------------------------------------- buildings
 const B = {
   toyshop: () => {
@@ -34,7 +56,7 @@ const B = {
     const sign = group(at(rbox(1.6, 0.55, 0.12, 0.08, M.paint('#f7c531', 0.4)), 0, 0, 0), at(chains.toy[0](), -0.45, -0.2, 0.1, 0, 0, 0, 0.32), at(chains.toy[2](), 0.45, -0.25, 0.1, 0, 0.4, 0, 0.3));
     h.add(at(sign, 1.0, 1.95, 1.3));
     h.add(at(chains.toy[4](), -1.2, 2.45, 0.1, 0, 0.3, 0, 0.75));
-    return group(h, anchor('top', 0, 2.8, 0));
+    return group(h, anchor('top', 0, 2.8, 0), anchor('door', -1.2, 0.6, 1.4), anchor('roof', 0.3, 2.2, 0));
   },
   power: () => {
     const g = group(at(rbox(2.4, 1.5, 2.0, 0.08, M.paint('#4d6f99', 0.5)), -0.4, 0.75), at(rbox(2.5, 0.2, 2.1, 0.05, M.paint('#384f6e', 0.5)), -0.4, 1.55));
@@ -60,7 +82,7 @@ const B = {
     h.add(at(rbox(1.0, 1.0, 0.06, 0.03, M.tex(stripeTex('#d9dde0', '#9aa2a8', 10), 0.5)), 0.8, 0.5, 1.12));
     h.add(at(gear(0.55, 0.45, 12, 0.14, M.gold(), 0.3, 4), -0.7, 2.0, 1.15, PI / 2));
     const c = chimney(1.6, '#3d7fe0'); h.add(at(c, 1.1, 1.6, -0.6));
-    return group(h, anchor('top', 0, 2.4, 0), anchor('smoke', 1.1, 3.25, -0.6));
+    return group(h, anchor('top', 0, 2.4, 0), anchor('smoke', 1.1, 3.25, -0.6), anchor('gear', -0.7, 2.0, 1.15));
   },
   warehouse: () => {
     const g = group(at(rbox(3.0, 1.7, 2.4, 0.06, M.paint('#5d8fb8', 0.55)), 0, 0.85), at(rbox(3.15, 0.25, 2.55, 0.06, M.paint('#43678a', 0.5)), 0, 1.78));
@@ -70,7 +92,7 @@ const B = {
     const lift = group(at(rbox(0.6, 0.4, 0.9, 0.08, M.paint('#f2b330', 0.4)), 0, 0.35), at(box(0.05, 1.0, 0.05, M.darkSteel()), 0, 0.7, 0.45), at(box(0.4, 0.04, 0.4, M.darkSteel()), 0, 0.12, 0.7), at(rbox(0.5, 0.05, 0.5, 0.02, M.darkSteel()), 0, 1.0, 0));
     for (const x of [-0.25, 0.25]) for (const z of [-0.3, 0.3]) lift.add(at(cyl(0.12, 0.12, 0.1, M.rubber()), x, 0.12, z, 0, 0, PI / 2));
     g.add(at(lift, 1.9, 0, 0.4, 0, -0.8));
-    return group(g, anchor('top', 0, 2.2, 0));
+    return group(g, anchor('top', 0, 2.2, 0), anchor('dock', 1.0, 0.7, 1.6));
   },
   rocket: () => {
     const g = group(at(cyl(1.0, 1.15, 0.3, M.darkSteel()), 0, 0.15), at(torus(1.02, 0.06, M.gold()), 0, 0.3, 0, PI / 2), at(cyl(0.9, 0.9, 0.05, M.tex(stripeTex('#f7c531', '#222', 12), 0.5)), 0, 0.32));
@@ -83,6 +105,8 @@ const B = {
   }
 };
 export const ROT = -0.45;
+// heights of each frame's scaffold
+const FRAME_H = { toyshop: 1.8, power: 1.6, robot: 0.9, machine: 1.6, warehouse: 1.7, rocket: 2.2 };
 export const SITES = { toyshop: [-1.0, -2.5, 4.4, 3.0], power: [4.9, -2.6, 4.4, 2.6], robot: [1.6, 0.6, 4.6, 1.4], machine: [-5.7, 0.4, 3.4, 2.4], warehouse: [5.7, 0.6, 3.4, 2.6], rocket: [-2.4, 0.2, 2.6, 2.4] };
 
 export function factory() {
@@ -111,6 +135,7 @@ export function factory() {
   for (const id of BUILDS) {
     const [x, z, w, d] = SITES[id];
     const p = at(plot(w, d), x, 0, z); p.add(anchor('site-' + id, 0, 1.2, 0)); p.userData.layer = 'plot-' + id; root.add(p);
+    const f = at(frame(w * 0.9, d * 0.9, FRAME_H[id]), x, 0, z); f.add(anchor('frame-' + id, 0, FRAME_H[id] + 0.3, 0)); f.userData.layer = 'frame-' + id; root.add(f);
     const b = at(B[id](), x, 0, z); b.userData.layer = 'bld-' + id; root.add(b);
     b.traverse(o => { if (o.name?.startsWith('A:')) o.name = 'A:' + id + '-' + o.name.slice(2); });
   }

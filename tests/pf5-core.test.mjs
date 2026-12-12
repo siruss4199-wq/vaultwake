@@ -6,7 +6,8 @@ import { simulate } from '../tools/pf5-pacing.mjs';
 const fresh = () => C.createState();
 const cell = (r, c) => r * C.COLS + c;
 const item = (c, t) => ({ k: 'item', c, t });
-const withBuilt = (ids, coins = 0) => { let s = fresh(); s.coins = 1e6; for (const id of ids) s = C.build(s).state; s.coins = coins; return s; };
+// each building takes two payments: the frame, then the finished building
+const withBuilt = (ids, coins = 0) => { let s = fresh(); s.coins = 1e6; for (const id of ids) s = C.build(C.build(s).state).state; s.coins = coins; return s; };
 
 test('opening board: producers, boxes, and both first orders one merge away', () => {
   const s = fresh();
@@ -41,10 +42,14 @@ test('move, swap, refuse boxes and max tier; producers can be moved', () => {
   assert.equal(C.drop(s, 0, 1).reason, 'max');
 });
 
-test('producer spawns into the nearest empty cell; a full board refuses', () => {
+test('producer spawns a matching pair into the nearest empty cells; a full board refuses', () => {
   const s = fresh(); const g = cell(3, 2);
+  assert.equal(s.spawnMode, 'pair');
   const r = C.spawn(s, g); assert.ok(r.ok);
-  assert.equal(r.state.cells[r.events[0].to].c, 'gear');
+  const sp = r.events.filter(e => e.type === 'spawned'); assert.equal(sp.length, 2);
+  assert.equal(r.state.cells[sp[0].to].c, 'gear'); assert.equal(sp[0].t, sp[1].t, 'a pair is mergeable at once');
+  assert.ok(C.canMerge(r.state.cells[sp[0].to], r.state.cells[sp[1].to]));
+  assert.equal(r.state.stats.taps, 1); assert.equal(r.state.stats.spawns, 2);
   const full = structuredClone(s); full.cells = full.cells.map(x => x ?? item('crate', 1));
   assert.equal(C.spawn(full, g).reason, 'full');
 });
@@ -66,13 +71,17 @@ test('delivery pays, levels up, drops a gift crate that opens on tap', () => {
   assert.ok(C.validate(JSON.stringify(o.state)));
 });
 
-test('building costs coins, goes in order, and the Toy Workshop places the press', () => {
+test('building is two steps: the frame (with a crew gift), then the building; the Toy Workshop places the press', () => {
   const s = fresh();
   assert.equal(C.nextProject(s).id, 'toyshop');
   assert.equal(C.build(s).reason, 'coins');
   s.coins = C.PROJECTS[0].cost + 5;
-  const r = C.build(s); assert.ok(r.ok);
-  assert.equal(r.state.coins, 5); assert.deepEqual(r.state.built, ['toyshop']);
+  const f = C.build(s); assert.ok(f.ok);
+  assert.ok(f.events.some(e => e.type === 'framed')); assert.ok(f.state.framed); assert.deepEqual(f.state.built, []);
+  const gift = f.events.find(e => e.type === 'gift' && e.why === 'frame'); assert.ok(gift); assert.equal(f.state.cells[gift.at].k, 'gift');
+  assert.equal(C.stepCost(s) + C.stepCost(f.state), C.PROJECTS[0].cost, 'the two steps add up to the price');
+  const r = C.build(f.state); assert.ok(r.ok);
+  assert.equal(r.state.coins, 5); assert.deepEqual(r.state.built, ['toyshop']); assert.equal(r.state.framed, false);
   const p = r.events.find(e => e.type === 'placed'); assert.equal(r.state.cells[p.at].k, 'mach');
   assert.equal(C.nextProject(r.state).id, 'power');
   const full = structuredClone(fresh()); full.coins = 999; full.cells = full.cells.map(x => x ?? item('crate', 1));
@@ -118,6 +127,10 @@ test('Robot Line: a fresh starter part merges itself into a match, never toys', 
     const r = C.spawn(s, g); s = r.state;
     if (r.events.some(e => e.type === 'merged' && e.robot)) seen++;
     for (const e of r.events) if (e.type === 'merged') assert.ok(e.t <= C.ROBOT_MAX && e.c !== 'toy');
+    // the robot never fuses a fresh pair with itself: that merge is left to the player
+    const placed = r.events.filter(e => e.type === 'spawned').map(e => e.to);
+    for (const e of r.events) if (e.type === 'merged' && e.robot && placed.includes(e.from)) assert.ok(!placed.includes(e.to));
+    s.cells = s.cells.map((x, i) => (i > 1 && x?.k === 'item' && x.t >= 2 ? null : x)); // keep room
   }
   assert.ok(seen > 0, 'robot merged at least once');
   assert.deepEqual(s.cells[1], item('toy', 1));
@@ -126,7 +139,7 @@ test('Robot Line: a fresh starter part merges itself into a match, never toys', 
 
 test('Machine Shop upgrades producers; upgraded ones often skip tier 1', () => {
   let s = withBuilt(['toyshop', 'power', 'robot', 'machine']);
-  s.robot = false; // count raw spawns
+  s.robot = false; s.spawnMode = 'single'; // count raw spawns
   const gens = s.cells.map((x, i) => (x?.k === 'gen' ? i : -1)).filter(i => i >= 0);
   assert.ok(gens.length >= 3 && gens.every(i => s.cells[i].lv === 2));
   const tiers = [];
@@ -155,6 +168,43 @@ test('Rocket Tower finishes the factory: gifts land, nothing left to build', () 
   assert.ok(C.validate(JSON.stringify(s)));
 });
 
+test('special orders: a named mix of chains in every few orders, paying a big gift', () => {
+  let s = withBuilt(['toyshop', 'power', 'robot']); s.stats.toyOrders = 1;
+  const os = Array.from({ length: 12 }, () => { const o = C.nextOrder(s, 'truck'); s.orders = [o]; return o; });
+  const sp = os.filter(o => o.special); assert.ok(sp.length >= 2 && sp.length <= 4, `${sp.length} specials in 12`);
+  for (const o of sp) { assert.ok(o.name); assert.ok(new Set(o.needs.map(n => n.c)).size >= 2 || o.special === 'deluxe', 'mixes chains'); }
+  const o = sp[0]; s.orders = [o, ...s.orders.filter(x => x.id !== o.id)];
+  s.cells = s.cells.map(x => (x?.k === 'item' ? null : x));
+  o.needs.forEach((n, k) => { s.cells[k] = item(n.c, n.t); });
+  const r = C.deliver(s, o.id); assert.ok(r.ok);
+  const g = r.events.find(e => e.type === 'gift' && e.why === 'special'); assert.ok(g);
+  assert.ok(g.t >= 3, 'a high-tier gift'); assert.equal(r.state.stats.specials, 1);
+});
+
+test('golden parts: merges keep the gold, deliveries pay double, first finds are announced', () => {
+  const s = fresh(); s.cells[cell(0, 5)] = { ...item('gear', 1), g: 1 };
+  const r = C.drop(s, cell(0, 5), cell(1, 5));
+  assert.equal(r.state.cells[cell(1, 5)].g, 1);
+  assert.ok(r.events.some(e => e.type === 'goldFound' && e.c === 'gear' && e.t === 2));
+  const d = C.deliver(r.state, r.state.orders[0].id); assert.ok(d.ok);
+  const ev = d.events.find(e => e.type === 'delivered'); assert.equal(ev.golds, 1); assert.equal(ev.bonus, r.state.orders[0].reward);
+  assert.equal(d.state.coins, r.state.coins + 2 * r.state.orders[0].reward);
+});
+
+test('collection milestones drop gifts; burst producers recharge by merging and never lock out', () => {
+  let s = fresh(); const before = Object.keys(s.seen).length;
+  for (const c of ['gear', 'crate']) for (let t = 2; t <= 5; t++) { s.cells[0] = item(c, t - 1); s.cells[1] = item(c, t - 1); s = C.drop(s, 0, 1).state; }
+  assert.ok(Object.keys(s.seen).length >= 8 && s.stats.milestones >= 1, `${before} -> ${Object.keys(s.seen).length}`);
+  let b = fresh(); b.spawnMode = 'burst'; const g = cell(3, 2);
+  const r = C.spawn(b, g); assert.equal(r.events.filter(e => e.type === 'spawned').length, 3); b = r.state;
+  assert.equal(b.cells[g].spent, C.BURST.recharge);
+  assert.equal(C.spawn(b, g).reason, 'spent');
+  const p = C.hintPair(b); b = C.drop(b, p[0], p[1]).state; assert.equal(b.cells[g].spent, C.BURST.recharge - 1);
+  // with no merge left anywhere, a spent producer works anyway (no waiting)
+  const stuck = structuredClone(b); stuck.cells = stuck.cells.map(x => (x?.k === 'item' ? null : x));
+  assert.ok(C.spawn(stuck, g).ok);
+});
+
 test('combo tip is small and capped', () => {
   const s = fresh();
   assert.equal(C.tip(s, 0).ok, false);
@@ -180,11 +230,14 @@ test('a long random session with every action never corrupts the board', () => {
 
 test('pacing model: the factory grows across the first 30 minutes without stalls', () => {
   const r = simulate({ minutes: 32 });
+  assert.ok(r.longestQuiet <= 3, `something to celebrate at least every few minutes (${r.longestQuiet})`);
+  assert.ok(r.frames.power < r.builds.power && r.frames.rocket < r.builds.rocket, 'frames come first');
+  assert.ok(r.final.stats.manual >= r.final.stats.taps * 0.8, 'most of the play is merging, not tapping');
   assert.equal(r.stuck, 0, 'the bot never ran out of useful moves');
   assert.ok(r.builds.toyshop <= 2, `first building in the first two minutes (${r.builds.toyshop})`);
   assert.ok(r.builds.power <= 5, `power by five minutes (${r.builds.power})`);
   assert.ok(r.builds.robot <= 10, `automation by ten minutes (${r.builds.robot})`);
-  assert.ok(r.builds.rocket && r.builds.rocket <= 31, `factory finished in about half an hour (${r.builds.rocket})`);
+  assert.ok(r.builds.rocket && r.builds.rocket <= 34, `factory finished in about half an hour (${r.builds.rocket})`);
   assert.ok(r.builds.machine >= 9, 'not everything arrives at once');
-  assert.ok(r.spawnStreak <= 12, `no long runs of tapping only (${r.spawnStreak})`);
+  assert.ok(r.spawnStreak <= 6, `no long runs of tapping only (${r.spawnStreak})`);
 });

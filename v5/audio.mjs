@@ -75,6 +75,15 @@ const SOUNDS = {
   discover: () => { [0, 4, 7, 9, 11].forEach((k, i) => bell(note(k), 0.032, i * 0.07, 0.5)); },
   level: () => { [523.25, 659.25, 783.99].forEach((f, i) => bell(f, 0.05, i * 0.12, 0.5)); bell(1046.5, 0.06, 0.38, 0.9); tone(261.6, 0.9, 0.04, 'triangle', 0.38); },
   finale: () => { for (let r = 0; r < 2; r++) [0, 2, 4, 7, 9].forEach((k, i) => bell(note(k + r * 2), 0.04, r * 0.5 + i * 0.08, 0.7)); tone(130.8, 1.6, 0.05, 'triangle', 0.5); },
+  // golden shimmer: a quick high glissando with a soft chime
+  gold: () => { [7, 9, 11, 12, 14].forEach((k, i) => ping(note(k), 0.022, i * 0.035, 0.25)); bell(note(9) * 2, 0.02, 0.2, 0.7); },
+  // the special truck: a two-tone horn and a fanfare chord
+  vip: () => { tone(466, 0.16, 0.04, 'sawtooth', 0, 1); tone(587, 0.22, 0.04, 'sawtooth', 0.18, 1); [0, 4, 7].forEach((k, i) => bell(note(k + 2), 0.035, 0.45 + i * 0.05, 0.6)); },
+  // tier 5+ merge: a low thump under a rising chord
+  bigmerge: ({ tier = 5 } = {}) => { tone(80, 0.35, 0.09, 'sine', 0, 0.5); noise(0.3, 0.15, 400, 0, 0.8, 'lowpass'); [0, 4, 7, 11].forEach((k, i) => bell(note(k + tier - 4), 0.04, 0.05 + i * 0.06, 0.8)); tone(note(tier) / 2, 0.9, 0.035, 'triangle', 0.1); },
+  // scaffolding goes up: three hammer knocks and a small rising arpeggio
+  frame: () => { for (let k = 0; k < 3; k++) { noise(0.05, 0.3, 1100, k * 0.16, 3); tone(200, 0.05, 0.04, 'square', k * 0.16, 0.7); } [0, 2, 4].forEach((k, i) => bell(note(k), 0.04, 0.55 + i * 0.08, 0.45)); },
+  bonus: () => { ping(note(6), 0.03, 0, 0.2); ping(note(8), 0.03, 0.07, 0.25); },
   error: () => tone(160, 0.08, 0.02, 'square', 0, 0.85)
 };
 const GAP = { coin: 45, select: 40, robot: 60, spawn: 30 };
