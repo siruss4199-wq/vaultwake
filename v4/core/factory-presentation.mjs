@@ -1,7 +1,7 @@
 // Derived, read-only views for the UI. Pure functions of state.
 import { FAMILIES, PRODUCTS, STAGES, STAGE_NAMES, MODULE_NAMES, MILESTONES, partName, MAX_LEVEL } from './factory-config.mjs';
 import {
-  activeCells, buildCheck, theoreticalRate, theoreticalIncome, bottleneck, milestoneProgress, countParts, freeCells, canMerge
+  activeCells, buildCheck, theoreticalRate, theoreticalIncome, bottleneck, milestoneProgress, countParts, freeCells, canMerge, planBuild
 } from './factory-engine.mjs';
 
 export const fmtRate = r => (Number.isInteger(r) ? String(r) : r.toFixed(1));
@@ -105,7 +105,29 @@ export function guidance(s, selected = null) {
   if (!freeCells(s).length && !cells.some(a => cells.some(b => canMerge(s, a, b)))) {
     return { text: 'Workbench full — select a part and Scrap it to make room.', cells: [] };
   }
+  // Early game: keep pointing at the single next useful action toward the goal.
+  if (s.counters.builds < 4) {
+    const g = nextGoal(s);
+    if (g.kind === 'build' && g.chk?.module && s.gates[g.chk.module.gate]) {
+      if (g.chk.ready) return { text: `Tap Build & Install to upgrade the ${STAGE_NAMES[g.stage]}.`, cells: [] };
+      const step = nextStep(s, g.chk.module.need);
+      if (step) return step;
+    }
+  }
   return { text: null, cells: [] };
+}
+
+// The next merge (or stock tap) that makes progress toward an exact part list.
+export function nextStep(s, need) {
+  const plan = planBuild(s, need);
+  if (!plan.missing.length) return null;
+  const reserved = new Set(plan.cells);
+  const [fam, tier] = plan.missing[0];
+  for (let t = tier - 1; t >= 0; t--) {
+    const cs = activeCells(s.board.size).filter(c => !reserved.has(c) && s.board.cells[c]?.fam === fam && s.board.cells[c]?.tier === t);
+    if (cs.length >= 2) return { text: `Merge two ${partName(fam, t)}s → ${partName(fam, t + 1)}.`, cells: [cs[0], cs[1]] };
+  }
+  return { text: `Tap ${FAMILIES[fam].short} stock — you need a ${partName(fam, tier)}.`, cells: [], stock: fam };
 }
 
 export function findPair(s, fam, tier) {

@@ -239,9 +239,9 @@ function renderBoard(fresh = new Set(), popped = new Set()) {
       cellKeys.set(i, key);
       if (c) {
         el.innerHTML = partSVG(c.fam, c.tier) + `<span class="pf-tier">T${c.tier}</span>`;
-        el.dataset.fam = c.fam;
+        el.dataset.fam = c.fam; el.dataset.tier = c.tier;
         el.setAttribute('aria-label', `${partName(c.fam, c.tier)}, ${FAMILIES[c.fam].name} tier ${c.tier}`);
-      } else { el.innerHTML = ''; delete el.dataset.fam; el.setAttribute('aria-label', 'Empty'); }
+      } else { el.innerHTML = ''; delete el.dataset.fam; delete el.dataset.tier; el.setAttribute('aria-label', 'Empty'); }
     }
     el.classList.toggle('sel', i === selected);
     el.classList.toggle('match', !!sel && i !== selected && E.canMerge(state, selected, i));
@@ -363,7 +363,7 @@ function renderInfo() {
   info.className = 'pf-info tip';
   const line = state.lines[0];
   if (state.gates[COMMISSION.gate]) { info.textContent = `Next commission in ${Math.max(0, state.commissionAt - state.counters.crates)} crates.`; return; }
-  if (state.counters.crates > 0 && state.counters.builds < 3) {
+  if (state.counters.crates > 0 && state.counters.builds < 6) {
     const bn = E.bottleneck(line.slots, line.recipeId).map(k => STAGE_NAMES[k]).join(' & ');
     info.textContent = `Bottleneck: ${bn} — upgrade it for more output.`;
   } else info.textContent = state.counters.merges < 3 ? 'Drag or tap two identical parts to merge.' : '';

@@ -100,7 +100,7 @@ async function flow(browser, vp) {
   await tapOrClick(page, stockBtn('wood'), vp.mobile);
   await mergeAll(page, vp, 0);
   s = await saved(page);
-  const before = s.coins;
+  const before = s.coins, earnedBefore = s.counters.earned;
   await tapOrClick(page, page.locator('[data-drawer=build]'), vp.mobile);
   await page.locator('[data-build=assembler]').waitFor();
   await page.waitForTimeout(350);
@@ -108,7 +108,7 @@ async function flow(browser, vp) {
   await tapOrClick(page, page.locator('[data-build=assembler]'), vp.mobile);
   s = await saved(page);
   assert.equal(s.lines[0].slots.assembler, 2, 'assembler upgraded');
-  assert.equal(s.coins, before - 35);
+  assert.equal(s.coins, before - 35 + (s.counters.earned - earnedBefore), 'charged exactly 35 G');
   assert.equal(s.gates.precision, true);
   await page.keyboard.press('Escape');
 

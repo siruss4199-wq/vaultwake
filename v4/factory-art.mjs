@@ -230,8 +230,8 @@ function packerSVG(level) {
   b += `<rect class="pf-belt" x="8" y="64.8" width="104" height="3" fill="url(#pf-beltTex)" opacity=".0"/>`;
   const rollers = level >= 2 ? [14, 30, 46, 62, 78, 94, 106] : [16, 60, 104];
   b += rollers.map(x => roller(x, 68.5, 3.6)).join('');
-  // Hopper drops goods onto the belt.
-  b += `<path d="M22 18h34l-9 22H31Z" fill="url(#pf-steel)" stroke="${INK.steel}" stroke-width="1.5" stroke-linejoin="round"/><path d="M22 18l5-4h34l-5 4" fill="#dfe6e7" stroke="${INK.steel}" stroke-width="1.5" stroke-linejoin="round"/>` +
+  // Hopper on a steel post drops goods onto the belt.
+  b += `<rect x="18" y="20" width="4.5" height="44" fill="url(#pf-cylV)" stroke="${INK.steel}" stroke-width="1.2"/><rect x="18" y="24" width="16" height="3.5" fill="url(#pf-iron)"/>` + `<path d="M22 18h34l-9 22H31Z" fill="url(#pf-steel)" stroke="${INK.steel}" stroke-width="1.5" stroke-linejoin="round"/><path d="M22 18l5-4h34l-5 4" fill="#dfe6e7" stroke="${INK.steel}" stroke-width="1.5" stroke-linejoin="round"/>` +
     `<rect x="33" y="40" width="12" height="6" fill="url(#pf-iron)" stroke="${INK.iron}" stroke-width="1.2"/><rect x="36" y="12" width="6" height="4" fill="url(#pf-brass)"/>`;
   b += `<g class="pf-crateRide">${crateBody(26, 44, 1)}</g>`;
   if (level >= 3) b += `<g>${crateBody(88, 30, .8)}${crateBody(96, 44, .8)}${crateBody(82, 44, .8)}</g>`;

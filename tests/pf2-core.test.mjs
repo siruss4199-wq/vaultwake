@@ -309,3 +309,19 @@ test('commissions: appear with workshop, exact parts, fixed reward, next after 1
   assert.ok(sk.ok && sk.state.commission && sk.state.coins === t.coins);
   assert.ok(E.validateState(structuredClone(sk.state)));
 });
+
+test('early guidance keeps pointing at the next useful merge or stock tap', () => {
+  let s = E.build(E.act(fresh(), 14, 15).state, 0, 'press').state;
+  s = run(s, 30000).state; // coins for the first upgrade
+  let g = P.guidance(s);
+  assert.ok(g.stock, 'empty bench: points at a stock button');
+  s = E.stock(s, g.stock).state;
+  g = P.guidance(s);
+  assert.equal(g.cells.length, 2, 'then highlights a pair');
+  for (let i = 0; i < 12 && !P.guidance(s).text?.startsWith('Tap Build'); i++) {
+    const h = P.guidance(s);
+    s = h.stock ? E.stock(s, h.stock).state : E.act(s, h.cells[0], h.cells[1]).state;
+  }
+  assert.match(P.guidance(s).text, /Build & Install/);
+  assert.ok(E.build(s, 0, P.nextGoal(s).stage).ok, 'following guidance alone reaches an upgrade');
+});

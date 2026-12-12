@@ -63,8 +63,14 @@ svg { display: block; }
 }
 .pf-wall {
   position: absolute; inset: 0 0 69% 0; pointer-events: none;
-  background: repeating-linear-gradient(90deg, transparent 0 63px, rgba(255,255,255,.06) 63px 65px),
-              linear-gradient(transparent 70%, rgba(0,0,0,.15));
+  background:
+    linear-gradient(transparent 0 38%, #6f7d80 38% 44%, #3a4548 44% 47%, transparent 47%),
+    repeating-linear-gradient(90deg, transparent 0 58px, #c4953f 58px 64px, transparent 64px 122px),
+    repeating-linear-gradient(90deg, transparent 0 63px, rgba(255,255,255,.05) 63px 65px),
+    linear-gradient(transparent 70%, rgba(0,0,0,.15));
+  background-size: 100% 100%, 100% 12%, 100% 100%, 100% 100%;
+  background-position: 0 0, 0 38%, 0 0, 0 0;
+  background-repeat: no-repeat, repeat-x, repeat, no-repeat;
 }
 .pf-segBelt {
   grid-column: 1 / -1; height: 7px; margin-top: 2px; border-radius: 2px; background: #2c3437;
@@ -143,7 +149,7 @@ svg { display: block; }
 
 /* ---------------------------------------------------------- goal */
 .pf-goal {
-  display: grid; grid-template-columns: 1fr auto; grid-template-areas: "t b" "n b"; gap: 3px 8px; align-items: center;
+  display: grid; grid-template-columns: 1fr auto; grid-template-areas: "t b" "n n"; gap: 4px 8px; align-items: center;
   background: var(--paper); border-radius: var(--r); padding: 7px 8px 7px 12px;
   box-shadow: 0 1px 0 rgba(0,0,0,.06), inset 0 0 0 1px rgba(60,50,30,.1);
 }
@@ -183,16 +189,18 @@ svg { display: block; }
 .pf-cell[data-fam=wood] { background: #f1e5cb; }
 .pf-cell[data-fam=water] { background: #dfe9df; }
 .pf-cell[data-fam=crystal] { background: #dcdfdb; }
-.pf-cell .pf-part { width: 92%; height: 92%; pointer-events: none; }
+.pf-cell .pf-part { width: 88%; height: 88%; margin-top: 4%; pointer-events: none; }
 .pf-pips { position: absolute; left: 4px; bottom: 3px; display: flex; gap: 2px; pointer-events: none; }
 .pf-pips i { width: 4px; height: 4px; border-radius: 50%; background: var(--slate); opacity: .75; }
-.pf-tier { position: absolute; right: 3px; top: 2px; font-size: 9px; font-weight: 900; color: var(--slate2); pointer-events: none; }
+.pf-tier { position: absolute; right: 2px; top: 2px; font-size: 8.5px; line-height: 1; font-weight: 900; color: var(--slate2); background: rgba(255,252,244,.85); border-radius: 4px; padding: 1px 2px; pointer-events: none; }
+.pf-cell[data-tier="3"] .pf-tier, .pf-cell[data-tier="4"] .pf-tier { color: #fff; background: var(--brassD); }
 .pf-cell.sel { box-shadow: inset 0 0 0 3px var(--brass), 0 0 0 2px rgba(196,149,63,.3); background: #fff6e1; }
 .pf-cell.sel .pf-part { transform: translateY(-2px) scale(1.06); transition: transform .12s; }
 .pf-cell.match::after { content: ""; position: absolute; inset: 3px; border-radius: 8px; border: 2px dashed var(--sageD); opacity: .8; pointer-events: none; }
 .pf-cell.hint::before { content: ""; position: absolute; inset: -3px; border-radius: 12px; border: 3px solid #f2c66b; animation: pf-hint 1.1s ease-in-out infinite; pointer-events: none; }
 @keyframes pf-hint { 50% { transform: scale(1.05); opacity: .55; } }
-.pf-cell.plan::after { content: ""; position: absolute; inset: 2px; border-radius: 9px; box-shadow: inset 0 0 0 2px var(--brass); pointer-events: none; }
+.pf-cell.plan::after { content: ""; position: absolute; inset: 3px; border-radius: 8px; border: 2px dotted var(--brassD); pointer-events: none; }
+.pf-cell.plan::before { content: "use"; position: absolute; left: 3px; top: 2px; font-size: 8px; font-weight: 900; letter-spacing: .04em; color: #fff; background: var(--brassD); border-radius: 4px; padding: 1px 3px; pointer-events: none; z-index: 1; }
 .pf-cell.drag-src .pf-part { opacity: .3; }
 .pf-cell.drop { box-shadow: inset 0 0 0 3px var(--sageD); }
 .pf-cell.pop .pf-part { animation: pf-pop .16s ease-out; }
@@ -373,7 +381,7 @@ svg { display: block; }
   .n6 .pf-buf span { height: 8px; }
   .n6 .pf-segBelt { height: 5px; }
   .n6 .pf-goalText span { display: none; }
-  .n6 .pf-goal { padding-top: 4px; padding-bottom: 4px; }
+  .n6 .pf-goal { padding-top: 4px; padding-bottom: 4px; grid-template-areas: "t b" "n b"; }
   .n6 .pf-goalText small { display: none; }
   .n6 .pf-product { min-height: 26px; }
   .n6 .pf-seg button { min-height: 24px; }
