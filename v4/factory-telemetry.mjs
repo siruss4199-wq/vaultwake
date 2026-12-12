@@ -3,6 +3,7 @@
 // Production running alone never counts as active play.
 const MAX_EVENTS = 500;
 const IDLE_MS = 60000;
+const GAP_MS = 20000; // a no-input stretch longer than this is logged as a gap
 
 export function createTelemetry(key, version) {
   let data = null;
@@ -28,7 +29,16 @@ export function createTelemetry(key, version) {
   }
   return {
     log, first,
-    input() { lastInput = performance.now(); data.inputs++; },
+    input() {
+      const t = performance.now();
+      // Gaps between inputs while the page is open: long ones mark waiting or confusion.
+      if (Number.isFinite(lastInput) && !document.hidden) {
+        const gap = t - lastInput;
+        if (gap > GAP_MS) { data.gaps = (data.gaps || 0) + 1; log('gap', { ms: Math.round(gap) }); }
+        data.maxGapMs = Math.max(data.maxGapMs || 0, Math.round(gap));
+      }
+      lastInput = t; data.inputs++;
+    },
     invalid() { data.invalidTaps++; },
     tick(dt, visible) {
       if (!visible) return;
@@ -39,7 +49,19 @@ export function createTelemetry(key, version) {
       data.sessionLog[data.sessionLog.length - 1].activeMs = Math.round(sessionActive);
       try { localStorage.setItem(key, JSON.stringify(data)); } catch { /* quota: telemetry is optional */ }
     },
-    export() { return JSON.stringify(data, null, 1); },
-    reset() { data.events = []; data.firsts = {}; data.activeMs = 0; data.focusedMs = 0; }
+    // A short readable summary for the playtest observer (also in the export).
+    summary() {
+      const ev = data.events, count = t => ev.filter(e => e.type === t).length;
+      const chains = ev.filter(e => e.type === 'chain');
+      const at = id => data.firsts[id] ? Math.round(data.firsts[id].activeMs / 1000) + ' s' : '—';
+      return {
+        activeMin: +(data.activeMs / 60000).toFixed(1), sessions: data.sessions, inputs: data.inputs, invalidTaps: data.invalidTaps,
+        firstMerge: at('merge'), firstInstall: at('install'), firstSale: at('sale'), firstUpgrade: at('upgrade'), firstTool: at('tool'), firstChain: at('chain'), firstLineB: at('lineB'),
+        chains: chains.length, longestChain: chains.reduce((m, e) => Math.max(m, e.length || 0), 0), undos: count('undo'),
+        gapsOver20s: data.gaps || 0, longestGapS: Math.round((data.maxGapMs || 0) / 1000)
+      };
+    },
+    export() { return JSON.stringify({ summary: this.summary(), ...data }, null, 1); },
+    reset() { data.events = []; data.firsts = {}; data.activeMs = 0; data.focusedMs = 0; data.gaps = 0; data.maxGapMs = 0; }
   };
 }

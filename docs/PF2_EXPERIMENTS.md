@@ -97,3 +97,50 @@ Findings:
 - Do players discover tools (drag a merged part onto a machine) from the one-line tip?
 - Do players notice that Precision on Line A starves kits?
 - Real action pace: is it nearer 3 s (content ≈ 27 min) or 1.5 s (≈ 20 min)?
+
+## E9 — v0.4 diagnosis: idle in the first five minutes
+Script: bot run with per-window idle counts (`scripts/pf2-economy-sim.mjs`, idle% column). In v0.3, idle in minutes 0–5 was 19 % (smart), 19 % (greedy) and 31 % (random).
+Cause: before the Workshop (110 G), the bench had **no merge sink**. Tools opened only with the Workshop, so after the first two upgrades a player could only wait for coins. The "gap" was a missing decision, not a missing reward.
+
+Changes (no new currency, no timers):
+1. **Tool sockets open at the 3rd build** (`TOOL_GATE_BUILDS = 3`), not at the Workshop. Merged parts become worth something from about minute 2. A toast plus a pulse on the machines introduce them.
+2. **Milestone fork.** Export bay and Second line both need only the Workshop, so the player chooses which one comes first. When both are met, the goal card says "Choose your next expansion". Advanced floor needs both.
+3. **Costs after the fork ×1.2.** Without this, content ran out at 23.8 min at the 3 s pace.
+
+## E10 — v0.4 economy (bots, not humans)
+`node scripts/pf2-economy-sim.mjs 1800 <pace>`. Cells: earned G / income per minute / milestones.
+
+| pace | strategy | 5 m | 10 m | 30 m | idle % (0–5 / 5–10 / 10–20 / 20–30) | all content |
+|---|---|---|---|---|---|---|
+| 3 s | smart | 1227/252/2 | 3629/478/3 | 22013/999/4 | **6**/0/0/0 | 25.9 m |
+| 3 s | exportFirst | 1273/216/2 | 3877/454/3 | 21030/999/4 | 6/0/0/0 | 26.8 m |
+| 3 s | greedy | 1227/240/2 | 3745/384/3 | 20677/999/4 | 6/0/0/0 | 27.3 m |
+| 3 s | random | 1178/198/2 | 2859/313/3 | 18111/933/4 | **9**/0/0/4 | 29.3 m |
+| 3 s | noTools | 1076/210/2 | 3050/364/3 | 16905/740/4 | 38/15/18/6 | — |
+| 3 s | precisionA (trap) | 1400/319/2 | 3392/346/3 | 14082/432/3 | 6/0/9/0 | stall 957 s |
+| 1.5 s | smart / random | 1694 / 1560 | 6376 / 5409 | 28077 / 24026 | 12/0/13/**99** | 20.3 m / 23.9 m |
+| 6 s | smart / random | 937 / 625 | 2243 / 2007 | 13714 / 12211 | 2/0/0/0 | not finished |
+
+Findings:
+- **First-five-minute idle fell from 19 % to 6 % (smart) and from 31 % to 9 % (random).**
+- **The thoughtful player's advantage grew without becoming dominant.** Smart vs random was about +15 % at 30 min in v0.3. Now it is +22 % at 30 min, +27 % at 10 min, and income is +53 % at 10 min. Every strategy still finishes the content, so mistakes cost minutes, not the run.
+- **The fork is balanced but feels different.** At 30 min, Second-line-first and Export-first differ by about 5 %. Export-first is ahead at 10 min, and Second-line-first is ahead at 20 min.
+- **Fast experts still run out of content at about 20 min** (1.5 s pace, idle 99 % in minutes 20–30). This is a content-length problem that v0.4 deliberately does not solve: the content freeze applies.
+- The sim now **fails** (exit 1) if, at a pace of 3 s or faster, the planned bot cannot finish, or if random play out-earns planned play. CI runs it with pipefail.
+
+## E11 — merge quality after hundreds of actions
+A 30-min bot run makes about 400 merges. That count is right for a merge game. The issue was that every merge was the same pair tap.
+- **Chain merges:** a merge result fuses with an identical orthogonal neighbour, and so on (value is conserved, and chains are previewed with a "×N" badge on the target). Placement becomes the skill, and one decisive tap replaces several taps. Chains can be turned off in Settings.
+- **Measured on bots:** smart did 436 merges with 386 taps (11 % fewer taps) and about +7 % G at 30 min compared with `noChain`. The bot does **not** arrange parts for chains, so a human who plans placement should get more. That is unmeasured.
+- **Undo** (6 s, last merge only, bench only, never factory time) makes experimenting with chains safe.
+- **Escalating feedback:** pitch steps up with tier, chain length and quick combos (merges within 1.6 s); the spark ring grows with tier; chain steps land 130 ms apart.
+
+## E12 — making A→B visible
+Old: a text pill ("A goods 3/6") sat over the line art, and on phones it covered the wallet (screenshot review at 390×844 @3x).
+New: a **conveyor strip** under the line, outside the HUD:
+- On Line A it shows Standard ▸ [6 good slots] ▸ Line B. A token flies from the assembler into the strip each time a good is fed.
+- On Line B it shows Line A ▸ [slots] ▸ Kit Bench.
+- When Line A makes Precision, the strip turns rust red with a crossed-out Precision box ("Line A on Precision · No kits").
+- The Precision button on Line A says **"stops kits"** before the player taps it.
+
+The player is told in advance, sees the effect happen, and the effect can be undone with one tap. Whether players notice it is **unvalidated**.

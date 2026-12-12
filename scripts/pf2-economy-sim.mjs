@@ -9,9 +9,12 @@ export const STRATEGIES = {
   smart:        { pick: 'gain' },                        // best income gain per gold (knows the model)
   greedy:       { pick: 'cheap' },                       // cheapest open machine, any line
   lineAOnly:    { pick: 'gain', noLine2: true },         // ignores the second line
-  rushLine2:    { pick: 'gain', rush: true },            // only builds what milestones need
+  rushLine2:    { pick: 'gain', rush: true, line2First: true }, // only builds what milestones need
+  line2First:   { pick: 'gain', line2First: true },      // takes the fork: Second line before Export bay
+  exportFirst:  { pick: 'gain', exportFirst: true },     // the other branch: Export bay before Second line
   noTools:      { pick: 'gain', noTools: true },
   noCommission: { pick: 'gain', noCommission: true },
+  noChain:      { pick: 'gain', noChain: true },         // chain merges switched off (v0.3 behaviour)
   bracketB:     { pick: 'gain', recipeB: 'bracket' },    // Line B independent of Line A
   precisionA:   { pick: 'gain', precision: true },       // Line A stays on Precision (starves kits)
   random:       { pick: 'random' },
@@ -22,7 +25,7 @@ function rng(seed) { let x = seed >>> 0 || 1; return () => ((x = (x * 1664525 + 
 
 export function openBuilds(s) {
   const out = [];
-  s.lines.forEach((_, i) => C.STAGES.forEach(k => { const m = E.nextModule(s, i, k); if (m && s.gates[m.gate]) out.push({ line: i, stage: k, m }); }));
+  s.lines.forEach((_, i) => C.STAGES.forEach(k => { const c = E.buildCheck(s, i, k); if (c.module && s.gates[c.module.gate] && c.reason !== 'family') out.push({ line: i, stage: k, m: c.module }); }));
   return out;
 }
 function gainOf(s, b) {
@@ -38,8 +41,10 @@ function chooseGoal(s, st, mem, rand) {
   const b = s.lines.findIndex(l => l.kind === 'B');
   if (b >= 0 && s.lines[b].slots.press === 0) return { kind: 'build', line: b, stage: 'press' };
   if (st.pick === 'none') return null;
-  for (const m of C.MILESTONES) {
+  const order = st.line2First ? ['workshop', 'secondLine', 'exportBay', 'advancedFloor'] : C.MILESTONES.map(m => m.id);
+  for (const m of order.map(C.milestoneById)) {
     if (st.noLine2 && isLine2Milestone(m.id)) continue;
+    if (st.exportFirst && m.id === 'secondLine' && !s.gates.exportBay) continue;
     const p = E.milestoneProgress(s, m.id);
     if (!p.done && p.met) return { kind: 'milestone', id: m.id };
   }
@@ -96,6 +101,7 @@ export function simulate(name, seconds = 1800, actionMs = 3000, seed = 7) {
   const st = STRATEGIES[name];
   const rand = rng(seed);
   let s = E.createFactoryState();
+  if (st.noChain) s.settings.chain = false;
   const mem = { goal: null };
   const acts = { merge: 0, stock: 0, build: 0, milestone: 0, scrap: 0, tool: 0, deliver: 0, recipe: 0, idle: 0 };
   const timeline = [];
@@ -170,7 +176,8 @@ export function simulate(name, seconds = 1800, actionMs = 3000, seed = 7) {
     if (mark) snaps[mark] = { earned: s.counters.earned, income: Math.round(E.factoryOutput(s).income), gates: C.MILESTONES.filter(m => s.gates[m.id]).length, levels: s.lines.map(l => C.STAGES.map(k => l.slots[k]).join('')).join('|'), tools: s.lines.map(l => C.STAGES.map(k => l.tools[k]?.tier ?? 0).join('')).join('|') };
   }
   worstGap = Math.max(worstGap, (exhaustedAt ?? seconds) - lastProgressT);
-  return { name, snaps, acts, timeline, worstGapS: Math.round(worstGap), worstWaitS: worstWait / 1000, exhaustedAt, idleByWindow, kits: s.counters.kit, commissions: s.counters.commissions };
+  if (!E.validateState(structuredClone(s))) throw new Error(`${name}: simulation ended in an invalid state`);
+  return { name, merges: s.counters.merges, taps: acts.merge ?? 0, snaps, acts, timeline, worstGapS: Math.round(worstGap), worstWaitS: worstWait / 1000, exhaustedAt, idleByWindow, kits: s.counters.kit, commissions: s.counters.commissions };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -189,7 +196,18 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   for (const r of rows) {
     const last = Object.values(r.snaps).at(-1);
     console.log(`\n## ${r.name}  levels ${last?.levels} tools ${last?.tools} kits ${r.kits} commissions ${r.commissions}`);
+    console.log(`merges ${r.merges} (${r.taps} merge taps)`);
     console.log(`actions ${JSON.stringify(r.acts)} | longest no-action stretch ${r.worstWaitS}s`);
     console.log('timeline: ' + r.timeline.join(' → '));
   }
+  // Sanity gate for CI: a full-length run where the planned bot cannot finish the
+  // content, or where random play beats planned play, is a regression.
+  const smart = rows.find(r => r.name === 'smart'), random = rows.find(r => r.name === 'random');
+  const fails = [];
+  if (smart && seconds >= 1800 && actionMs <= 3000 && !smart.exhaustedAt) fails.push('smart bot did not finish all content');
+  if (smart && random) {
+    const e = r => Object.values(r.snaps).at(-1)?.earned ?? 0;
+    if (e(smart) <= e(random)) fails.push('random earned at least as much as smart');
+  }
+  if (fails.length) { console.error('\nSIM CHECK FAILED: ' + fails.join('; ')); process.exitCode = 1; }
 }

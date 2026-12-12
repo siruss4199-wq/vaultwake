@@ -53,13 +53,12 @@ export function nextGoal(s) {
   if (s.counters.crates === 0) return { kind: 'wait', title: 'First crate on its way', detail: 'Watch the line: stock → goods → crate.' };
   const b = s.lines.findIndex(l => l.kind === 'B');
   if (b >= 0 && s.lines[b].slots.press === 0) return buildGoal(s, b, 'press', false);
-  for (const m of MILESTONES) {
-    const p = milestoneProgress(s, m.id);
-    if (!p.done && p.met) return { kind: 'milestone', id: m.id, title: m.name, p, detail: p.affordable ? m.unlocks.join(' · ') : `Save ${m.cost} G · ${m.unlocks[0]}` };
-  }
+  const ready = MILESTONES.map(m => milestoneProgress(s, m.id)).filter(p => !p.done && p.met);
+  if (ready.length > 1) return { kind: 'choice', ids: ready.map(p => p.milestone.id), title: 'Choose your next expansion', detail: ready.map(p => `${p.milestone.name} ${p.milestone.cost} G`).join(' or ') };
+  if (ready.length === 1) { const p = ready[0], m = p.milestone; return { kind: 'milestone', id: m.id, title: m.name, p, detail: p.affordable ? m.unlocks.join(' · ') : `Save ${m.cost} G · ${m.unlocks[0]}` }; }
   if (s.target && nextModule(s, s.target.line, s.target.stage)) return buildGoal(s, s.target.line, s.target.stage, true);
   const open = [];
-  s.lines.forEach((_, i) => STAGES.forEach(k => { const c = buildCheck(s, i, k); if (c.module && s.gates[c.module.gate]) open.push({ i, k, cost: c.module.cost }); }));
+  s.lines.forEach((_, i) => STAGES.forEach(k => { const c = buildCheck(s, i, k); if (c.module && s.gates[c.module.gate] && c.reason !== 'family') open.push({ i, k, cost: c.module.cost }); }));
   if (open.length) { open.sort((a, z) => a.cost - z.cost || a.i - z.i); return buildGoal(s, open[0].i, open[0].k, false); }
   const m = MILESTONES.find(x => !s.gates[x.id]);
   if (m) { const p = milestoneProgress(s, m.id); return { kind: 'milestone', id: m.id, title: m.name, p, detail: p.rows.map(r => `${r.label} ${Math.min(r.have, r.need)}/${r.need}`).join(' · ') }; }

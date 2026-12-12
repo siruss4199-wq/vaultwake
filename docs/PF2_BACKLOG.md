@@ -14,10 +14,16 @@ Human playtest data: **none yet** — every gate below that needs testers is UNV
 | PF2-08 | v0.3 review: assist removed, tool sockets, player-chosen goals, no solved hints | coded + tested + simulated | E5/E7/E8; `tests/pf2-core.test.mjs` (30), `tests/pf2-browser.cjs` (tools mouse + touch) |
 | PF2-09 | Line B "kit line" (3 designs compared, kit chosen), Advanced floor, finite commission book | coded + tested + simulated | E6/E7; `scripts/pf2-line2-configs.mjs`; browser test `line B` |
 | PF2-10 | Save schema v2 + v1 migration | coded + tested | fixture `tests/fixtures/pf2-v1-save.json` in node + browser |
+| PF2-11 | v0.4 game feel: merge pitch ladder + combo, tier spark rings, install jolt/dust/rate tag, tool snap, coin arc + wallet count-up, haptics (toggle) | coded + tested | browser suite 16 scenarios; feel itself unvalidated |
+| PF2-12 | v0.4 pacing: tools at 3rd build, milestone fork, post-fork costs ×1.2 | coded + tested + simulated | E9/E10; first-5-min idle 19→6 % (bot) |
+| PF2-13 | v0.4 merge quality: chain merges (preview badge, setting), 6 s undo | coded + tested + simulated | E11; core + browser tests |
+| PF2-14 | v0.4 A→B clarity: conveyor strip under the line, feed token, "stops kits" warning | coded + tested | E12; phone screenshots at @2x/@3x |
+| PF2-15 | Playtest kit + telemetry summary (first-times, chains, undos, gaps >20 s) | coded | `docs/PF2_PLAYTEST.md`; **no human data** |
+| PF2-16 | CI: pipefail, server readiness loop, sim sanity gate, no fixed sleeps in flaky checks | coded | workflow `dispatch-test.yml` |
 | PF2-07 | Release QA, cover, platform review | open | owner approval required; nothing published |
 
 ## Next actions (in order)
-1. Owner / fresh testers play `Pocket_Foundry_v0.3.0.html` for 20–30 minutes and send the playtest log (Settings → Download playtest log). Key questions are in `docs/PF2_EXPERIMENTS.md` → Open questions.
-2. Measure real action pace from the logs. If players reach "all content" before ~20 min, add a Line B product or more Lv-4 cost. If they stall, lower the Second line cost.
-3. If testers miss tools, add a one-time pulse on a machine the first time a T2 part is made.
-4. Device art review of Line B silhouettes at 320 px; sound pass for Line B (bend, strap).
+1. Run the uncoached playtest in `docs/PF2_PLAYTEST.md` with 5–8 new players on v0.4.0 and collect the logs.
+2. Apply the decision rules in that file before changing anything else.
+3. Only after the playtest: decide on content length (fast players finish in about 20 min). Line C and prestige stay frozen until humans show that the core loop holds.
+4. Art: grow the hall visibly with progress; record or design richer foley for the press, strap and ship sounds.

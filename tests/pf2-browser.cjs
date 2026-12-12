@@ -84,8 +84,7 @@ async function flow(browser, vp) {
   s = await saved(page);
   assert.equal(s.lines[0].slots.press, 1);
   await page.waitForFunction(() => document.querySelector('.pf-station[data-stage=press] .pf-cap em').textContent === 'Lv 1');
-  await page.waitForTimeout(1200);
-  assert.equal(await page.locator('.pf-station[data-stage=press]').getAttribute('data-status'), 'running');
+  await page.waitForFunction(() => document.querySelector('.pf-station[data-stage=press]').dataset.status === 'running', null, { timeout: 8000 });
   await page.screenshot({ path: `${OUT}/pf2-${vp.name}-1-press.png` });
 
   // Fast-forward the deterministic simulation (debug hook) to the first sales.
@@ -144,7 +143,8 @@ async function flow(browser, vp) {
   const c2 = await page.evaluate(() => __pf.state.lines[0].clock);
   assert.equal(c2, c1, 'paused while hidden');
   await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); });
-  await page.waitForTimeout(600);
+  // wait for the first real tick instead of a fixed delay, so a slow runner cannot flake
+  await page.waitForFunction(c => __pf.state.lines[0].clock > c, c2, { timeout: 8000 });
   const c3 = await page.evaluate(() => __pf.state.lines[0].clock);
   assert.ok(c3 > c2 && c3 - c2 < 5544 * 15, 'resumed without a time jump');
 
@@ -152,7 +152,7 @@ async function flow(browser, vp) {
   await tapOrClick(page, page.locator('[data-drawer=settings]'), vp.mobile);
   await tapOrClick(page, page.locator('[data-toggle=sound]'), vp.mobile);
   await tapOrClick(page, page.locator('[data-toggle=reducedMotion]'), vp.mobile);
-  await page.waitForTimeout(300);
+  await page.waitForFunction(k => JSON.parse(localStorage.getItem(k)).settings.reducedMotion === true, KEY);
   s = await saved(page);
   assert.equal(s.settings.muted, true);
   assert.equal(s.settings.reducedMotion, true);
@@ -233,7 +233,7 @@ async function tools(browser, mobile) {
   page.on('pageerror', e => errors.push(e.message));
   const E = await import('../v4/core/factory-engine.mjs');
   const n = E.createFactoryState();
-  n.board.size = 5; Object.assign(n.gates, { firstCrate: true, precision: true, workshop: true });
+  n.board.size = 5; Object.assign(n.gates, { firstCrate: true, precision: true, workshop: true, tools: true });
   n.lines[0].slots = { press: 2, assembler: 2, packer: 2 }; n.lines[0].installedAt = 0; n.counters.crates = 20;
   n.board.cells = n.board.cells.map(() => null);
   n.board.cells[7] = { id: n.nextId++, fam: 'leaf', tier: 2 };
@@ -277,7 +277,7 @@ async function lineB(browser) {
   const E = await import('../v4/core/factory-engine.mjs');
   const n = E.createFactoryState();
   n.board.size = 6; n.families = ['leaf', 'wood', 'water', 'crystal'];
-  Object.assign(n.gates, { firstCrate: true, precision: true, workshop: true, exportBay: true });
+  Object.assign(n.gates, { firstCrate: true, precision: true, workshop: true, tools: true, exportBay: true });
   n.lines[0].slots = { press: 3, assembler: 3, packer: 2 }; n.lines[0].installedAt = 0;
   n.counters.crates = 95; n.counters.precision = 3; n.coins = 900; n.counters.earned = 900;
   n.board.cells = n.board.cells.map(() => null);
@@ -302,17 +302,20 @@ async function lineB(browser) {
   await page.evaluate(() => __pf.advance(60000));
   s = await saved(page);
   assert.ok(s.counters.kit > 0, 'kits shipped');
-  assert.match(await page.locator('#feed').textContent(), /A goods \d\/6/);
+  assert.match(await page.locator('#feed').getAttribute('aria-label'), /from Line A: \d\/6/);
+  assert.ok(await page.locator('#feed.in:not(.cut)').isVisible(), 'chute shown on Line B');
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${OUT}/pf2-line-b.png` });
   await assertLayout(page, { name: '390 line B' }, 'line B');
   // Line A on Precision starves the Kit Bench, and the UI says why.
   await page.locator('#product [data-line="0"]').tap();
+  assert.match(await page.locator('#product [data-recipe=precision] small').textContent(), /stops kits/, 'Precision warns before it is picked');
+  assert.ok(await page.locator('#feed.out').isVisible(), 'outgoing chute shown on Line A');
   await page.locator('#product [data-recipe=precision]').tap();
+  await page.waitForFunction(() => document.querySelector('#feed')?.classList.contains('cut'));
   await page.evaluate(() => __pf.advance(120000)); // drain the 6-good intake queue first
   await page.locator('#product [data-line="1"]').tap();
-  await page.waitForTimeout(200);
-  assert.match(await page.locator('#feed').textContent(), /Precision/);
+  await page.waitForFunction(() => /Line A on Precision/.test(document.querySelector('#feed').textContent));
   assert.match(await page.locator('.pf-station[data-stage=assembler] .pf-status span').textContent(), /Needs A goods/);
   await page.screenshot({ path: `${OUT}/pf2-line-b-starved.png` });
   await page.locator('[data-drawer=build]').tap();
@@ -389,6 +392,73 @@ async function standalone(browser) {
   await ctx.close();
 }
 
+// v0.4 merge feel: a chain merge, its preview badge, and the short undo window.
+async function chainAndUndo(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const E = await import('../v4/core/factory-engine.mjs');
+  const n = E.createFactoryState();
+  n.board.size = 5; Object.assign(n.gates, { firstCrate: true, precision: true, workshop: true, tools: true });
+  n.lines[0].slots = { press: 1, assembler: 1, packer: 1 }; n.lines[0].installedAt = 0;
+  n.board.cells = n.board.cells.map(() => null);
+  n.board.cells[7] = { id: n.nextId++, fam: 'leaf', tier: 0 };
+  n.board.cells[8] = { id: n.nextId++, fam: 'leaf', tier: 0 };
+  n.board.cells[9] = { id: n.nextId++, fam: 'leaf', tier: 1 };
+  n.board.cells[14] = { id: n.nextId++, fam: 'leaf', tier: 2 };
+  await page.addInitScript(([k, v]) => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem(k, v); sessionStorage.setItem('seeded', '1'); } }, [KEY, JSON.stringify(n)]);
+  await page.goto(URL);
+  await page.waitForSelector('.pf-cell');
+  await cell(page, 7).tap();
+  assert.equal(await cell(page, 8).getAttribute('data-chain'), '×3', 'chain preview on the target');
+  await cell(page, 8).tap();
+  let s = await saved(page);
+  assert.equal(s.board.cells[8].tier, 3, 'two blanks + Gear + pair fuse into a Gearbox');
+  assert.equal(s.board.cells[9], null); assert.equal(s.board.cells[14], null);
+  await page.locator('#undoBtn').waitFor();
+  await page.screenshot({ path: `${OUT}/pf2-chain-undo.png` });
+  await page.locator('#undoBtn').tap();
+  s = await saved(page);
+  assert.deepEqual(s.board.cells.map(c => c && c.tier), n.board.cells.map(c => c && c.tier), 'undo restores the bench');
+  assert.equal(await page.locator('#undoBtn').count(), 0, 'undo is single use');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+}
+
+// v0.4 pacing: tool sockets open on the third build; met milestones become a choice.
+async function toolsGateAndChoice(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const E = await import('../v4/core/factory-engine.mjs');
+  const n = E.createFactoryState();
+  n.board.size = 5; Object.assign(n.gates, { firstCrate: true, precision: true, workshop: true });
+  n.lines[0].slots = { press: 3, assembler: 3, packer: 1 }; n.lines[0].installedAt = 0;
+  n.counters.builds = 2; n.counters.crates = 60; n.counters.precision = 2;
+  n.coins = 2000; n.counters.earned = 2000;
+  n.board.cells = n.board.cells.map(() => null);
+  n.board.cells[7] = { id: n.nextId++, fam: 'leaf', tier: 1 };
+  n.board.cells[8] = { id: n.nextId++, fam: 'wood', tier: 2 };
+  await page.addInitScript(([k, v]) => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem(k, v); sessionStorage.setItem('seeded', '1'); } }, [KEY, JSON.stringify(n)]);
+  await page.goto(URL);
+  await page.waitForSelector('.pf-cell');
+  assert.equal(await page.evaluate(() => __pf.state.gates.tools), false);
+  // both Export bay and Second line are met: the goal asks the player to choose
+  assert.match(await page.locator('#goalTitle').textContent(), /Choose/);
+  await page.locator('#goalBtn').tap();
+  await page.locator('[data-stage-card="expansions"]').waitFor();
+  await page.screenshot({ path: `${OUT}/pf2-expansion-choice.png` });
+  await page.keyboard.press('Escape');
+  // third build opens the tool sockets
+  assert.equal((await page.evaluate(() => __pf.run('build', 0, 'packer'))).ok, true, 'third build');
+  await page.waitForFunction(() => __pf.state.gates.tools === true && /Tool sockets/.test(document.getElementById('toast').textContent));
+  assert.ok(await page.locator('.pf-station.beckon').count() > 0, 'machines invite a tool');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+}
+
 (async () => {
   const browser = await chromium.launch();
   try {
@@ -396,6 +466,8 @@ async function standalone(browser) {
     await fullBoardAndLateGame(browser); console.log('ok full board + 6x6');
     await tools(browser, false); console.log('ok tools (mouse drag)');
     await tools(browser, true); console.log('ok tools (touch)');
+    await chainAndUndo(browser); console.log('ok chain merge + undo');
+    await toolsGateAndChoice(browser); console.log('ok tool gate + expansion choice');
     await lineB(browser); console.log('ok line B');
     await v1Migration(browser); console.log('ok v1 save migration');
     await corruptSave(browser); console.log('ok corrupt save');

@@ -2,7 +2,7 @@
 // Every number is a tuning hypothesis (docs/PF2_DESIGN.md, docs/PF2_EXPERIMENTS.md);
 // the engine, the UI previews and the economy simulator all read this file.
 
-export const GAME_VERSION = '0.3.0';
+export const GAME_VERSION = '0.4.0';
 export const SCHEMA_VERSION = 2;
 export const SAVE_KEY = 'pocket-foundry-v2';
 export const TELEMETRY_KEY = 'pocket-foundry-v2-telemetry';
@@ -47,7 +47,10 @@ export const MAX_LEVEL = 4;
 
 // Tool sockets: any merged part (T1+) fitted into a machine speeds it up.
 // Removable and swappable at any time; the part returns to the workbench.
-export const TOOL_GATE = 'workshop';
+// v0.4: sockets open after the third build (~1 min) so merging has a use while
+// saving for the Workshop (E9: that wait was most of the early idle time).
+export const TOOL_GATE = 'tools';
+export const TOOL_GATE_BUILDS = 3;
 export const TOOL_BONUS = [0, 10, 20, 35, 50]; // percent by tier
 
 export const PRODUCTS = {
@@ -66,9 +69,9 @@ export const LINE_KINDS = {
     role: { press: 'Stamps stock from bar metal', assembler: 'Turns stock into goods', packer: 'Boxes goods and sells crates' },
     rates: { press: [0, 24, 36, 54, 72], assembler: [0, 18, 30, 42, 60], packer: [0, 20, 32, 44, 64] },
     modules: { // [need, cost, gate] for levels 1..4
-      press: [null, [[['leaf', 1], ['wood', 1]], 0, 'start'], [[['leaf', 2], ['wood', 1]], 50, 'firstCrate'], [[['leaf', 3], ['wood', 2]], 170, 'workshop'], [[['leaf', 4], ['water', 2]], 720, 'exportBay']],
-      assembler: [null, null, [[['leaf', 1], ['wood', 1]], 35, 'firstCrate'], [[['leaf', 2], ['wood', 3]], 190, 'workshop'], [[['leaf', 3], ['crystal', 3]], 780, 'exportBay']],
-      packer: [null, null, [[['leaf', 1], ['wood', 2]], 45, 'firstCrate'], [[['leaf', 3], ['wood', 1]], 160, 'workshop'], [[['leaf', 2], ['water', 4]], 680, 'exportBay']]
+      press: [null, [[['leaf', 1], ['wood', 1]], 0, 'start'], [[['leaf', 2], ['wood', 1]], 50, 'firstCrate'], [[['leaf', 3], ['wood', 2]], 170, 'workshop'], [[['leaf', 4], ['water', 2]], 860, 'exportBay']],
+      assembler: [null, null, [[['leaf', 1], ['wood', 1]], 35, 'firstCrate'], [[['leaf', 2], ['wood', 3]], 190, 'workshop'], [[['leaf', 3], ['crystal', 3]], 940, 'exportBay']],
+      packer: [null, null, [[['leaf', 1], ['wood', 2]], 45, 'firstCrate'], [[['leaf', 3], ['wood', 1]], 160, 'workshop'], [[['leaf', 2], ['water', 4]], 820, 'exportBay']]
     },
     moduleNames: {
       press: ['—', 'Bench Press', 'Twin-Roller Press', 'Hydraulic Press', 'Drive Press'],
@@ -82,9 +85,9 @@ export const LINE_KINDS = {
     role: { press: 'Bends steel frames', assembler: 'Fits a frame (and, for kits, a Line A good)', packer: 'Straps and ships' },
     rates: { press: [0, 12, 20, 30, 45], assembler: [0, 10, 16, 26, 40], packer: [0, 14, 22, 34, 48] },
     modules: {
-      press: [null, [[['leaf', 1], ['wood', 1]], 0, 'secondLine'], [[['leaf', 2], ['water', 1]], 280, 'secondLine'], [[['leaf', 3], ['water', 2]], 950, 'advancedFloor'], [[['leaf', 4], ['water', 3]], 1800, 'advancedFloor']],
-      assembler: [null, null, [[['wood', 2], ['crystal', 1]], 320, 'secondLine'], [[['wood', 3], ['crystal', 2]], 1000, 'advancedFloor'], [[['crystal', 4], ['wood', 3]], 1950, 'advancedFloor']],
-      packer: [null, null, [[['leaf', 2], ['crystal', 1]], 260, 'secondLine'], [[['water', 3], ['wood', 2]], 880, 'advancedFloor'], [[['water', 4], ['crystal', 3]], 1700, 'advancedFloor']]
+      press: [null, [[['leaf', 1], ['wood', 1]], 0, 'secondLine'], [[['leaf', 2], ['water', 1]], 280, 'secondLine'], [[['leaf', 3], ['water', 2]], 1140, 'advancedFloor'], [[['leaf', 4], ['water', 3]], 2160, 'advancedFloor']],
+      assembler: [null, null, [[['wood', 2], ['crystal', 1]], 320, 'secondLine'], [[['wood', 3], ['crystal', 2]], 1200, 'advancedFloor'], [[['crystal', 4], ['wood', 3]], 2340, 'advancedFloor']],
+      packer: [null, null, [[['leaf', 2], ['crystal', 1]], 260, 'secondLine'], [[['water', 3], ['wood', 2]], 1060, 'advancedFloor'], [[['water', 4], ['crystal', 3]], 2040, 'advancedFloor']]
     },
     moduleNames: {
       press: ['—', 'Frame Brake', 'Twin Brake', 'Servo Brake', 'Press Brake Cell'],
@@ -104,14 +107,16 @@ export function moduleFor(kind, stage, level) {
 }
 
 // ---------------------------------------------------------------- milestones
+// After the Workshop the path forks: Export bay and Second line can be bought
+// in either order (a real, recoverable choice). Advanced floor needs both.
 export const MILESTONES = [
-  { id: 'workshop', name: 'Workshop expansion', cost: 110, reqs: { upgradedA: 2, crates: 12 },
-    unlocks: ['5×5 workbench', 'Level 3 machines', 'Tool sockets', '3 parts per stock tap'] },
-  { id: 'exportBay', name: 'Export bay', cost: 450, reqs: { l3A: 2, crates: 45 },
+  { id: 'workshop', name: 'Workshop expansion', cost: 110, after: [], reqs: { upgradedA: 2, crates: 12 },
+    unlocks: ['5×5 workbench', 'Level 3 machines', 'Commissions', '3 parts per stock tap'] },
+  { id: 'exportBay', name: 'Export bay', cost: 450, after: ['workshop'], reqs: { l3A: 2, crates: 45 },
     unlocks: ['6×6 workbench', 'Fluid & Electronics stock', 'Level 4 machines'] },
-  { id: 'secondLine', name: 'Second line', cost: 800, reqs: { precision: 1, crates: 90 },
+  { id: 'secondLine', name: 'Second line', cost: 700, after: ['workshop'], reqs: { precision: 1, crates: 60 },
     unlocks: ['Line B: frames, brackets and kits', 'Kits use Line A goods'] },
-  { id: 'advancedFloor', name: 'Advanced floor', cost: 1600, reqs: { upgradedB: 2, lineB: 25 },
+  { id: 'advancedFloor', name: 'Advanced floor', cost: 1900, after: ['exportBay', 'secondLine'], reqs: { upgradedB: 2, lineB: 25 },
     unlocks: ['Level 3–4 for Line B', '4 parts per stock tap'] }
 ];
 export const milestoneById = id => MILESTONES.find(m => m.id === id) ?? null;

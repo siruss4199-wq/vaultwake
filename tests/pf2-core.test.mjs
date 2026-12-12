@@ -246,8 +246,6 @@ test('milestones: workshop requires two upgraded stages and 12 crates, expands t
   assert.equal(E.buyMilestone(r.state, 'workshop').reason, 'done');
   for (const c of E.activeCells(4)) assert.ok(E.activeCells(5).includes(c));
   for (const c of E.activeCells(5)) assert.ok(E.activeCells(6).includes(c));
-  assert.equal(E.toolsUnlocked(s), false);
-  assert.equal(E.toolsUnlocked(r.state), true);
   const st = E.stock(r.state, 'leaf');
   assert.equal(st.events[0].cells.length, 3, 'three raw parts per tap after the workshop');
   assert.ok(st.events[0].cells.every(c => st.state.board.cells[c].tier === 0), 'stock never hands out merged parts');
@@ -306,11 +304,11 @@ test('two-line model matches measured throughput', () => {
   }
 });
 
-test('tools: need workshop and tier 1+, swap back into the same cell, removable', () => {
+test('tools: need the tools gate and tier 1+, swap back into the same cell, removable', () => {
   let s = withPress(1);
   put(s, 7, 'leaf', 2);
   assert.equal(E.fitTool(s, 0, 'press', 7).reason, 'locked');
-  s.gates.workshop = true; s.board.size = 5;
+  s.gates.tools = true; s.board.size = 5;
   put(s, 8, 'wood', 0);
   assert.equal(E.fitTool(s, 0, 'press', 8).reason, 'tier');
   assert.equal(E.fitTool(s, 0, 'press', 9).reason, 'empty');
@@ -466,4 +464,89 @@ test('early guidance keeps pointing at the next useful merge or stock tap', () =
   }
   assert.match(P.guidance(s).text, /Build & Install/);
   assert.ok(E.build(s, 0, P.nextGoal(s).stage).ok, 'following guidance alone reaches an upgrade');
+});
+
+test('tool sockets open after the third build (before the Workshop)', () => {
+  let s = E.build(E.act(fresh(), 14, 15).state, 0, 'press').state;
+  assert.equal(E.toolsUnlocked(s), false);
+  s.gates.firstCrate = true; s.coins = 200;
+  put(s, 7, 'leaf', 1); put(s, 8, 'wood', 1);
+  s = E.build(s, 0, 'assembler').state;
+  assert.equal(E.toolsUnlocked(s), false);
+  put(s, 7, 'leaf', 1); put(s, 8, 'wood', 2);
+  const r = E.build(s, 0, 'packer');
+  assert.ok(r.events.some(e => e.type === 'gate' && e.id === 'tools'));
+  assert.equal(E.toolsUnlocked(r.state), true);
+  assert.equal(r.state.gates.workshop, false);
+});
+
+test('chain merges: result fuses with identical neighbours, in a fixed order, and can be switched off', () => {
+  // row 1: cells 7 8 9 ; 13 below 7
+  let s = fresh(); s.board.cells = s.board.cells.map(() => null);
+  put(s, 7, 'leaf', 0); put(s, 8, 'leaf', 0); put(s, 9, 'leaf', 1); put(s, 10, 'leaf', 2); put(s, 14, 'wood', 1);
+  const r = E.act(s, 7, 8); // blank+blank -> Gear at 8, fuses Gear at 9 -> Gear pair, then? 9 is now empty, 8 neighbours: 2(out),7(empty),9(empty),14 wood
+  assert.ok(r.ok);
+  assert.equal(r.state.board.cells[8].tier, 2);
+  assert.equal(r.state.board.cells[9], null);
+  assert.equal(r.state.board.cells[10].tier, 2, 'not adjacent to 8, untouched');
+  assert.equal(r.events.length, 2);
+  assert.deepEqual(r.events.map(e => e.chain), [0, 1]);
+  assert.equal(r.state.counters.merges, 2);
+  assert.equal(E.countParts(r.state, 'wood', 1), 1, 'other families never chain');
+  // longer chain: 8 has Gear pair neighbour after the first fuse
+  let t = fresh(); t.board.cells = t.board.cells.map(() => null);
+  put(t, 7, 'leaf', 0); put(t, 8, 'leaf', 0); put(t, 9, 'leaf', 1); put(t, 14, 'leaf', 2);
+  const c = E.chainCells(t, 8, 'leaf', 1, 7);
+  assert.deepEqual(c, [9, 14], 'Gear(8)+Gear(9) -> pair, + pair(14) -> Gearbox');
+  const off = structuredClone(t); off.settings.chain = false;
+  assert.deepEqual(E.chainCells(off, 8, 'leaf', 1, 7), []);
+  const r2 = E.act(off, 7, 8);
+  assert.equal(r2.state.board.cells[8].tier, 1);
+  // part count is conserved in value: 2^tier sums
+  const value = st => st.board.cells.filter(Boolean).filter(p => p.fam === 'leaf').reduce((n, p) => n + 2 ** p.tier, 0);
+  assert.equal(value(E.act(t, 7, 8).state), value(t));
+});
+
+test('undo restores the bench exactly and only the bench', () => {
+  let s = withPress(1);
+  s.board.cells = s.board.cells.map(() => null);
+  put(s, 7, 'leaf', 0); put(s, 8, 'leaf', 0); put(s, 9, 'leaf', 1);
+  const snap = { cells: structuredClone(s.board.cells), merges: s.counters.merges, size: s.board.size };
+  const m = E.act(s, 7, 8).state;
+  const later = run(m, 3000).state;
+  const u = E.undoMerge(later, snap);
+  assert.ok(u.ok);
+  assert.deepEqual(u.state.board.cells, s.board.cells);
+  assert.equal(u.state.counters.merges, s.counters.merges);
+  assert.equal(u.state.lines[0].clock, later.lines[0].clock, 'factory time is not rewound');
+  assert.equal(E.undoMerge(later, { ...snap, size: 5 }).ok, false);
+  assert.ok(E.validateState(structuredClone(u.state)));
+});
+
+test('milestone fork: Export bay and Second line in either order; Advanced floor needs both', () => {
+  const s = withPress(3); s.lines[0].slots.assembler = 3; s.lines[0].slots.packer = 2;
+  Object.assign(s.gates, { firstCrate: true, precision: true, workshop: true });
+  s.counters.crates = 100; s.counters.precision = 1; s.coins = 5000;
+  assert.ok(E.milestoneProgress(s, 'exportBay').met);
+  assert.ok(E.milestoneProgress(s, 'secondLine').met);
+  const b = E.buyMilestone(s, 'secondLine');
+  assert.ok(b.ok, 'Second line first is allowed');
+  assert.equal(E.milestoneProgress(b.state, 'advancedFloor').prior, false, 'needs the Export bay too');
+  // Line B Lv 2 needs Electronics parts, which only the Export bay opens
+  assert.equal(E.buildCheck(b.state, 1, 'assembler').reason, 'family');
+  assert.equal(b.state.families.includes('crystal'), false);
+  const g = P.nextGoal(s);
+  assert.equal(g.kind, 'choice', 'two ready expansions are offered as a choice, not ranked');
+});
+
+test('0.3 saves (schema 2 without new settings/gates) load with defaults', () => {
+  const s = withPress(2); s.lines[0].slots.assembler = 2; s.counters.builds = 3; s.gates.workshop = true;
+  delete s.gates.tools; s.settings = { muted: true, reducedMotion: false };
+  const r = E.restore(JSON.stringify(s));
+  assert.ok(r);
+  assert.equal(r.settings.muted, true);
+  assert.equal(r.settings.chain, true);
+  assert.equal(r.settings.haptics, true);
+  assert.equal(r.gates.tools, true);
+  assert.ok(E.setSetting(r, 'chain', false).ok);
 });

@@ -6,7 +6,7 @@ import {
 import * as E from './core/factory-engine.mjs';
 import { upgradePreview, nextGoal, guidance, statusText, fmtRate, partRecipe, buildFeedback, productNote, toolLabel } from './core/factory-presentation.mjs';
 import { ART_DEFS, partSVG, machineSVG, tokenSVG, coinSVG, ICONS } from './factory-art.mjs';
-import { sfx, unlockAudio, setMuted } from './factory-audio.mjs';
+import { sfx, unlockAudio, setMuted, setHaptics, buzz } from './factory-audio.mjs';
 import { createTelemetry } from './factory-telemetry.mjs';
 
 const VERSION = GAME_VERSION;
@@ -22,6 +22,10 @@ let deliverArmed = false;
 let drawer = null;
 let drawerFocus = null;
 let viewLine = 0;
+let undoSnap = null;      // bench before the last merge (one step, ends on any other bench change)
+let undoTimer = 0;
+let combo = 0, lastMergeAt = 0;
+let shownCoins = null;
 const K = i => LINE_KINDS[state.lines[i].kind];
 const stName = (i, k) => K(i).names[k];
 let dirty = false;
@@ -48,6 +52,7 @@ function save() {
 // Apply an engine result; on success persist and re-render.
 function commit(r, { silentFail = false } = {}) {
   if (!r.ok) { if (!silentFail) tel.invalid(); return false; }
+  if (r.state.board !== state.board) undoSnap = null; // any other bench change ends the undo window
   state = r.state;
   handleEvents(r.events);
   save();
@@ -64,6 +69,7 @@ $('dockMachIcon').innerHTML = ICONS.machines;
 $('dockSetIcon').innerHTML = ICONS.settings;
 $('drawerClose').innerHTML = ICONS.close;
 setMuted(state.settings.muted);
+setHaptics(state.settings.haptics);
 applyMotion();
 
 const stationEls = Object.fromEntries(STAGES.map(k => [k, document.querySelector(`.pf-station[data-stage="${k}"]`)]));
@@ -74,7 +80,9 @@ for (const k of STAGES) {
 }
 for (const b of Object.values(bufEls)) b.innerHTML = Array.from({ length: 6 }, () => '<span></span>').join('') + '<b></b><i class="pf-segBelt"></i>';
 const beltEls = { press: bufEls.stock.querySelector('.pf-segBelt'), assembler: bufEls.goods.querySelector('.pf-segBelt'), packer: null };
-$('line').insertAdjacentHTML('beforeend', '<div class="pf-lineTabs" id="lineTabs" hidden></div><div class="pf-feed" id="feed" hidden></div>');
+$('line').insertAdjacentHTML('beforeend', '<div class="pf-lineTabs" id="lineTabs" hidden></div>');
+// The A→B link is its own conveyor strip under the line, never over the HUD.
+$('line').insertAdjacentHTML('afterend', '<div class="pf-feed" id="feed" role="img" hidden></div>');
 
 // Tapping a machine: with a merged part selected, fit it as a tool; otherwise
 // make that machine the goal and open its card. The game never picks for you.
@@ -93,8 +101,9 @@ function fitTool(k, cell) {
   selected = null;
   const ev = r.events[0];
   if (commit(r)) {
-    sfx('build'); tel.first('tool'); tel.log('tool', { line: viewLine, stage: k, tier: ev.tool.tier });
+    sfx('tool'); buzz('tool'); tel.first('tool'); tel.log('tool', { line: viewLine, stage: k, tier: ev.tool.tier });
     renderLine(0); bump(stationEls[k]);
+    const te = stationEls[k].querySelector('.pf-tool'); te.classList.remove('snap'); void te.offsetWidth; te.classList.add('snap');
     toast(`${stName(viewLine, k)} fitted with ${toolLabel(ev.tool)}${ev.returned ? ` · ${partName(ev.returned.fam, ev.returned.tier)} returned to the bench` : ''}.`);
   }
 }
@@ -146,7 +155,7 @@ function renderLine(dt) {
       if (k === 'press') {
         svg.style.setProperty('--onBed', st === 'running' ? 1 : 0);
         const hit = st === 'running' && p > .6 && p < .72; // impact squash as the ram bottoms out
-        if (hit !== el.classList.contains('impact')) el.classList.toggle('impact', hit);
+        if (hit !== el.classList.contains('impact')) { el.classList.toggle('impact', hit); if (hit) sfx('press'); }
       }
       if (k === 'assembler') svg.style.setProperty('--arm', (0.5 - 0.5 * Math.cos(p * Math.PI * 2)).toFixed(3));
       if (k === 'packer') svg.style.setProperty('--slide', p.toFixed(3));
@@ -181,7 +190,10 @@ function renderLine(dt) {
   if (line.goods.length > view.goods) fly(line.goods[line.goods.length - 1], 'assembler', bufEls.goods);
   view.stock = line.stock; view.goods = line.goods.length;
 
-  if (view.coins !== state.coins) { view.coins = state.coins; $('coins').textContent = state.coins; }
+  // the balance counts up instead of jumping, so income is felt, not just read
+  if (shownCoins === null || state.settings.reducedMotion || shownCoins > state.coins) shownCoins = state.coins;
+  else if (shownCoins < state.coins) shownCoins = Math.min(state.coins, shownCoins + Math.max(1, Math.ceil((state.coins - shownCoins) * Math.min(1, dt / 120))));
+  if (view.coins !== shownCoins) { view.coins = shownCoins; $('coins').textContent = shownCoins; }
   const inc = state.lines[0].slots.press ? `${fmtRate(out.income)} G/min` : '';
   if (view.income !== inc) { view.income = inc; $('income').textContent = inc; }
   $('pausedTag').hidden = !(state.paused || runtimePaused());
@@ -204,14 +216,46 @@ function fly(token, fromStage, toEl) {
 function renderTabs(out) {
   const tag = state.lines.length > 1 ? `${K(viewLine).title} · ${fmtRate(out.lines[viewLine].rate)}/min` : '';
   if (view.tabs !== tag) { view.tabs = tag; $('lineTabs').hidden = !tag; $('lineTabs').textContent = tag; }
+  // The A→B link is drawn as a chute with real tokens: Line A's Standard goods
+  // drop into it and the Kit Bench pulls from it. Precision breaks the chain
+  // visibly: the chute empties and shows the Precision box crossed out.
   const b = state.lines.findIndex(l => l.kind === 'B');
-  let feed = '';
+  let key = '';
   if (b >= 0 && state.lines[b].recipeId === 'kit' && state.lines[b].slots.press > 0) {
-    const n = state.lines[b].intake.length;
-    feed = viewLine === b ? `A goods ${n}/${INTAKE_CAP}` : `Standard → Line B ${n}/${INTAKE_CAP}`;
-    if (state.lines[0].recipeId !== 'standard') feed = viewLine === b ? 'Waiting: Line A makes Precision' : 'Line B kits need Standard';
+    const n = state.lines[b].intake.length, cut = state.lines[0].recipeId !== 'standard';
+    key = `${viewLine === b ? 'in' : 'out'}|${n}|${cut}`;
   }
-  if (view.feed !== feed) { view.feed = feed; $('feed').hidden = !feed; $('feed').textContent = feed; $('feed').classList.toggle('warn', /Waiting|need/.test(feed)); }
+  if (view.feed !== key) {
+    view.feed = key;
+    const el = $('feed');
+    el.hidden = !key;
+    if (key) {
+      const [dir, n, cut] = key.split('|');
+      const slots = Array.from({ length: INTAKE_CAP }, (_, i) => `<i class="${i < +n ? 'on' : ''}">${tokenSVG.standard}</i>`).join('');
+      const isCut = cut === 'true';
+      const label = dir === 'in' ? (isCut ? 'Line A makes Precision' : 'from Line A') : (isCut ? 'Kits get nothing' : 'to Line B kits');
+      const ends = dir === 'in' ? ['Line A', 'Kit Bench'] : ['Standard', 'Line B'];
+      el.className = `pf-feed ${dir} ${isCut ? 'cut' : ''}`;
+      el.setAttribute('aria-label', `${label}: ${n}/${INTAKE_CAP} Standard goods waiting`);
+      el.innerHTML = isCut
+        ? `<span class="pf-x">${tokenSVG.precision}</span><b>${dir === 'in' ? 'Line A on Precision' : 'Precision'}</b><span class="pf-feedSlots">${slots}</span><b>${dir === 'in' ? 'No kits' : 'Kits stop'}</b><span class="pf-sr">${label}</span>`
+        : `<span class="pf-end">${ends[0]}</span><span class="pf-arrow"></span><span class="pf-feedSlots">${slots}</span><span class="pf-arrow"></span><span class="pf-end">${ends[1]}</span><span class="pf-sr">${label}</span>`;
+    }
+  }
+}
+// A Standard good leaving Line A for the Line B chute (shown on Line A).
+function feedFx() {
+  if (state.settings.reducedMotion || document.hidden || state.lines[viewLine].kind !== 'A' || $('feed').hidden) return;
+  const fx = $('fx'), host = $('line').getBoundingClientRect();
+  const a = stationEls.assembler.querySelector('.pf-mach').getBoundingClientRect(), t = $('feed').getBoundingClientRect();
+  const el = document.createElement('div');
+  el.className = 'pf-fly';
+  el.innerHTML = tokenSVG.standard;
+  el.style.left = (a.right - host.left - 20) + 'px';
+  el.style.top = (a.top - host.top + 24) + 'px';
+  fx.appendChild(el);
+  requestAnimationFrame(() => { el.style.transform = `translate(${t.left + t.width / 2 - a.right + 8}px, ${t.bottom - a.top - 30}px) scale(.8)`; el.style.opacity = '.3'; });
+  setTimeout(() => el.remove(), 480);
 }
 function saleFx(ev) {
   const w = document.querySelector('.pf-wallet');
@@ -223,6 +267,20 @@ function saleFx(ev) {
   g.style.top = '38%';
   $('fx').appendChild(g);
   setTimeout(() => g.remove(), 1000);
+  // a coin arcs from the packer to the wallet (throttled for busy lines)
+  const now = performance.now();
+  if (now - (saleFx.last ?? 0) < 260) return;
+  saleFx.last = now;
+  const a = stationEls.packer.querySelector('.pf-mach').getBoundingClientRect(), w2 = $('coinIcon').getBoundingClientRect();
+  const c = document.createElement('div');
+  c.className = 'pf-coinFly';
+  c.innerHTML = coinSVG;
+  const x0 = a.left + a.width * 0.62, y0 = a.top + a.height * 0.45;
+  Object.assign(c.style, { left: x0 + 'px', top: y0 + 'px' });
+  document.body.appendChild(c);
+  const dx = w2.left - x0, dy = w2.top - y0;
+  c.animate([{ transform: 'translate(0,0) scale(.7)', opacity: 1 }, { transform: `translate(${dx * 0.45}px, ${dy * 0.35 - 46}px) scale(1.05)`, opacity: 1, offset: .45 }, { transform: `translate(${dx}px, ${dy}px) scale(.8)`, opacity: .9 }],
+    { duration: 620, easing: 'cubic-bezier(.35,0,.65,1)' }).onfinish = () => c.remove();
 }
 
 // ---------------------------------------------------------------- events
@@ -235,28 +293,34 @@ function handleEvents(events) {
       tel.first('sale');
       if (state.counters.crates === 1) toast('First crate sold! Income now flows automatically.');
     } else if (ev.type === 'merged') {
-      sfx('merge'); tel.first('merge'); tel.log('merge', { fam: ev.fam, tier: ev.tier });
+      const step = ev.chain;
+      setTimeout(() => sfx('merge', { tier: ev.tier, chain: step, combo }), step * 130);
+      tel.first('merge'); tel.log('merge', { fam: ev.fam, tier: ev.tier, chain: ev.chain });
+      if (ev.chain === 1) tel.first('chain');
+    } else if (ev.type === 'fed') {
+      if (state.lines[viewLine].kind === 'A') { feedFx(); sfx('fed'); }
     } else if (ev.type === 'built') {
-      sfx('build');
+      sfx('build'); buzz('build');
       tel.first(ev.stage === 'press' && ev.level === 1 ? 'install' : 'upgrade');
       tel.log('build', { stage: ev.stage, level: ev.level, cost: ev.cost, coinsAfter: state.coins });
     } else if (ev.type === 'gate') {
       tel.log('gate', { id: ev.id });
       if (ev.id === 'precision') toast('Precision product unlocked — 2 stock → one 8 G crate.');
+      if (ev.id === 'tools') { toast('Tool sockets open: drag a merged part onto any machine to speed it up.'); for (const k of STAGES) { stationEls[k].classList.remove('beckon'); void stationEls[k].offsetWidth; stationEls[k].classList.add('beckon'); } }
     } else if (ev.type === 'milestone') {
-      sfx('milestone'); tel.log('milestone', { id: ev.id });
-      toast({ workshop: 'Workshop: 5×5 bench, Level 3 machines, 3 parts per tap — and tool sockets: drag a merged part onto a machine.',
+      sfx('milestone'); buzz('milestone'); tel.log('milestone', { id: ev.id });
+      toast({ workshop: 'Workshop: 5×5 bench, Level 3 machines, 3 parts per tap, and commissions.',
         exportBay: 'Export bay open: 6×6 bench, Fluid & Electronics stock, Level 4 machines.',
         secondLine: 'Second line delivered! Build the Frame Press to start Line B.',
         advancedFloor: 'Advanced floor: Level 3–4 for Line B, 4 parts per tap.' }[ev.id]);
-      if (ev.id === 'secondLine') viewLine = state.lines.length - 1;
-    } else if (ev.type === 'stocked') sfx('click');
+      if (ev.id === 'secondLine') { viewLine = state.lines.length - 1; tel.first('lineB'); }
+    } else if (ev.type === 'stocked') sfx('stock');
     else if (ev.type === 'scrapped') sfx('ratchet');
-    else if (ev.type === 'delivered') { sfx('sale'); tel.first('commission'); tel.log('commission', { reward: ev.reward }); toast(`Commission delivered: +${ev.reward} G · ${ev.left} left in the order book`); const w = document.querySelector('.pf-wallet'); w.classList.remove('pulse'); void w.offsetWidth; w.classList.add('pulse'); }
+    else if (ev.type === 'delivered') { sfx('ship'); sfx('milestone'); tel.first('commission'); tel.log('commission', { reward: ev.reward }); toast(`Commission delivered: +${ev.reward} G · ${ev.left} left in the order book`); const w = document.querySelector('.pf-wallet'); w.classList.remove('pulse'); void w.offsetWidth; w.classList.add('pulse'); }
     else if (ev.type === 'commission' && !ev.skipped) { tel.log('commission_offer', { reward: ev.reward }); }
     else if (ev.type === 'recipe') { sfx('select'); tel.log('recipe', { id: ev.recipeId }); }
   }
-  if (saleSound) sfx('sale');
+  if (saleSound) sfx('ship');
 }
 
 // ---------------------------------------------------------------- workbench
@@ -311,23 +375,33 @@ function renderBoard(fresh = new Set(), popped = new Set()) {
       } else { el.innerHTML = ''; delete el.dataset.fam; delete el.dataset.tier; el.setAttribute('aria-label', 'Empty'); }
     }
     el.classList.toggle('sel', i === selected);
-    el.classList.toggle('match', !!sel && i !== selected && E.canMerge(state, selected, i));
+    const m = !!sel && i !== selected && E.canMerge(state, selected, i);
+    el.classList.toggle('match', m);
+    // chain preview: how many parts this drop would fuse in one go
+    const ch = m ? E.chainCells(state, i, sel.fam, sel.tier + 1, selected).length : 0;
+    if (ch) el.dataset.chain = '×' + (ch + 1); else delete el.dataset.chain;
     el.classList.toggle('hint', hint.has(i));
     el.classList.toggle('plan', plan.has(i) && !hint.has(i));
     if (fresh.has(i)) { el.classList.remove('new'); void el.offsetWidth; el.classList.add('new'); }
-    if (popped.has(i)) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); sparks(el); }
+    if (popped.has(i)) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); sparks(el, c?.tier ?? 1); }
   }
 }
-function sparks(el) {
+// Sparks scale with what was made: a Gear is a flick, a Drive shaft is a burst.
+function sparks(el, tier = 1) {
   if (state.settings.reducedMotion) return;
-  for (let k = 0; k < 3; k++) {
+  const n = 3 + tier * 2, r = 18 + tier * 5;
+  for (let k = 0; k < n; k++) {
     const s = document.createElement('i');
-    s.className = 'pf-spark';
-    const a = Math.random() * Math.PI * 2;
-    s.style.cssText = `left:50%;top:45%;--dx:${Math.cos(a) * 22}px;--dy:${Math.sin(a) * 22 - 8}px`;
+    s.className = 'pf-spark' + (tier >= 3 ? ' hot' : '');
+    const a = (k / n) * Math.PI * 2 + Math.random() * 0.6;
+    s.style.cssText = `left:50%;top:45%;--dx:${Math.cos(a) * r}px;--dy:${Math.sin(a) * r - 8}px`;
     el.appendChild(s);
-    setTimeout(() => s.remove(), 360);
+    setTimeout(() => s.remove(), 420);
   }
+  const ring = document.createElement('b');
+  ring.className = 'pf-ring t' + Math.min(4, tier);
+  el.appendChild(ring);
+  setTimeout(() => ring.remove(), 450);
 }
 function shake(i) { const el = cellEls.get(i); if (!el) return; el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
 
@@ -344,10 +418,50 @@ function tryAct(from, to) {
     tel.invalid(); shake(from); sfx('error'); return;
   }
   selected = null; scrapArmed = false;
-  const merged = r.events.find(e => e.type === 'merged');
+  const merges = r.events.filter(e => e.type === 'merged');
+  const before = state;
+  const rects = new Map(merges.map(e => [e.from, cellEls.get(e.from)?.getBoundingClientRect()]));
+  const now = performance.now();
+  if (merges.length) { combo = now - lastMergeAt < 1600 ? Math.min(combo + 1, 3) : 0; lastMergeAt = now; }
   state = r.state; handleEvents(r.events); save();
-  renderUI(new Set(), merged ? new Set([to]) : new Set());
-  if (!merged) sfx('select');
+  renderUI(new Set(), merges.length ? new Set([to]) : new Set());
+  if (!merges.length) { sfx('select'); return; }
+  buzz(merges.length > 1 ? 'chain' : 'merge');
+  undoSnap = { cells: structuredClone(before.board.cells), merges: before.counters.merges, size: before.board.size };
+  clearTimeout(undoTimer); undoTimer = setTimeout(() => { undoSnap = null; renderInfo(); }, 6000);
+  renderInfo();
+  if (merges.length > 1) chainFx(merges, rects, to);
+}
+// Chain: each fused neighbour slides into the result, one beat at a time.
+function chainFx(merges, rects, to) {
+  const target = cellEls.get(to);
+  if (!target) return;
+  tel.log('chain', { length: merges.length, tier: merges.at(-1).tier });
+  const tb = target.getBoundingClientRect();
+  merges.slice(1).forEach((e, k) => {
+    setTimeout(() => {
+      const r0 = rects.get(e.from);
+      if (r0 && !state.settings.reducedMotion) {
+        const g = document.createElement('div');
+        g.className = 'pf-flyPart';
+        g.innerHTML = partSVG(e.fam, e.tier - 1);
+        Object.assign(g.style, { left: r0.left + 'px', top: r0.top + 'px', width: r0.width + 'px', height: r0.height + 'px', transition: 'transform .16s ease-in, opacity .16s' });
+        document.body.appendChild(g);
+        requestAnimationFrame(() => { g.style.transform = `translate(${tb.left - r0.left}px, ${tb.top - r0.top}px) scale(.8)`; g.style.opacity = '.4'; });
+        setTimeout(() => g.remove(), 200);
+      }
+      target.classList.remove('pop'); void target.offsetWidth; target.classList.add('pop');
+      sparks(target, e.tier);
+    }, (k + 1) * 130);
+  });
+  if (!state.settings.reducedMotion) {
+    const tag = document.createElement('div');
+    tag.className = 'pf-chainTag';
+    tag.textContent = `Chain ×${merges.length}`;
+    Object.assign(tag.style, { left: tb.left + tb.width / 2 + 'px', top: tb.top + 'px' });
+    document.body.appendChild(tag);
+    setTimeout(() => tag.remove(), 1100);
+  }
 }
 
 // Pointer input: tap-select + tap-target, or drag & drop. Works for mouse and touch.
@@ -430,6 +544,12 @@ function renderInfo() {
     };
     return;
   }
+  if (undoSnap) {
+    info.className = 'pf-info';
+    info.innerHTML = `<span class="pf-infoTxt">${state.counters.merges - undoSnap.merges > 1 ? `Chain merge: ${state.counters.merges - undoSnap.merges} parts fused.` : 'Merged.'}</span><button class="pf-btn ghost pf-undo" type="button" id="undoBtn">Undo</button>`;
+    $('undoBtn').onclick = () => { tel.input(); const r = E.undoMerge(state, undoSnap); undoSnap = null; if (r.ok) { state = r.state; save(); sfx('undo'); tel.log('undo'); renderUI(); } };
+    return;
+  }
   const g = guidance(state, null);
   if (g.text) { info.className = 'pf-info tip'; info.textContent = g.text; deliverArmed = false; return; }
   if (state.commission) { renderCommissionInfo(info); return; }
@@ -483,12 +603,12 @@ function needChips(need, cost, plan) {
   if (cost) h += `<span class="pf-need cost ${state.coins >= cost ? 'have' : ''}"><span class="pf-coinIcon">${coinSVG}</span>${cost} G</span>`;
   return h;
 }
-const REASON = { parts: 'Need parts', coins: 'Need coins', gate: 'Locked', max_level: 'Max level' };
+const REASON = { parts: 'Need parts', coins: 'Need coins', gate: 'Locked', max_level: 'Max level', family: 'Needs new stock' };
 
 function renderGoal() {
   const g = nextGoal(state);
   const btn = $('goalBtn');
-  $('goalKicker').textContent = g.kind === 'milestone' ? 'EXPANSION' : g.kind === 'wait' ? 'RUNNING' : g.tracked ? 'YOUR GOAL' : g.kind === 'build' && state.lines.length > 1 ? `NEXT · ${K(g.line).title.toUpperCase()}` : 'NEXT GOAL';
+  $('goalKicker').textContent = g.kind === 'milestone' || g.kind === 'choice' ? 'EXPANSION' : g.kind === 'wait' ? 'RUNNING' : g.tracked ? 'YOUR GOAL' : g.kind === 'build' && state.lines.length > 1 ? `NEXT · ${K(g.line).title.toUpperCase()}` : 'NEXT GOAL';
   $('goalTitle').textContent = g.title;
   $('goalDetail').textContent = g.detail ?? '';
   btn.hidden = false; btn.className = 'pf-cta'; btn.disabled = false;
@@ -506,6 +626,10 @@ function renderGoal() {
     btn.disabled = !p.ready;
     btn.classList.toggle('ready', p.ready);
     btn.onclick = () => { tel.input(); unlockAudio(); commit(E.buyMilestone(state, g.id)); };
+  } else if (g.kind === 'choice') {
+    $('goalNeeds').innerHTML = g.ids.map(id => `<span class="pf-need txt have">${E.milestoneProgress(state, id).milestone.name}</span>`).join('');
+    btn.textContent = 'Choose'; btn.classList.add('ready');
+    btn.onclick = () => { tel.input(); openDrawer('build', 'expansions'); };
   } else {
     $('goalNeeds').innerHTML = '';
     btn.hidden = g.kind === 'wait' || g.kind === 'done';
@@ -517,10 +641,30 @@ function renderGoal() {
   };
 }
 
+// Install: the machine drops in, dust kicks up, the line jolts, and the new
+// speed counts in over the station.
+function installFx(stage, lb) {
+  const st = stationEls[stage];
+  $('line').classList.remove('jolt'); void $('line').offsetWidth; $('line').classList.add('jolt');
+  if (state.settings.reducedMotion) return;
+  for (let k = 0; k < 7; k++) {
+    const d = document.createElement('i');
+    d.className = 'pf-dust';
+    d.style.cssText = `left:${20 + k * 10}%;--dx:${(k - 3) * 7}px;animation-delay:${k * 12}ms`;
+    st.appendChild(d);
+    setTimeout(() => d.remove(), 700);
+  }
+  const lineRate = E.stageRate(state.lines[lb.line], stage);
+  const t = document.createElement('span');
+  t.className = 'pf-rateTag';
+  t.textContent = `${fmtRate(lineRate)}/min`;
+  st.appendChild(t);
+  setTimeout(() => t.remove(), 1500);
+}
 function doBuild(li, stage) {
   tel.input(); unlockAudio();
   const chk = E.buildCheck(state, li, stage);
-  if (!chk.ready) { sfx('error'); toast(chk.reason === 'coins' ? `Need ${chk.module.cost} G.` : chk.reason === 'parts' ? `Missing: ${chk.plan.missing.map(n => partName(...n)).join(', ')}.` : 'Not available yet.'); return; }
+  if (!chk.ready) { sfx('error'); buzz('error'); toast(chk.reason === 'family' ? 'Needs Fluid or Electronics stock — open the Export bay first.' : chk.reason === 'coins' ? `Need ${chk.module.cost} G.` : chk.reason === 'parts' ? `Missing: ${chk.plan.missing.map(n => partName(...n)).join(', ')}.` : 'Not available yet.'); return; }
   if (viewLine !== li) { viewLine = li; renderLine(0); }
   const target = stationEls[stage].querySelector('.pf-mach').getBoundingClientRect();
   const flights = chk.plan.cells.map(i => ({ i, rect: cellEls.get(i)?.getBoundingClientRect(), html: cellEls.get(i)?.querySelector('.pf-part')?.outerHTML }));
@@ -537,6 +681,7 @@ function doBuild(li, stage) {
       setTimeout(() => el.remove(), 520);
     }
     const lv = state.lines[li].slots[stage];
+    installFx(stage, state.lastBuild);
     toast(lv === 1 ? `${K(li).moduleNames[stage][1]} installed — ${K(li).role[stage].toLowerCase()}.` : buildFeedback(state, state.lastBuild, K(li).moduleNames[stage][lv]));
     tel.log('build_effect', { gain: +(state.lastBuild.afterIncome - state.lastBuild.beforeIncome).toFixed(2) });
     if (drawer) renderDrawer();
@@ -551,12 +696,14 @@ function renderProduct() {
   el.hidden = state.lines.length === 1 && !state.gates.precision;
   if (el.hidden) { el.innerHTML = ''; return; }
   const meas = E.measuredRate(line);
+  const lb = state.lines.find(l => l.kind === 'B');
+  const kitsWait = line.kind === 'A' && lb?.recipeId === 'kit' && lb.slots.press > 0; // Precision on A starves the Kit Bench
   const tabs = state.lines.length > 1
     ? `<div class="pf-tabs" role="tablist" aria-label="Line">${state.lines.map((l, i) => `<button type="button" role="tab" data-line="${i}" aria-selected="${i === li}">${l.kind}</button>`).join('')}</div>`
     : '<span>Product</span>';
   el.innerHTML = tabs + `<div class="pf-seg">` + K(li).products.map(id => PRODUCTS[id]).map(p => {
     const locked = p.gate && !state.gates[p.gate];
-    return `<button type="button" data-recipe="${p.id}" aria-pressed="${line.recipeId === p.id}" ${locked ? 'disabled' : ''} title="${productNote(p.id)}">${tokenSVG[p.id]}${p.name} <small>${p.price}G · ${p.tag}</small></button>`;
+    return `<button type="button" data-recipe="${p.id}" aria-pressed="${line.recipeId === p.id}" ${locked ? 'disabled' : ''} title="${productNote(p.id)}">${tokenSVG[p.id]}${p.name} ${kitsWait && p.id === 'precision' ? '<small class="warn">stops kits</small>' : `<small>${p.price}G · ${p.tag}</small>`}</button>`;
   }).join('') + `</div><span class="pf-meas" title="Measured over the last 30 active seconds">${meas === null ? '' : meas + '/min'}</span>`;
   for (const b of el.querySelectorAll('[data-recipe]')) b.onclick = () => { tel.input(); unlockAudio(); commit(E.setRecipe(state, li, b.dataset.recipe), { silentFail: true }); };
   for (const b of el.querySelectorAll('[data-line]')) b.onclick = () => { tel.input(); unlockAudio(); if (viewLine === +b.dataset.line) return; sfx('select'); viewLine = +b.dataset.line; tel.log('view_line', { line: viewLine }); renderUI(); renderLine(0); };
@@ -576,6 +723,7 @@ function renderStock() {
     const r = E.stock(state, b.dataset.fam);
     if (!r.ok) { sfx('error'); toast(r.reason === 'board_full' ? 'Workbench full — merge parts or scrap one.' : 'Locked.'); tel.invalid(); return; }
     const cells = new Set(r.events[0].cells);
+    undoSnap = null;
     state = r.state; handleEvents(r.events); save(); renderUI(cells);
   };
   el.style.flexWrap = state.families.length > 2 ? 'wrap' : '';
@@ -586,7 +734,7 @@ function openDrawer(kind, focus = null) {
   drawer = kind; drawerFocus = focus;
   $('drawer').hidden = false;
   renderDrawer();
-  if (focus) $('drawerBody').querySelector(`[data-stage-card="${focus}"]`)?.scrollIntoView({ block: 'nearest' });
+  if (focus) $('drawerBody').querySelector(`[data-stage-card="${focus}"]`)?.scrollIntoView({ block: focus === 'expansions' ? 'start' : 'nearest' });
   tel.log('drawer', { kind });
 }
 function closeDrawer() { drawer = null; $('drawer').hidden = true; }
@@ -613,6 +761,7 @@ function stageBuildCard(li, k) {
   const gateLocked = !state.gates[m.gate];
   const delta = m.level === 1 ? `<span class="pf-delta">${K(li).role[k]}</span>` : `<span class="pf-delta">Machine speed ${fmtRate(pv.rateBefore)} → ${fmtRate(pv.rateAfter)}/min</span>`;
   const btn = gateLocked ? `<span class="pf-lock">${ICONS.lock}Unlocks with: ${GATE_TEXT[m.gate]}</span>` :
+    pv.reason === 'family' ? `<span class="pf-lock">${ICONS.lock}Needs ${m.need.filter(([f]) => !state.families.includes(f)).map(([f]) => FAMILIES[f].name).join(' & ')} stock: Export bay</span>` :
     `<button class="pf-btn ${pv.ready ? 'ready' : ''}" type="button" data-build="${id}" ${pv.ready ? '' : 'disabled'}>${pv.ready ? 'Build & Install' : pv.reason === 'coins' ? `Need ${m.cost} G` : 'Need parts'}</button>`;
   const track = gateLocked ? '' : isTarget ? `<span class="pf-goalTag">${ICONS.check}Goal</span>` : `<button class="pf-btn ghost" type="button" data-target="${id}">Set goal</button>`;
   return `<div class="pf-card" data-stage-card="${id}" ${focusStyle}>
@@ -625,7 +774,7 @@ function milestoneCard(m) {
   if (p.done) return `<div class="pf-card"><div class="pf-row"><b>${m.name}</b><span class="pf-lock" style="color:var(--sageD)">${ICONS.check}Done</span></div><span class="pf-note">${m.unlocks.join(' · ')}</span></div>`;
   return `<div class="pf-card"><div class="pf-row" style="justify-content:space-between"><b>${m.name}</b><span class="pf-need ${state.coins >= m.cost ? 'have' : ''}"><span class="pf-coinIcon">${coinSVG}</span>${m.cost} G</span></div>
     ${p.rows.map(r => `<div class="pf-row" style="justify-content:space-between"><span>${r.label}</span><b>${Math.min(r.have, r.need)}/${r.need}</b></div><div class="pf-progress"><i style="width:${Math.min(100, r.have / r.need * 100)}%"></i></div>`).join('')}
-    ${p.prior ? '' : '<span class="pf-note">Requires the previous expansion.</span>'}
+    ${p.prior ? '' : `<span class="pf-note">Requires: ${m.after.map(id => MILESTONES.find(x => x.id === id).name).join(' and ')}.</span>`}${m.id === 'secondLine' && !state.gates.exportBay ? '<span class="pf-note">Before the Export bay, Line B stays at Level 1 (its upgrades need Fluid & Electronics).</span>' : ''}${m.id === 'exportBay' && !state.gates.secondLine ? '<span class="pf-note">Either order works — this one makes Line A faster first.</span>' : ''}
     <span class="pf-note">Unlocks: ${m.unlocks.join(' · ')}</span>
     <button class="pf-btn ${p.ready ? 'ready' : ''}" type="button" data-milestone="${m.id}" ${p.ready ? '' : 'disabled'}>${p.ready ? 'Expand' : p.met ? `Need ${m.cost} G` : 'Not yet'}</button></div>`;
 }
@@ -637,7 +786,7 @@ function renderDrawer() {
     title = 'Build & upgrade';
     h = `<span class="pf-note">Pick any machine as your goal. Cards show what that machine itself will do — watch the line to see what it changes.</span>` +
       state.lines.map((l, li) => li).sort((x, y) => (y === viewLine) - (x === viewLine)).map((li, n) => `<div class="pf-row" style="justify-content:space-between"><div class="pf-sectionTitle">${K(li).title} machines</div>${n === 0 ? '<button class="pf-btn ghost" style="min-height:34px" type="button" data-goto="machines">Line stats</button>' : ''}</div>` + STAGES.map(k => stageBuildCard(li, k)).join('')).join('') +
-      `<div class="pf-sectionTitle">Expansions</div>` + MILESTONES.map(milestoneCard).join('');
+      `<div class="pf-sectionTitle" data-stage-card="expansions">Expansions</div>` + MILESTONES.map(milestoneCard).join('');
   } else if (drawer === 'machines') {
     title = 'Machines';
     const out = E.factoryOutput(state);
@@ -664,10 +813,12 @@ function renderDrawer() {
     h = `<div class="pf-card">
       <div class="pf-toggle"><span>Sound</span><button type="button" data-toggle="sound" aria-pressed="${!state.settings.muted}"></button></div>
       <div class="pf-toggle"><span>Reduced motion</span><button type="button" data-toggle="reducedMotion" aria-pressed="${state.settings.reducedMotion}"></button></div>
+      <div class="pf-toggle"><span>Chain merges <small>identical neighbours fuse</small></span><button type="button" data-toggle="chain" aria-pressed="${state.settings.chain}"></button></div>
+      <div class="pf-toggle"><span>Vibration</span><button type="button" data-toggle="haptics" aria-pressed="${state.settings.haptics}"></button></div>
       <div class="pf-toggle"><span>Guidance hints</span><button type="button" data-toggle="hints" aria-pressed="${!state.tutorial.skipped}"></button></div>
       <div class="pf-toggle"><span>Pause production</span><button type="button" data-toggle="paused" aria-pressed="${state.paused}"></button></div></div>
       <button class="pf-btn ghost" type="button" data-goto="machines">Machines &amp; line stats</button>
-      <div class="pf-card"><b>Playtest data</b><span class="pf-note">Stored only on this device. Nothing is uploaded.</span><button class="pf-btn ghost" type="button" id="exportLog">Download playtest log</button></div>
+      <div class="pf-card"><b>Playtest data</b><span class="pf-note">Stored only on this device. Nothing is uploaded.</span>${(() => { const m = tel.summary(); return `<span class="pf-note pf-telSum">Active ${m.activeMin} min · first merge ${m.firstMerge} · first sale ${m.firstSale} · chains ${m.chains} · undos ${m.undos} · pauses &gt;20 s ${m.gapsOver20s}</span>`; })()}<button class="pf-btn ghost" type="button" id="exportLog">Download playtest log</button></div>
       <div class="pf-card"><b>Start over</b><span class="pf-note">Erases this workshop. A backup copy of the save is kept on this device.</span><button class="pf-btn danger" type="button" id="resetBtn">Reset progress</button></div>
       <span class="pf-note" style="text-align:center" id="versionNote">Pocket Foundry v${VERSION}</span>`;
   } else if (drawer === 'contracts') {
@@ -697,6 +848,8 @@ function renderDrawer() {
     if (k === 'paused') commit(E.setPaused(state, !state.paused));
     else if (k === 'sound') { commit(E.setSetting(state, 'muted', !state.settings.muted)); setMuted(state.settings.muted); unlockAudio(); sfx('select'); }
     else if (k === 'reducedMotion') { commit(E.setSetting(state, 'reducedMotion', !state.settings.reducedMotion)); applyMotion(); }
+    else if (k === 'chain') { commit(E.setSetting(state, 'chain', !state.settings.chain)); tel.log('setting_chain', { on: state.settings.chain }); }
+    else if (k === 'haptics') { commit(E.setSetting(state, 'haptics', !state.settings.haptics)); setHaptics(state.settings.haptics); buzz('tool'); }
     else if (k === 'hints') { const s = structuredClone(state); s.tutorial.skipped = !s.tutorial.skipped; state = s; save(); renderUI(); }
     renderDrawer();
   };

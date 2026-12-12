@@ -4,10 +4,11 @@ import {
   SCHEMA_VERSION, GRID, AREAS, MAX_TIER, FAMILIES, STARTER_FAMILIES, STARTING_PARTS, STOCK_BATCH,
   UNITS_PER_STEP, STEP_MS, MAX_FRAME_MS, STOCK_CAP, GOODS_CAP, INTAKE_CAP, STAGES, MAX_LEVEL, UNITS_PER_MIN,
   PRODUCTS, LINE_KINDS, durationUnits, effRate, moduleFor, MILESTONES, milestoneById,
-  COMMISSION, commissionReward, TOOL_GATE, TOOL_BONUS
+  COMMISSION, commissionReward, TOOL_GATE, TOOL_GATE_BUILDS, TOOL_BONUS
 } from './factory-config.mjs';
 
 const clone = s => structuredClone(s);
+export const DEFAULT_SETTINGS = { muted: false, reducedMotion: false, haptics: true, chain: true };
 const ok = (state, events = []) => ({ ok: true, state, events, reason: null });
 const fail = (state, reason) => ({ ok: false, state, events: [], reason });
 
@@ -41,7 +42,7 @@ export function createFactoryState() {
     lines: [createLine('A')],
     accMs: 0,
     paused: false,
-    gates: { start: true, firstCrate: false, precision: false, workshop: false, exportBay: false, secondLine: false, advancedFloor: false },
+    gates: { start: true, firstCrate: false, precision: false, tools: false, workshop: false, exportBay: false, secondLine: false, advancedFloor: false },
     counters: { crates: 0, standard: 0, precision: 0, bracket: 0, kit: 0, merges: 0, stockTaps: 0, builds: 0, scraps: 0, tools: 0, earned: 0, spent: 0, commissions: 0 },
     commission: null,
     commissionAt: 0,
@@ -49,7 +50,7 @@ export function createFactoryState() {
     target: null,
     lastBuild: null,
     tutorial: { skipped: false },
-    settings: { muted: false, reducedMotion: false }
+    settings: { ...DEFAULT_SETTINGS }
   };
 }
 
@@ -88,6 +89,27 @@ export function canMerge(s, a, b) {
   return a !== b && isActive(s, a) && isActive(s, b) && !!x && !!y && x.fam === y.fam && x.tier === y.tier && x.tier < MAX_TIER;
 }
 
+// Orthogonal neighbours of a cell inside the active area, in a fixed order.
+export function neighbours(s, i) {
+  const r = Math.floor(i / GRID), c = i % GRID;
+  return [[r - 1, c], [r, c - 1], [r, c + 1], [r + 1, c]]
+    .filter(([y, x]) => y >= 0 && y < GRID && x >= 0 && x < GRID).map(([y, x]) => y * GRID + x).filter(n => isActive(s, n));
+}
+// Chain merges (v0.4): a merge result fuses with an identical neighbour, and so
+// on. Placement becomes the skill; one decisive move replaces several taps.
+// `exclude` is the cell the dragged part came from (already empty).
+export function chainCells(s, at, fam, tier, exclude = -1) {
+  const used = [];
+  if (s.settings?.chain === false) return used;
+  let t = tier;
+  const taken = new Set([at, exclude]);
+  while (t < MAX_TIER) {
+    const n = neighbours(s, at).find(c => !taken.has(c) && s.board.cells[c]?.fam === fam && s.board.cells[c]?.tier === t);
+    if (n === undefined) break;
+    used.push(n); taken.add(n); t++;
+  }
+  return used;
+}
 export function act(state, from, to) {
   if (from === to || !isActive(state, from) || !isActive(state, to)) return fail(state, 'invalid');
   const x = state.board.cells[from], y = state.board.cells[to];
@@ -101,9 +123,29 @@ export function act(state, from, to) {
   if (!canMerge(state, from, to)) return fail(state, x.fam === y.fam && x.tier === y.tier ? 'max_tier' : 'mismatch');
   const s = clone(state);
   s.board.cells[from] = null;
-  s.board.cells[to] = { id: s.nextId++, fam: x.fam, tier: x.tier + 1 };
+  let tier = x.tier + 1;
+  s.board.cells[to] = { id: s.nextId++, fam: x.fam, tier };
   s.counters.merges++;
-  return ok(s, [{ type: 'merged', from, to, fam: x.fam, tier: x.tier + 1 }]);
+  const events = [{ type: 'merged', from, to, fam: x.fam, tier, chain: 0 }];
+  const chain = chainCells(s, to, x.fam, tier, from);
+  chain.forEach((c, k) => {
+    s.board.cells[c] = null;
+    tier++;
+    s.board.cells[to] = { id: s.nextId++, fam: x.fam, tier };
+    s.counters.merges++;
+    events.push({ type: 'merged', from: c, to, fam: x.fam, tier, chain: k + 1 });
+  });
+  return ok(s, events);
+}
+
+// Undo the last merge (board only; the factory never touches the bench).
+// `snap` is {cells, merges} captured by the UI before the merge.
+export function undoMerge(state, snap) {
+  if (!snap || !Array.isArray(snap.cells) || snap.cells.length !== state.board.cells.length || snap.size !== state.board.size) return fail(state, 'invalid');
+  const s = clone(state);
+  s.board.cells = snap.cells.map(c => c && { ...c });
+  s.counters.merges = snap.merges;
+  return ok(s, [{ type: 'undo' }]);
 }
 
 export function scrap(state, cell) {
@@ -173,6 +215,7 @@ export function buildCheck(s, lineIdx, stage) {
   const plan = planBuild(s, m.need);
   let reason = null;
   if (!s.gates[m.gate]) reason = 'gate';
+  else if (m.need.some(([f]) => !s.families.includes(f))) reason = 'family'; // stock not open yet (Export bay)
   else if (plan.missing.length) reason = 'parts';
   else if (s.coins < m.cost) reason = 'coins';
   return { module: m, ready: !reason, reason, plan };
@@ -239,8 +282,7 @@ export function milestoneProgress(s, id) {
   if (r.upgradedB) rows.push({ label: 'Line B machines at Lv 2+', have: countLevels(lineByKind(s, 'B'), 2), need: r.upgradedB });
   if (r.lineB) rows.push({ label: 'Line B crates shipped', have: s.counters.kit + s.counters.bracket, need: r.lineB });
   if (r.crates) rows.push({ label: 'Crates shipped', have: s.counters.crates, need: r.crates });
-  const idx = MILESTONES.indexOf(m);
-  const prior = idx === 0 || !!s.gates[MILESTONES[idx - 1].id];
+  const prior = m.after.every(id => !!s.gates[id]);
   const met = prior && rows.every(x => x.have >= x.need);
   return { milestone: m, rows, prior, met, affordable: s.coins >= m.cost, done: !!s.gates[id], ready: met && s.coins >= m.cost && !s.gates[id] };
 }
@@ -311,6 +353,7 @@ function updateGates(s, events) {
   const g = s.gates;
   if (!g.firstCrate && s.counters.crates >= 1) { g.firstCrate = true; events.push({ type: 'gate', id: 'firstCrate' }); }
   if (!g.precision && lineByKind(s, 'A').slots.assembler >= 2) { g.precision = true; events.push({ type: 'gate', id: 'precision' }); }
+  if (!g.tools && s.counters.builds >= TOOL_GATE_BUILDS) { g.tools = true; events.push({ type: 'gate', id: 'tools' }); }
   drawCommission(s, events);
 }
 
@@ -319,7 +362,7 @@ export function setPaused(state, paused) {
   const s = clone(state); s.paused = !!paused; return ok(s, [{ type: 'paused', paused: s.paused }]);
 }
 export function setSetting(state, key, value) {
-  if (!(key in state.settings)) return fail(state, 'invalid');
+  if (!(key in DEFAULT_SETTINGS)) return fail(state, 'invalid');
   const s = clone(state); s.settings[key] = !!value; return ok(s);
 }
 
@@ -480,7 +523,7 @@ const validPart = p => p && typeof p === 'object' && FAMILIES[p.fam] && isInt(p.
 // v1 (slice 0.1/0.2) -> v2: add line kind, tools, intake, deck, target; drop assist.
 export function migrate(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  if (raw.schemaVersion === SCHEMA_VERSION) return raw;
+  if (raw.schemaVersion === SCHEMA_VERSION) return normalize(raw);
   if (raw.schemaVersion !== 1) return null;
   const s = clone(raw);
   s.schemaVersion = 2;
@@ -492,6 +535,15 @@ export function migrate(raw) {
   if (s.commission) s.commission = { card: null, need: s.commission.need, reward: s.commission.reward };
   s.target = null;
   s.lastBuild = null;
+  return normalize(s);
+}
+// Fields added inside schema 2 (v0.4): default them so 0.3 saves load.
+function normalize(raw) {
+  const s = raw;
+  if (s.settings && typeof s.settings === 'object') s.settings = { ...DEFAULT_SETTINGS, ...s.settings };
+  if (s.gates && typeof s.gates === 'object' && s.counters) {
+    if (!('tools' in s.gates)) s.gates.tools = !!s.gates.workshop || (s.counters.builds ?? 0) >= TOOL_GATE_BUILDS;
+  }
   return s;
 }
 

@@ -5,6 +5,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# Explicit bash gives `-eo pipefail`, so `cmd | tee` still fails the step when cmd fails.
+defaults:
+  run:
+    shell: bash
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -24,17 +28,18 @@ jobs:
       - run: npm install --no-save playwright@1.62.1 esbuild@0.25.11 && npx playwright install --with-deps chromium
       - run: |
           python3 -m http.server 8080 >/tmp/dispatch-http.log 2>&1 &
+          for i in $(seq 50); do curl -sf -o /dev/null http://127.0.0.1:8080/ && break; sleep 0.2; done
           node tests/dispatch-browser.cjs
       - run: node scripts/build-foundry.mjs && node tests/foundry-standalone.cjs
       - name: PF2 standalone build and browser checks
         run: |
           node scripts/build-machine.mjs
           python3 -m http.server 8081 >/tmp/pf2-http.log 2>&1 &
-          sleep 1
+          for i in $(seq 50); do curl -sf -o /dev/null http://127.0.0.1:8081/v4/machine.html && break; sleep 0.2; done
           PF_BASE=http://127.0.0.1:8081 node tests/pf2-browser.cjs
       - uses: actions/upload-artifact@v4
         with:
-          name: pocket-foundry-v0.3.0
+          name: pocket-foundry-v0.4.0
           path: dist/Pocket_Foundry_v*.html
       - uses: actions/upload-artifact@v4
         with:
