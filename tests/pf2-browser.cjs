@@ -309,7 +309,7 @@ async function lineB(browser) {
   // Line A on Precision starves the Kit Bench, and the UI says why.
   await page.locator('#product [data-line="0"]').tap();
   await page.locator('#product [data-recipe=precision]').tap();
-  await page.evaluate(() => __pf.advance(40000));
+  await page.evaluate(() => __pf.advance(120000)); // drain the 6-good intake queue first
   await page.locator('#product [data-line="1"]').tap();
   await page.waitForTimeout(200);
   assert.match(await page.locator('#feed').textContent(), /Precision/);
