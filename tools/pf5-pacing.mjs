@@ -12,17 +12,18 @@ export const COST = { swap: 2, merge: 2.8, spawn: 1.2, feed: 3.0, deliver: 3.5, 
 // a frame or building, a special delivery, a level-up, a golden find, a tier 5+ merge.
 const MOMENT = new Set(['discovered', 'opened', 'framed', 'built', 'levelUp', 'goldFound', 'assembled', 'chosen', 'wrenched', 'capsule']); // light golden finds included
 // swapAfter: minutes an order may wait before the bot swaps it (null = never; a player sees the swap button after 90 s)
-export function simulate({ minutes = 35, cost = COST, spawnMode = 'pair', seed = 12345, exp = 'assembly', firstBot = 'early', swapAfter = 2 } = {}) {
+export function simulate({ minutes = 35, cost = COST, spawnMode = 'pair', seed = 12345, exp = 'assembly', firstBot = 'early', swapAfter = 2, upgrades = 0.2 } = {}) {
   let s = C.createState({ spawnMode, seed, exp, firstBot });
   let t = 0; const log = { builds: {}, frames: {}, levels: {}, at: {}, counts: {}, spawnStreak: 0, stuck: 0, perMin: [], moments: [], ev: {} };
   let streak = 0, turn = 0;
   const marks = [1, 5, 10, 20, 30];
   const act = (kind, r) => {
     if (!r.ok) return false;
-    s = r.state; t += cost[kind]; log.counts[kind] = (log.counts[kind] || 0) + 1;
+    const dc = r.state.coins - s.coins; (log.coinsBy ||= {})[kind] = (log.coinsBy[kind] || 0) + dc;
+    s = r.state; t += cost[kind]; log.maxDebt = Math.max(log.maxDebt || 0, s.debt || 0); if (r.events.some(e => e.type === 'credit')) (log.creditAt ||= []).push(+(t / 60).toFixed(1)); log.counts[kind] = (log.counts[kind] || 0) + 1;
     const m = Math.floor(t / 60); (log.perMin[m] ||= {})[kind] = (log.perMin[m][kind] || 0) + 1;
     streak = kind === 'spawn' ? streak + 1 : 0; log.spawnStreak = Math.max(log.spawnStreak, streak);
-    for (const e of r.events) { log.ev[e.type] = (log.ev[e.type] || 0) + 1; if (MOMENT.has(e.type) || (e.type === 'merged' && e.t >= 5) || (e.type === 'delivered' && e.order.special)) log.moments.push(t / 60); if (e.type === 'assembled') (log.robots ||= []).push([e.id + (e.g ? '*' : ''), +(t / 60).toFixed(1)]); if (e.type === 'framed') log.frames[e.id] = +(t / 60).toFixed(1); if (e.type === 'discovered') t += cost.discover; if (e.type === 'levelUp') t += cost.level; if (e.type === 'built') log.builds[e.id] = +(t / 60).toFixed(1); if (e.type === 'levelUp') log.levels[e.level] = +(t / 60).toFixed(1); }
+    for (const e of r.events) { log.ev[e.type] = (log.ev[e.type] || 0) + 1; if (['spawned', 'opened', 'bonusPart', 'fetched'].includes(e.type)) (log.units ||= {})[e.type] = (log.units[e.type] || 0) + C.value(e.t); if (MOMENT.has(e.type) || (e.type === 'merged' && e.t >= 5) || (e.type === 'delivered' && e.order.special)) log.moments.push(t / 60); if (e.type === 'assembled') (log.robots ||= []).push([e.id + (e.g ? '*' : ''), +(t / 60).toFixed(1)]); if (e.type === 'framed') log.frames[e.id] = +(t / 60).toFixed(1); if (e.type === 'discovered') t += cost.discover; if (e.type === 'levelUp') t += cost.level; if (e.type === 'built') log.builds[e.id] = +(t / 60).toFixed(1); if (e.type === 'levelUp') log.levels[e.level] = +(t / 60).toFixed(1); }
     return true;
   };
   const orderUse = () => { const r = new Set(); for (const o of s.orders) (C.orderCells(s, o) || []).forEach(i => r.add(i)); return r; };
@@ -43,7 +44,7 @@ export function simulate({ minutes = 35, cost = COST, spawnMode = 'pair', seed =
       return k > 1 ? work('toy', k - 1, depth + 1) : null;
     }
     if (k > 1) { const lo = items(c, k - 1); if (lo.length >= 2) return () => act('merge', C.drop(s, lo[0], lo[1])); return work(c, k - 1, depth + 1); }
-    const g = genOf(c); return g >= 0 && (!s.cells[g].spent || !C.hintPair(s)) ? () => act('spawn', C.spawn(s, g)) : null;
+    const g = genOf(c); return g >= 0 ? () => act('spawn', C.spawn(s, g)) : null;
   }
   const end = minutes * 60; const born = {}; log.orders = [];
   while (t < end) {
@@ -52,9 +53,13 @@ export function simulate({ minutes = 35, cost = COST, spawnMode = 'pair', seed =
     const ready = s.orders.find(o => C.orderCells(s, o));
     if (ready && act('deliver', C.deliver(s, ready.id))) { log.orders.push({ wait: +((t - born[ready.id]) / 60).toFixed(2), needs: ready.needs.map(n => n.c + n.t).join('+'), special: ready.special || '', at: +(t / 60).toFixed(1) }); continue; }
     if (C.nextProject(s) && s.coins >= C.stepCost(s) && act('build', C.build(s))) continue;
+    // producer upgrades: an investment when the money is there beyond the next building step
+    if (upgrades) { const g = s.cells.findIndex((x, i) => x?.k === 'gen' && C.upgradeCost(s, i) && s.coins >= C.upgradeCost(s, i) + upgrades * C.stepCost(s)); if (g >= 0 && act('build', C.upgrade(s, g))) continue; }
     // a long order: swap the truck (free) for a quicker job
     if (swapAfter != null) { const old = s.orders.find(o => t - born[o.id] > swapAfter * 60); if (old) { log.orders.push({ wait: +((t - born[old.id]) / 60).toFixed(2), needs: old.needs.map(n => n.c + n.t).join('+'), special: old.special || '', at: +(t / 60).toFixed(1), swapped: 1 }); if (act('swap', C.swapOrder(s, old.id))) continue; } }
     const gift = s.cells.findIndex(x => x?.k === 'gift'); if (gift >= 0 && act('open', C.open(s, gift))) continue;
+    // out of coins and moves: swap a truck for a buyer of a part already on the board
+    if (C.stuck(s) && C.sellable(s).length) { const o = s.orders.find(x => !x.buyer) || s.orders[0]; log.buyers = (log.buyers || 0) + 1; if (act('swap', C.swapOrder(s, o.id))) continue; }
     if (s.choice && act('build', C.choose(s, seed % 2 ? 'toys' : 'parts'))) continue;
     const cap = s.cells.findIndex(x => x?.tool === 'capsule'); if (cap >= 0 && act('open', C.useTool(s, cap))) continue;
     // Workbench: slot a fitting part the trucks do not need right now

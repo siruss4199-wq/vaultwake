@@ -26,16 +26,10 @@ const applySound = () => { setMuted(prefs.sound === 'off'); setMusic(prefs.sound
 applySound(); setHaptics(true);
 function load() {
   if (params.has('reset')) { localStorage.removeItem(C.SAVE_KEY); for (const k of ['pf7-telemetry', 'pf8-telemetry', 'pf9-telemetry']) localStorage.removeItem(k); }
-  // ?spawn=pair|single|burst picks the producer experiment (pair is the default)
-  const mode = C.SPAWN_MODES.includes(params.get('spawn')) ? params.get('spawn') : null;
-  // ?exp=assembly|tools|focus|none picks the engagement experiment for a NEW factory (assembly is the default)
-  const exp = C.EXPS.includes(params.get('exp')) ? params.get('exp') : null;
-  // ?bot1=start|early|late: when the first Workbench arrives, for a NEW factory (early is the default)
-  const firstBot = C.FIRST_BOT.includes(params.get('bot1')) ? params.get('bot1') : null;
+  // one economy (v0.9.3): every new factory is the same game; older saves keep playing
   let saved = C.validate(localStorage.getItem(C.SAVE_KEY));
   if (!saved && !params.has('reset')) for (const k of C.OLD_SAVE_KEYS) { saved = C.validate(localStorage.getItem(k)); if (saved) break; }
-  const s = saved && (!exp || saved.exp === exp) && (!firstBot || saved.firstBot === firstBot) ? saved : C.createState({ spawnMode: mode || 'pair', exp: exp || 'assembly', firstBot: firstBot || 'early', seed: +params.get('seed') || 1 + Math.floor(Math.random() * 2e9) });
-  if (mode) s.spawnMode = mode;
+  const s = saved || C.createState({ seed: +params.get('seed') || 1 + Math.floor(Math.random() * 2e9) });
   return s;
 }
 const tel = createTelemetry('pf9-telemetry', C.VERSION, { spawnMode: state.spawnMode, exp: state.exp, firstBot: state.firstBot, sound: prefs.sound });
@@ -49,7 +43,8 @@ function fitImg(img, url) { const f = FIT_URL.get(url); img.style.scale = f ? f[
 // a sealed cell is packed the way its line packs things: parts crate, lumber chest, power canister, toy carton
 const BOX_ART = { gear: 'box-gear', crate: 'box-crate', power: 'box-power', toy: 'box-toy' };
 function boxArt(x) { return ART(x.hp > 1 ? 'mach-ironbox' : BOX_ART[x.c] || 'world-mystery'); }
-const nameOf = x => x.k === 'gen' ? 'Producer' : x.k === 'mach' ? 'Toy Press' : x.k === 'bench' ? 'Workbench: ' + C.blueprint(state).name : x.k === 'tool' ? C.TOOLS[x.tool].split(':')[0] : x.k === 'box' ? 'Mystery box' : x.k === 'gift' ? (x.g ? 'Golden gift' : 'Gift') : (x.g ? 'Golden ' : '') + C.itemName(x.c, x.t);
+const GEN_NAME = { toolbox: 'Toolbox', lumber: 'Sawmill', charger: 'Charger' };
+const nameOf = x => x.k === 'gen' ? GEN_NAME[x.g] || 'Producer' : x.k === 'mach' ? 'Toy Press' : x.k === 'bench' ? 'Workbench: ' + C.blueprint(state).name : x.k === 'tool' ? C.TOOLS[x.tool].split(':')[0] : x.k === 'box' ? 'Mystery box' : x.k === 'gift' ? (x.g ? 'Golden gift' : 'Gift') : (x.g ? 'Golden ' : '') + C.itemName(x.c, x.t);
 
 // ---------------------------------------------------------------- layout
 const grid = $('grid'), app = $('app'), fx = $('fx'), stage = $('stage');
@@ -117,13 +112,10 @@ function renderCell(i, cls) {
   // high levels are alive: they breathe, shine and (at the top) sparkle
   if (x?.k === 'item' && x.t >= 5) d.classList.add('t' + x.t);
   if (x) { d.classList.add(x.k); if (x.k === 'box' && x.hp > 1) d.classList.add('iron'); if (x.g && (x.k === 'item' || x.k === 'gift')) d.classList.add('gold'); }
-  // burst producers show their charge: empty pips refill as you merge
-  let pips = d.querySelector('.pips');
-  if (x?.k === 'gen' && state.spawnMode === 'burst') {
-    if (!pips) { pips = document.createElement('div'); pips.className = 'pips'; d.appendChild(pips); }
-    pips.innerHTML = Array.from({ length: C.BURST.recharge }, (_, k) => `<i class="${k < C.BURST.recharge - (x.spent || 0) ? 'on' : ''}"></i>`).join('');
-    d.classList.toggle('spent', !!x.spent);
-  } else if (pips) pips.remove();
+  // producers wear their price: what the next pair costs, before you tap
+  let tag = d.querySelector('.price');
+  if (x?.k === 'gen') { if (!tag) { tag = document.createElement('span'); tag.className = 'price'; d.appendChild(tag); } }
+  else { tag?.remove(); d.querySelector('.upg')?.remove(); d.classList.remove('poor', 'credit'); }
   setArt(i, artOf(x), cls);
   let slots = d.querySelector('.slots');
   if (x?.k === 'mach') {
@@ -142,7 +134,22 @@ function renderCell(i, cls) {
   } else if (slots) slots.remove();
   if (x?.k !== 'bench') d.querySelector('.bpFace')?.remove();
   if (x) d.setAttribute('aria-label', nameOf(x)); else d.removeAttribute('aria-label');
+  if (x?.k === 'gen') genTag(i);
 }
+// The price tag and the upgrade badge follow the coins: dim when you cannot pay,
+// "Credit" when the supplier will front what an order needs, a badge when an upgrade is affordable.
+function genTag(i) {
+  const d = cells[i], x = state.cells[i], tag = d.querySelector('.price'); if (!tag) return;
+  const cost = C.pairCost(state, i), cr = state.coins < cost ? C.creditFor(state, i) : null, poor = state.coins < cost && !cr;
+  const html = cr ? 'Credit' : `<img src="${ART('world-coin')}" alt="">${cost}`;
+  if (tag.dataset.h !== html) { tag.innerHTML = html; tag.dataset.h = html; }
+  d.classList.toggle('poor', poor); d.classList.toggle('credit', !!cr);
+  const up = C.upgradeCost(state, i), show = !!up && state.coins >= up; let u = d.querySelector('.upg');
+  if (show && !u) { u = document.createElement('span'); u.className = 'upg'; u.innerHTML = '<b>▲</b>'; d.appendChild(u); }
+  else if (!show && u) u.remove();
+  d.setAttribute('aria-label', `${nameOf(x)} level ${x.lv}: ${cr ? 'parts on credit' : `a pair for ${cost} coins`}${show ? `, upgrade for ${up}` : ''}`);
+}
+function renderGens() { state.cells.forEach((x, i) => { if (x?.k === 'gen') genTag(i); }); }
 function renderBoard() { for (let i = 0; i < C.N; i++) renderCell(i); markWants(); }
 function markWants() {
   const want = new Set();
@@ -153,6 +160,7 @@ function markWants() {
   let take = false;
   cells.forEach((d, i) => { const f = bi >= 0 && C.benchSlot(state, state.cells[i]) >= 0; take ||= f; d.classList.toggle('bwant', f && !want.has(i)); });
   if (bi >= 0) cells[bi].classList.toggle('canTake', take); // the Workbench glows while a part on the board fits it
+  renderGens();
   for (const o of state.orders) { const v = vehicles.get(o.slot); if (v && v.dataset.order === String(o.id)) updateBubble(v._b, o); }
   renderSign();
 }
@@ -165,6 +173,8 @@ function renderHud(animate) {
   const lo = C.LEVEL_XP[state.level - 1] ?? 0, hi = C.LEVEL_XP[state.level] ?? lo + 300;
   $('xpFill').style.width = Math.min(100, (state.xp - lo) / (hi - lo) * 100) + '%';
   if (!animate) { shownCoins = state.coins; $('coins').textContent = shownCoins; }
+  const tab = $('tab'); tab.hidden = !state.debt; if (state.debt) tab.textContent = '−' + state.debt;
+  renderGens();
   $('mute').classList.toggle('off', prefs.sound === 'off'); $('mute').classList.toggle('music', prefs.sound === 'all');
   $('mute').setAttribute('aria-label', SOUND_LABEL[prefs.sound]);
   renderSign();
@@ -470,7 +480,7 @@ async function syncVehicles(enter = true) {
 function updateBubble(b, o, build) {
   if (build) {
     b.innerHTML = o.needs.map(n => `<span class="need"><img src="${ART(n.c + n.t)}" alt="${C.itemName(n.c, n.t)}" draggable="false"></span>`).join('') +
-      `<span class="reward"><img src="${ART('world-coin')}" alt="">${o.reward}${o.special ? `<img class="giftMark" src="${ART('mach-gift')}" alt="and a gift">` : ''}</span>` + (o.special ? `<span class="ribbon">${o.name}</span>` : '') +
+      `<span class="reward"><img src="${ART('world-coin')}" alt="">${o.reward}${o.special ? `<img class="giftMark" src="${ART('mach-gift')}" alt="and a gift">` : ''}</span>` + (o.special ? `<span class="ribbon">${o.name}</span>` : o.buyer ? '<span class="ribbon buy">Buyer</span>' : '') +
       `<span class="swapBtn" role="button" aria-label="Swap for a quicker order"><b>↻</b></span>`;
     b.setAttribute('aria-label', `Order: ${o.needs.map(n => C.itemName(n.c, n.t)).join(' and ')}`);
   }
@@ -502,7 +512,7 @@ function tickOrders() {
   for (const o of state.orders) {
     const age = (orderAge.get(o.id) || 0) + 1; orderAge.set(o.id, age);
     const b = vehicles.get(o.slot)?._b; if (!b || vehicles.get(o.slot).dataset.order !== String(o.id)) continue;
-    const can = age >= SWAP_AFTER && state.stats.delivered >= 2 && !C.orderCells(state, o) && !delivering && !building && !document.querySelector('.disc');
+    const can = (age >= SWAP_AFTER && state.stats.delivered >= 2 || sellOff()) && !o.buyer && !C.orderCells(state, o) && !delivering && !building && !document.querySelector('.disc');
     if (can && !b.classList.contains('canSwap')) {
       b.classList.add('canSwap'); tel.log('swapOffered', { age });
       if (!localStorage.getItem('pf9-swapTip')) { localStorage.setItem('pf9-swapTip', '1'); toast(`<span class="swapIcon">↻</span><span><small>TAKING TOO LONG?</small>Tap ↻ for a quicker order</span>`, 3400); }
@@ -511,6 +521,8 @@ function tickOrders() {
   for (const id of orderAge.keys()) if (!state.orders.some(o => o.id === id)) orderAge.delete(id);
 }
 setInterval(tickOrders, 1000);
+// out of coins and out of moves, but parts in hand: a swapped truck becomes a buyer for one of them
+const sellOff = () => C.stuck(state) && C.sellable(state).length > 0;
 function swapTap(slot) {
   const o = state.orders.find(x => x.slot === slot), b = vehicles.get(slot)?._b; if (!o || !b) return;
   unlockAudio();
@@ -525,7 +537,7 @@ function swapTap(slot) {
   const r = C.swapOrder(state, o.id); if (!r.ok) return;
   tel.count('swap'); tel.log('swap', { needs: o.needs.map(n => n.c + n.t).join('+'), age: orderAge.get(o.id) || 0 });
   apply(r); sfx('hiss'); clearHint();
-  syncVehicles().then(() => { const n = state.orders.find(x => x.slot === slot); if (n) toast(`<img src="${ART(n.needs[0].c + n.needs[0].t)}" alt=""><span><small>NEW TRUCK</small>A quicker job</span>`, 1800); idle(); });
+  syncVehicles().then(() => { const n = state.orders.find(x => x.slot === slot); if (n) toast(`<img src="${ART(n.needs[0].c + n.needs[0].t)}" alt=""><span><small>${n.buyer ? 'A BUYER' : 'NEW TRUCK'}</small>${n.buyer ? 'Sells a part you already have' : 'A quicker job'}</span>`, 2200); idle(); });
 }
 
 // ---------------------------------------------------------------- effects
@@ -896,12 +908,42 @@ function doSpawn(i) {
   const img = cells[i].querySelector('.pc'); if (img) { img.classList.remove('squash'); void img.offsetWidth; img.classList.add('squash'); }
   if (!r.ok) {
     sfx('error'); buzz('error'); shake(i); tel.count('blocked_' + r.reason);
-    if (r.reason === 'spent') toast(`<img src="${artOf(state.cells[i])}" alt=""><span><small>RECHARGING</small>Merge ${state.cells[i].spent} more to refill</span>`);
-    else toast(`<img src="${ART('world-mystery')}" alt=""><span>Board full: merge, deliver or recycle</span>`);
+    if (r.reason === 'coins') return coinsTip(i);
+    toast(`<img src="${ART('world-mystery')}" alt=""><span>Board full: merge, deliver or recycle</span>`);
     return;
   }
   apply(r); buzz('tap'); tel.first('spawn'); tel.count('tap');
+  const at = cellPt(i), paid = r.events.find(e => e.type === 'paid'), cr = r.events.find(e => e.type === 'credit');
+  if (paid) { plus(`−${paid.cost}`, { x: at.x, y: at.y - at.w * 0.3 }, 'cost'); countCoins(); }
+  if (cr) { tel.log('credit', { price: cr.price }); renderHud(); bump($('coinPill'));
+    toast(`<img src="${ART('world-coin')}" alt=""><span><small>SUPPLIER CREDIT · ${cr.price} ON YOUR TAB</small>Half of each delivery pays it back</span>`, 3200); }
   play(r.events).then(idle);
+}
+// Why a producer said no, and what to do instead (never a dead end)
+function coinsTip(i) {
+  const need = C.pairCost(state, i) - state.coins;
+  if (sellOff()) { tickOrders(); toast(`<span class="swapIcon">↻</span><span><small>OUT OF COINS</small>Tap ↻ on a truck to sell a part</span>`, 3200); return; }
+  toast(`<img src="${ART('world-coin')}" alt=""><span><small>${need} MORE COIN${need > 1 ? 'S' : ''}</small>${state.orders.some(o => C.orderCells(state, o)) ? 'Ship a ready order' : 'Merge toward an order, or recycle a spare part'}</span>`, 2600);
+}
+// Producer upgrade: a card with what changes and the price, then one button
+function openUpgrade(i) {
+  const x = state.cells[i], cost = C.upgradeCost(state, i); if (x?.k !== 'gen' || !cost) return;
+  sfx('select'); tel.count('upgradeCard');
+  const c = C.GENS[x.g], lv = x.lv, nl = lv + 1, OUT = [null, [1, 1, 2], [1, 2, 3], [2, 3]], PER = [0, 2.24, 3.4, 5.2];
+  const more = Math.round(((PER[nl] / C.PAIR_COST[nl]) / (PER[lv] / C.PAIR_COST[lv]) - 1) * 100);
+  const row = (l, k) => `<span class="${k ? 'after' : ''}"><small>${k ? 'Level ' + l : 'Now'}</small><em>${[...new Set(OUT[l])].map(t => `<img src="${ART(c + t)}" alt="${C.itemName(c, t)}">`).join('')}</em><b><img src="${ART('world-coin')}" alt="">${C.PAIR_COST[l]} a pair</b></span>`;
+  const d = document.createElement('div'); d.className = 'bookSheet bpSheet upSheet';
+  d.innerHTML = `<div class="sheet"><header><b>${nameOf(x)}</b><span>Level ${lv} → ${nl}</span></header>` +
+    `<div class="upRow">${row(lv, 0)}<i>→</i>${row(nl, 1)}</div>` +
+    `<p class="perk">Bigger parts: about ${more}% more for every coin</p>` +
+    `<button type="button" class="buy"${state.coins < cost ? ' disabled' : ''}><img src="${ART('world-coin')}" alt="">Upgrade for ${cost}</button><footer>Tap outside to close</footer></div>`;
+  app.appendChild(d);
+  d.addEventListener('pointerdown', e => {
+    if (!e.target.closest('.buy')) { if (!e.target.closest('.sheet')) d.remove(); return; }
+    e.stopPropagation(); const r = C.upgrade(state, i); d.remove(); if (!r.ok) return;
+    apply(r); tel.moment('upgrade', { g: x.g, lv: nl }); const at = cellPt(i); plus(`−${cost}`, { x: at.x, y: at.y - at.w * 0.3 }, 'cost'); countCoins(); renderHud(true);
+    play(r.events).then(() => { toast(`<img src="${ART('gen-' + x.g + '2')}" alt=""><span><small>${nameOf(x).toUpperCase()} LEVEL ${nl}</small>Bigger parts for the same tap</span>`, 2400); markWants(); idle(); });
+  });
 }
 function doOpen(i) { const r = C.open(state, i); if (!r.ok) return; apply(r); play(r.events).then(idle); }
 let delivering = false;
@@ -917,7 +959,7 @@ async function tryDeliver(slot) {
   apply(r); renderBoard();
   sfx(vip ? 'vip' : 'ship'); buzz('big'); tel.first('deliver'); tel.count('deliver');
   if (vip) { tel.moment('special', { id: o.special }); confetti(target.x, target.y, 34); plus(`${o.name} shipped!`, { x: target.x, y: target.y - 30 }, 'big vipText'); }
-  plus(`+${o.reward}` + (ev.bonus ? ` <b class="goldTxt">+${ev.bonus}</b>` : '') + (ev.perk ? ` <b class="perkTxt">+${ev.perk}</b>` : ''), target);
+  plus(`+${o.reward}` + (ev.bonus ? ` <b class="goldTxt">+${ev.bonus}</b>` : '') + (ev.perk ? ` <b class="perkTxt">+${ev.perk}</b>` : '') + (ev.repaid ? ` <b class="tabTxt">−${ev.repaid} tab</b>` : ''), target);
   if (ev.bonus) { sfx('gold'); tel.log('goldDelivered', { bonus: ev.bonus }); }
   if (ev.perk && C.hasBot(state, 'courier')) courierRun(target, ev.perk);
   coinRain(target, Math.min(12, 3 + Math.floor((o.reward + ev.bonus + (ev.perk || 0)) / 8)));
@@ -937,7 +979,7 @@ async function tryDeliver(slot) {
 function doRecycle(i) {
   const x = state.cells[i]; const r = C.recycle(state, i); if (!r.ok) return;
   const from = cellPt(i), to = centerOf($('bin'));
-  apply(r); renderCell(i);
+  apply(r); renderCell(i); plus(`+${r.events[0].coins}`, { x: to.x, y: to.y - to.w * 0.6 });
   flyImg(artOf(x), from, to, { size: from.w, dur: 380, arc: -40, scaleTo: 0.3 }).then(() => { sfx('coin'); countCoins(); renderHud(true); markWants(); });
 }
 
@@ -1029,15 +1071,12 @@ function openBook() {
     `<p class="goal">${have < total ? `<img src="${ART('mach-gift')}" alt="">Gift at ${next} found` : 'Every part found!'}<span class="gcount">★ ${golds} golden</span></p>` +
     (state.exp === 'assembly' ? `<div class="row bots">${C.BLUEPRINTS.map(b => { const r = state.robots.find(x => x.id === b.id); return `<i class="${r ? '' : 'q'}${r?.g ? ' g' : ''}" title="${r ? b.name : '?'}"><img src="${ART('bot-' + b.id)}" alt="${r ? b.name : 'Unknown robot'}"></i>`; }).join('')}<i class="lbl">${state.robots.length}/${C.BLUEPRINTS.length}</i></div>` : '') +
     C.CHAIN_ORDER.map(c => `<div class="row">${Array.from({ length: C.MAX_TIER }, (_, k) => { const id = c + (k + 1), s = state.seen[id], g = state.gold[id]; return `<i class="${s ? '' : 'q'}${g ? ' g' : ''}" title="${s ? C.itemName(c, k + 1) : '?'}"><img src="${ART(id)}" alt="${s ? (g ? 'Golden ' : '') + C.itemName(c, k + 1) : 'Unknown'}"></i>`; }).join('')}</div>`).join('') +
-    (params.has('playtest') ? `<div class="pt"><button type="button" data-a="copy">Copy playtest data</button><button type="button" data-a="save">Save file</button></div><div class="pt modes">Producer: ${C.SPAWN_MODES.map(m => `<button type="button" data-a="mode-${m}" class="${m === state.spawnMode ? 'on' : ''}">${m}</button>`).join('')}</div><div class="pt modes">New game: ${C.EXPS.map(m => `<button type="button" data-a="exp-${m}" class="${m === state.exp ? 'on' : ''}">${m}</button>`).join('')}</div><div class="pt modes">First robot: ${C.FIRST_BOT.map(m => `<button type="button" data-a="bot1-${m}" class="${m === state.firstBot ? 'on' : ''}">${m}</button>`).join('')}</div>` : '') + `<footer>Tap to close</footer></div>`;
+    (params.has('playtest') ? `<div class="pt"><button type="button" data-a="copy">Copy playtest data</button><button type="button" data-a="save">Save file</button></div>` : '') + `<footer>Tap to close</footer></div>`;
   app.appendChild(d);
   d.addEventListener('pointerdown', e => { const a = e.target.closest?.('button')?.dataset.a; if (a) { e.stopPropagation(); exportPlaytest(a); return; } d.remove(); });
 }
 // Playtest export (only with ?playtest): the observer copies or saves the local log by hand.
 function exportPlaytest(how) {
-  if (how.startsWith('bot1-')) { if (confirm(`Start a new factory where the first robot comes "${how.slice(5)}"?`)) { localStorage.removeItem(C.SAVE_KEY); const u = new URL(location.href); u.searchParams.set('bot1', how.slice(5)); u.searchParams.delete('reset'); location.href = u.href; } return; }
-  if (how.startsWith('exp-')) { if (confirm(`Start a new factory with the "${how.slice(4)}" experiment?`)) { localStorage.removeItem(C.SAVE_KEY); const u = new URL(location.href); u.searchParams.set('exp', how.slice(4)); u.searchParams.delete('reset'); location.href = u.href; } return; }
-  if (how.startsWith('mode-')) { state = { ...state, spawnMode: how.slice(5) }; save(); tel.log('spawnMode', { mode: state.spawnMode }); renderBoard(); document.querySelector('.bookSheet')?.remove(); openBook(); return; }
   const json = tel.export(state);
   if (how === 'copy') navigator.clipboard?.writeText(json).then(() => toast('<span style="padding-left:8px">Copied playtest data</span>'), () => toast('<span style="padding-left:8px">Copy failed: use Save file</span>'));
   else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' })); a.download = `toy-factory-playtest-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
@@ -1058,7 +1097,7 @@ grid.addEventListener('pointerdown', e => {
   const c = e.target.closest?.('.cell'); if (!c) return;
   unlockAudio(); tel.input(); idle(true);
   const i = +c.dataset.i;
-  press = { i, x0: e.clientX, y0: e.clientY, id: e.pointerId, item: state.cells[i], vx: 0, lx: e.clientX, lt: performance.now() };
+  press = { i, upg: !!e.target.closest?.('.upg'), x0: e.clientX, y0: e.clientY, id: e.pointerId, item: state.cells[i], vx: 0, lx: e.clientX, lt: performance.now() };
   grid.setPointerCapture?.(e.pointerId);
 });
 addEventListener('pointermove', e => {
@@ -1067,7 +1106,7 @@ addEventListener('pointermove', e => {
   if (!drag && press.item && press.item.k !== 'box' && press.item.k !== 'gift' && press.item.k !== 'bench' && Math.hypot(dx, dy) > 7) startDrag(e);
   if (drag) moveDrag(e);
 });
-addEventListener('pointerup', e => { if (!press || e.pointerId !== press.id) return; if (drag) endDrag(e); else tap(press.i); press = null; });
+addEventListener('pointerup', e => { if (!press || e.pointerId !== press.id) return; if (drag) endDrag(e); else if (press.upg) openUpgrade(press.i); else tap(press.i); press = null; });
 addEventListener('pointercancel', () => { if (drag) cancelDrag(); press = null; });
 const canFeed = (a, b) => (a?.k === 'item' && b?.k === 'mach' && C.PRESS_INPUTS.includes(a.c) && !b.load[a.c])
   || (a?.k === 'item' && b?.k === 'bench' && C.benchSlot(state, a) >= 0) || (a?.tool === 'wrench' && b?.k === 'item' && b.t < C.MAX_TIER);

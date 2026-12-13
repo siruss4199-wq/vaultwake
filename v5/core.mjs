@@ -6,7 +6,7 @@
 // building -> each building changes the board (new machine, new producer,
 // automation, upgrades, more trucks, sealed crates to discover).
 export const COLS = 7, ROWS = 9, N = COLS * ROWS, MAX_TIER = 7;
-export const VERSION = '0.9.2';
+export const VERSION = '0.9.3';
 export const SAVE_KEY = 'pocket-foundry-v9';
 export const OLD_SAVE_KEYS = ['pocket-foundry-v8', 'pocket-foundry-v7']; // older saves keep playing
 // First-robot experiment: 'start' = the Workbench is on the board from the first
@@ -19,11 +19,9 @@ export const FIRST_BOT = ['start', 'early', 'late'];
 //   focus:    the Machine Shop asks you to pick a line: Toy Line or Parts Line
 //   none:     v0.7 rules plus the v0.8 fixes
 export const EXPS = ['assembly', 'tools', 'focus', 'none'];
-// Spawn experiments (playable, chosen per save): single = one part per tap (v0.6),
-// pair = two identical parts per tap, burst = three parts per tap, then the
-// producer recharges after two of your merges.
-export const SPAWN_MODES = ['pair', 'single', 'burst'];
-export const BURST = { parts: 3, recharge: 2 };
+// One producer rule (v0.9.3): every tap buys a matching pair. The old single and
+// burst spawn experiments are retired; older saves become pair producers.
+export const SPAWN_MODES = ['pair'];
 
 export const CHAINS = {
   gear: { gen: 'toolbox', names: ['Hex Nut', 'Bolt', 'Brass Gear', 'Twin Gears', 'Gearbox', 'Steam Engine', 'Golden Turbine'] },
@@ -41,9 +39,9 @@ export const PROJECTS = [
   { id: 'toyshop', name: 'Toy Workshop', cost: 45, does: 'Adds the Toy Press' },
   { id: 'power', name: 'Power Station', cost: 190, does: 'Powers the press: bigger toys' },
   { id: 'robot', name: 'Robot Line', cost: 480, does: 'Stray parts merge themselves' },
-  { id: 'machine', name: 'Machine Shop', cost: 1050, does: 'Upgrades every producer' },
-  { id: 'warehouse', name: 'Warehouse', cost: 1850, does: 'A third truck, sealed crates' },
-  { id: 'rocket', name: 'Rocket Tower', cost: 3300, does: 'Finish the Toy Factory' }
+  { id: 'machine', name: 'Machine Shop', cost: 950, does: 'Every producer one level up' },
+  { id: 'warehouse', name: 'Warehouse', cost: 1550, does: 'A third truck, sealed crates' },
+  { id: 'rocket', name: 'Rocket Tower', cost: 2600, does: 'Finish the Toy Factory' }
 ];
 export const itemName = (c, t) => CHAINS[c].names[t - 1];
 // Orders never ask for the top tiers (32+ starter parts of work) and never for more
@@ -61,6 +59,65 @@ function refreshOrders(s, ev) {
   s.orders = s.orders.map(o => o.needs.every(n => reachable(s, n)) ? o : (ev.push({ type: 'newOrder', slot: o.slot }), nextOrder(s, o.slot)));
 }
 export const value = t => 2 ** (t - 1); // in tier-1 units
+
+// ---------------------------------------------------------------- the coin economy (v0.9.3)
+// Coins are the only resource. Producers sell you a matching pair of parts;
+// merging and the Toy Press turn cheap parts into valuable products; trucks pay
+// for them. Profit funds three things: more production, factory buildings, and
+// robots (built from parts, so they cost production too).
+export const START_COINS = 16; // two pairs; the first delivery then pays for the first frame
+// What a truck pays: every level-1 part of value earns RATE coins, plus a premium
+// for each level of merging (bigger products are worth more than their parts).
+// Toys count double (a metal and a wood part went in). A small flat fee per job.
+export const RATE = 3, PREMIUM = 0.5;
+export const worth = (c, t) => value(t) * (c === 'toy' ? 2 : 1) * (RATE + PREMIUM * (t - 1));
+const payFor = (needs, k = 1, flat = 2) => Math.round(needs.reduce((n, [c, t]) => n + worth(c, t), 0) * k + flat + (needs.some(([c]) => c === 'toy') ? 4 : 0));
+// price of one pair, by producer level. A higher level makes bigger parts, so each
+// coin buys more: lv1 3.6 coins per level-1 part of value (2.24 per pair),
+// lv2 2.9 (3.4 per pair), lv3 2.5 (5.2 per pair). Sorter Bot takes 2 off every pair.
+export const PAIR_COST = [0, 8, 10, 13];
+// buying a producer level: level 2 any time, level 3 once the Machine Shop stands
+export const UPGRADE_COST = [0, 0, 100, 400];
+export const genMax = s => s.built.includes('machine') ? 3 : 2;
+export const pairCost = (s, at) => { const g = s.cells[at]; return g?.k === 'gen' ? Math.max(1, PAIR_COST[Math.min(3, g.lv || 1)] - (hasBot(s, 'sorter') ? 2 : 0)) : 0; };
+export const upgradeCost = (s, at) => { const g = s.cells[at]; return g?.k === 'gen' && (g.lv || 1) < genMax(s) ? UPGRADE_COST[(g.lv || 1) + 1] : 0; };
+// recycling returns about half of what a part cost to make (never a profit)
+export const refund = x => x?.k === 'item' ? Math.max(1, Math.floor(value(x.t) / 2)) * (x.g ? 3 : 1) : 0;
+// Supplier credit: the emergency net. Only when you cannot pay for any pair AND
+// nothing can be sold, merged or opened, any producer fronts a kit for the
+// cheapest open order: a pair one merge below a part, or the two press inputs for
+// a toy. About half its production cost goes on your tab and half of every
+// delivery pays it back: never free production, never stuck at zero.
+export const CREDIT_PER_UNIT = 2;
+export const REPAY_SHARE = 0.5;
+const gens = s => s.cells.map((x, i) => (x?.k === 'gen' ? i : -1)).filter(i => i >= 0);
+export const cheapestPair = s => Math.min(Infinity, ...gens(s).map(i => pairCost(s, i)));
+export function missingNeeds(s) {
+  const out = [];
+  for (const o of s.orders) { const used = new Set(); for (const n of o.needs) { const i = s.cells.findIndex((x, k) => !used.has(k) && x?.k === 'item' && x.c === n.c && x.t === n.t); if (i >= 0) used.add(i); else out.push(n); } }
+  return out;
+}
+export function stuck(s) {
+  if (s.coins >= cheapestPair(s)) return false;
+  if (s.orders.some(o => orderCells(s, o))) return false;
+  if (s.cells.some(x => x?.k === 'gift' || x?.k === 'tool')) return false;
+  return !hintPair(s);
+}
+// Parts a truck could buy as they are (the recovery before credit: sell what you have)
+export const sellable = s => s.cells.map((x, i) => (x?.k === 'item' && available(s).includes(x.c) && x.t <= (x.c === 'toy' ? TOY_MAX : ORDER_MAX) && x.t >= (x.c === 'toy' ? 1 : 2) ? i : -1)).filter(i => i >= 0);
+export function creditFor(s, at) {
+  const g = s.cells[at]; if (g?.k !== 'gen' || !stuck(s) || sellable(s).length) return null;
+  const p = press(s), pw = (s.powered ? 1 : 0) + (s.focus === 'toys' ? 1 : 0);
+  let best = null;
+  for (const n of missingNeeds(s)) {
+    let items;
+    if (n.c === 'toy') { if (p < 0) continue; const k = Math.max(1, n.t - pw); items = PRESS_INPUTS.filter(c => !s.cells[p].load[c]).map(c => ({ c, t: k })); }
+    else items = n.t > 1 ? [{ c: n.c, t: n.t - 1 }, { c: n.c, t: n.t - 1 }] : [{ c: n.c, t: 1 }];
+    const units = items.reduce((u, x) => u + value(x.t), 0);
+    if (!best || units < best.units) best = { items, units, price: Math.ceil(units * CREDIT_PER_UNIT) };
+  }
+  return best;
+}
 
 const I = (c, t, g) => (g ? { k: 'item', c, t, g: 1 } : { k: 'item', c, t });
 const B = (c, t, hp = 1) => (hp > 1 ? { k: 'box', c, t, hp } : { k: 'box', c, t });
@@ -91,15 +148,15 @@ function parse(tok) {
 const START_BENCH = 4 * COLS + 6; // right edge, middle row: in view, out of the opening pairs' way
 export function createState({ spawnMode = 'pair', seed = 12345, exp = 'assembly', firstBot = 'early' } = {}) {
   const s = {
-    v: 4, exp: EXPS.includes(exp) ? exp : 'assembly', firstBot: FIRST_BOT.includes(firstBot) ? firstBot : 'early', robots: [], bp: 0, focus: null, choice: null, cells: LAYOUT.flat().map(parse), coins: 0, xp: 0, level: 1, seen: {}, gold: {}, built: [], framed: false, powered: false, robot: false,
-    spawnMode: SPAWN_MODES.includes(spawnMode) ? spawnMode : 'pair', orders: [], orderSeq: 0, seed,
+    v: 4, exp: EXPS.includes(exp) ? exp : 'assembly', firstBot: FIRST_BOT.includes(firstBot) ? firstBot : 'early', robots: [], bp: 0, focus: null, choice: null, cells: LAYOUT.flat().map(parse), coins: START_COINS, debt: 0, xp: 0, level: 1, seen: {}, gold: {}, built: [], framed: false, powered: false, robot: false,
+    spawnMode: 'pair', orders: [], orderSeq: 0, seed,
     stats: { merges: 0, manual: 0, spawns: 0, taps: 0, delivered: 0, specials: 0, reveals: 0, recycled: 0, toys: 0, robot: 0, gifts: 0, toyOrders: 0, golds: 0, milestones: 0, assembled: 0, slotted: 0, tools: 0, fetched: 0, swapped: 0 }
   };
   for (const x of s.cells) if (x?.k === 'item') s.seen[x.c + x.t] = true;
   if (s.exp === 'assembly' && s.firstBot === 'start') s.cells[START_BENCH] = { k: 'bench', load: blueprint(s).needs.map(() => null) };
   // Scripted first orders, each exactly one merge away: two Hex Nuts make the
   // Bolt the truck wants; two Plank Bundles make the Crate the van wants.
-  s.orders = [mkOrder(s, 'truck', [['gear', 2]], 6, 3), mkOrder(s, 'van', [['crate', 3]], 10, 4)];
+  s.orders = [mkOrder(s, 'truck', [['gear', 2]], payFor([['gear', 2]]), 3), mkOrder(s, 'van', [['crate', 3]], payFor([['crate', 3]]), 4)];
   return s;
 }
 function mkOrder(s, slot, needs, reward, xp) { return { id: ++s.orderSeq, slot, needs: needs.map(([c, t]) => ({ c, t })), reward, xp }; }
@@ -144,7 +201,7 @@ function mergeInto(s, ev, from, to, robot = false) {
   const a = s.cells[from], b = s.cells[to], t = a.t + 1, g = !!(a.g || b.g);
   s.cells[from] = null; s.cells[to] = I(a.c, t, g); s.stats.merges++;
   if (robot) s.stats.robot++;
-  else { s.stats.manual++; for (const x of s.cells) if (x?.k === 'gen' && x.spent) x.spent--; }
+  else s.stats.manual++;
   ev.push({ type: 'merged', from, to, c: a.c, t, robot, g });
   see(s, ev, a.c, t, to, g);
   openAround(s, ev, to);
@@ -220,35 +277,44 @@ export function feed(state, from, at) {
   return ok(s, ev);
 }
 
-// Tap a producer. How many parts come out depends on the spawn experiment
-// (see SPAWN_MODES). Upgraded producers (Machine Shop) often skip tier 1.
+// Tap a producer: pay its price, get a matching pair. Upgraded producers often
+// skip level 1. When you are stuck and broke, a producer may front the pair an
+// order needs on credit (see creditFor).
 export function spawn(state, at) {
   const g = state.cells[at];
   if (!g || g.k !== 'gen') return fail(state, 'not_gen');
-  // a spent producer never locks the player out: with no merge left, it recharges
-  if (g.spent && hintPair(state)) return fail(state, 'spent');
-  const mode = state.spawnMode || 'single';
-  const want = mode === 'pair' ? 2 : mode === 'burst' ? BURST.parts : 1;
   if (nearestEmpty(state, at) < 0) return fail(state, 'full');
+  const cost = pairCost(state, at), cr = state.coins < cost ? creditFor(state, at) : null;
+  if (state.coins < cost && !cr) return fail(state, 'coins');
+  if (cr && empties(state) < cr.items.length) return fail(state, 'full');
   const s = clone(state); const c = GENS[g.g], ev = [];
   const r = rand(s);
   const lv = Math.max(s.cells[at].lv, hasBot(s, 'crane') ? 3 : 0); // Crane Bot: no more level 1 parts
   const roll = r => (lv >= 3 ? (r < 0.3 ? 3 : 2) : lv >= 2 ? (r < 0.1 ? 3 : r < 0.5 ? 2 : 1) : (r < 0.12 ? 2 : 1));
-  const t = roll(r);
+  const t = roll(r), out = cr ? cr.items : [{ c, t }, { c, t }];
+  if (cr) { s.debt = (s.debt || 0) + cr.price; s.stats.credits = (s.stats.credits || 0) + 1; ev.push({ type: 'credit', at, price: cr.price, debt: s.debt, items: cr.items }); }
+  else { s.coins -= cost; s.stats.spent = (s.stats.spent || 0) + cost; ev.push({ type: 'paid', at, cost }); }
   s.stats.taps++;
   const placed = [];
-  for (let k = 0; k < want; k++) {
-    const to = nearestEmpty(s, at); if (to < 0) break;
-    // a pair is a matching pair; a burst rolls each part
-    const tk = mode === 'burst' && k ? roll(rand(s)) : t;
-    const gold = rollGold(s, 'spawn');
-    s.cells[to] = I(c, tk, gold); s.stats.spawns++; placed.push(to);
-    ev.push({ type: 'spawned', from: at, to, c, t: tk, g: gold, k });
-    see(s, ev, c, tk, to, gold);
-  }
-  if (mode === 'burst') s.cells[at].spent = BURST.recharge;
-  if (s.robot) for (const to of placed) robotChain(s, ev, to, placed);
+  out.forEach((it, k) => {
+    const to = nearestEmpty(s, at); if (to < 0) return;
+    const gold = !cr && rollGold(s, 'spawn');
+    s.cells[to] = I(it.c, it.t, gold); s.stats.spawns++; placed.push(to);
+    ev.push({ type: 'spawned', from: at, to, c: it.c, t: it.t, g: gold, k });
+    see(s, ev, it.c, it.t, to, gold);
+  });
+  if (s.robot && !cr) for (const to of placed) robotChain(s, ev, to, placed);
   return ok(s, ev);
+}
+// Buy the next level for one producer: bigger parts for the same kind of tap.
+export function upgrade(state, at) {
+  const g = state.cells[at];
+  if (g?.k !== 'gen') return fail(state, 'not_gen');
+  const cost = upgradeCost(state, at);
+  if (!cost) return fail(state, 'max');
+  if (state.coins < cost) return fail(state, 'coins');
+  const s = clone(state); s.coins -= cost; s.cells[at].lv = (s.cells[at].lv || 1) + 1; s.stats.upgrades = (s.stats.upgrades || 0) + 1;
+  return ok(s, [{ type: 'upgraded', at, lv: s.cells[at].lv, cost, bought: true }]);
 }
 export function nearestEmpty(s, at) {
   const [r0, c0] = rc(at); let best = -1, bd = Infinity;
@@ -281,11 +347,13 @@ export function deliver(state, orderId) {
   // Courier Bot: every order pays a quarter more; Toy Line: toy orders pay more
   const perk = Math.round((o.reward + bonus) * ((hasBot(s, 'courier') ? 0.25 : 0) + (s.focus === 'toys' && o.needs.some(n => n.c === 'toy') ? 0.3 : 0)));
   ev[0].perk = perk;
-  s.coins += o.reward + bonus + perk; s.stats.delivered++;
+  const gross = o.reward + bonus + perk, repaid = Math.min(s.debt || 0, Math.ceil(gross * REPAY_SHARE));
+  s.debt = (s.debt || 0) - repaid; ev[0].repaid = repaid; ev[0].net = gross - repaid;
+  s.coins += gross - repaid; s.stats.delivered++;
   if (o.special) {
     // a special order also leaves a gift crate behind
     s.stats.specials++; const at = nearestEmpty(s, 31);
-    if (at >= 0) { const t = Math.min(6, o.gift || 3); const c = pickChain(s); s.cells[at] = { k: 'gift', c, t }; ev.push({ type: 'gift', at, c, t, why: 'special' }); }
+    if (at >= 0) { const t = Math.min(5, (o.gift || 3) - 1); const c = pickChain(s); s.cells[at] = { k: 'gift', c, t }; ev.push({ type: 'gift', at, c, t, why: 'special' }); }
   }
   gainXp(s, ev, o.xp);
   s.orders = s.orders.filter(x => x.id !== orderId);
@@ -295,7 +363,7 @@ export function deliver(state, orderId) {
     const at = nearestEmpty(s, 31);
     if (at >= 0) {
       const want = s.orders.flatMap(x => x.needs).filter(n => n.c !== 'toy'), n = want[Math.floor(rand(s) * want.length)];
-      const c = n ? n.c : parts(s)[Math.floor(rand(s) * parts(s).length)], t = Math.max(1, Math.min(3, n ? n.t - 2 : 2));
+      const c = n ? n.c : parts(s)[Math.floor(rand(s) * parts(s).length)], t = Math.max(1, Math.min(2, n ? n.t - 2 : 1));
       s.cells[at] = I(c, t); s.stats.fetched++; ev.push({ type: 'fetched', to: at, c, t }); see(s, ev, c, t, at);
     }
   }
@@ -308,7 +376,7 @@ function gainXp(s, ev, xp) {
     // every level-up drops a gift crate (tools experiment: an interactive tool instead, every other level)
     const at = nearestEmpty(s, 31); if (at < 0) continue;
     if (s.exp === 'tools' && s.level % 2 === 0) { const tool = s.level % 4 === 0 ? 'capsule' : 'wrench'; s.cells[at] = { k: 'tool', tool }; s.stats.tools++; ev.push({ type: 'tool', at, tool, why: 'level' }); continue; }
-    const c = pickChain(s); const t = Math.min(5, 2 + Math.floor(s.level / 4)); s.cells[at] = { k: 'gift', c, t }; ev.push({ type: 'gift', at, c, t, why: 'level' });
+    const c = pickChain(s); const t = Math.min(4, 1 + Math.floor(s.level / 4)); s.cells[at] = { k: 'gift', c, t }; ev.push({ type: 'gift', at, c, t, why: 'level' });
   }
 }
 export function open(state, at) {
@@ -342,12 +410,13 @@ function specialOrder(s, slot) {
   const t = Math.max(2, Math.min(4, 1 + Math.floor(s.level / 3))); // specials are about the combination, not the grind
   const needs = sp.needs(t).map(([c, k]) => [c, Math.max(c === 'toy' ? minToy(s) : 1, Math.min(reach(s, c), k))]);
   const units = needs.reduce((n, [c, k]) => n + value(k) * (c === 'toy' ? 2 : 1), 0);
-  const o = mkOrder(s, slot, needs, Math.round(units * 4 + 10), Math.round(units * 1.5) + 4);
+  const o = mkOrder(s, slot, needs, payFor(needs, SPECIAL_K, 10), Math.round(units * 1.5) + 4);
   o.special = sp.id; o.name = sp.name; o.gift = Math.min(6, t + 1);
   return o;
 }
 // Swap a truck: free, no penalty. The new truck brings a quicker job, ideally one
 // merge away from parts already on the board. Long orders never trap the player.
+export const SPECIAL_K = 4 / 3; // special orders pay a third more, plus a bigger flat fee
 export function swapOrder(state, orderId) {
   const o = state.orders.find(x => x.id === orderId);
   if (!o) return fail(state, 'no_order');
@@ -357,6 +426,11 @@ export function swapOrder(state, orderId) {
 }
 function quickOrder(s, slot, old) {
   const chains = available(s), oldKey = old.needs.map(n => n.c + n.t).join();
+  // out of coins and out of moves: the new truck is a buyer for a part you already have
+  if (stuck(s)) {
+    const have = sellable(s).map(i => s.cells[i]).sort((a, b) => worth(a.c, a.t) - worth(b.c, b.t));
+    if (have.length) { const x = have[0]; const o = mkOrder(s, slot, [[x.c, x.t]], payFor([[x.c, x.t]]), Math.max(2, Math.round(value(x.t)))); o.buyer = 1; return o; }
+  }
   // a part on the board with a twin: the order wants the merged result
   const cand = [];
   for (const x of s.cells) if (x?.k === 'item' && chains.includes(x.c) && x.t < (x.c === 'toy' ? TOY_MAX : ORDER_MAX) && x.t + 1 >= (x.c === 'toy' ? minToy(s) : 2)) {
@@ -366,7 +440,7 @@ function quickOrder(s, slot, old) {
   let need = cand.length ? cand[Math.floor(rand(s) * cand.length)] : null;
   if (!need) { const ps = parts(s), c = ps[Math.floor(rand(s) * ps.length)]; need = [c, Math.max(2, Math.min(reach(s, c), 1 + Math.floor(s.level / 4)))]; }
   const units = value(need[1]) * (need[0] === 'toy' ? 2 : 1);
-  return mkOrder(s, slot, [need], Math.round(units * 3 + 2 + (need[0] === 'toy' ? 4 : 0)), Math.max(2, Math.round(units * 1.1)));
+  return mkOrder(s, slot, [need], payFor([need]), Math.max(2, Math.round(units * 1.1)));
 }
 export function nextOrder(s, slot) {
   s.stats.orderCount = (s.stats.orderCount || 0) + 1;
@@ -387,8 +461,7 @@ export function nextOrder(s, slot) {
   }
   if (needs.some(([c]) => c === 'toy')) s.stats.toyOrders++;
   const units = needs.reduce((n, [c, t]) => n + value(t) * (c === 'toy' ? 2 : 1), 0);
-  const toyBonus = needs.some(([c]) => c === 'toy') ? 4 : 0;
-  return mkOrder(s, slot, needs, Math.round(units * 3 + 2 + toyBonus), Math.max(2, Math.round(units * 1.1)));
+  return mkOrder(s, slot, needs, payFor(needs), Math.max(2, Math.round(units * 1.1)));
 }
 
 // Spend coins on the next building. Each one lands something on the board.
@@ -416,13 +489,13 @@ export function build(state) {
     const g = place(G('charger')); if (g >= 0) { place(B('power', 2), g); place(B('power', 3), g); }
     // power orders join: refresh one waiting order so it shows up at once
     // a powered press makes Spinning Tops and up, so waiting Toy Blocks orders become power orders
-    s.orders = s.orders.map((o, k) => (k === s.orders.length - 1 || o.needs.some(n => n.c === 'toy' && n.t === 1)) ? (ev.push({ type: 'newOrder', slot: o.slot }), mkOrder(s, o.slot, [['power', 2]], 9, 4)) : o);
+    s.orders = s.orders.map((o, k) => (k === s.orders.length - 1 || o.needs.some(n => n.c === 'toy' && n.t === 1)) ? (ev.push({ type: 'newOrder', slot: o.slot }), mkOrder(s, o.slot, [['power', 2]], payFor([['power', 2]]), 4)) : o);
   }
   // the Workbench lands with the Power Station (early) or the Robot Line (late)
   if (p.id === (s.firstBot === 'late' ? 'robot' : 'power') && s.exp === 'assembly' && bench(s) < 0) { const at = place({ k: 'bench', load: blueprint(s).needs.map(() => null) }); if (at >= 0) ev.push({ type: 'benchArrived', at }); }
   if (p.id === 'robot') s.robot = true;
   if (p.id === 'machine' && s.exp === 'focus') { s.choice = 'machine'; ev.push({ type: 'choose', what: 'machine' }); }
-  else if (p.id === 'machine') s.cells.forEach((x, i) => { if (x?.k === 'gen') { x.lv = 2; ev.push({ type: 'upgraded', at: i }); } });
+  else if (p.id === 'machine') s.cells.forEach((x, i) => { if (x?.k === 'gen') { x.lv = Math.min(3, (x.lv || 1) + 1); ev.push({ type: 'upgraded', at: i, lv: x.lv }); } });
   if (p.id === 'warehouse') {
     s.orders.push(nextOrder(s, 'pickup')); ev.push({ type: 'newOrder', slot: 'pickup' });
     for (const [c, t, near] of [['gear', 4, 56], ['crate', 4, 62], ['toy', 3, 59]]) place(B(c, t, 2), near);
@@ -435,7 +508,7 @@ export function build(state) {
 export function recycle(state, at) {
   const x = state.cells[at];
   if (!x || x.k !== 'item') return fail(state, 'not_item');
-  const coins = x.t * (x.g ? 3 : 1);
+  const coins = refund(x);
   const s = clone(state); s.cells[at] = null; s.coins += coins; s.stats.recycled++;
   return ok(s, [{ type: 'recycled', at, c: x.c, t: x.t, coins }]);
 }
@@ -457,6 +530,9 @@ export function validate(raw) {
     }
     if (s && s.v === 4 && !s.firstBot) s.firstBot = 'late'; // a v0.8 save keeps its Robot Line Workbench
     if (s?.stats && s.stats.swapped === undefined) s.stats.swapped = 0;
+    // v0.9.3: production costs coins. Older saves keep their coins and get an empty tab;
+    // every producer becomes a pair producer (the only economy now)
+    if (s && s.v === 4 && Array.isArray(s.cells)) { if (!Number.isFinite(s.debt)) s.debt = 0; s.spawnMode = 'pair'; for (const x of s.cells) if (x?.k === 'gen') { delete x.spent; x.lv = Math.max(1, Math.min(3, x.lv || 1)); } }
     if (!s || s.v !== 4 || !EXPS.includes(s.exp) || !Array.isArray(s.robots) || typeof s.gold !== 'object' || !Array.isArray(s.cells) || s.cells.length !== N || !Array.isArray(s.orders) || !Array.isArray(s.built)) return null;
     const tierOk = x => CHAINS[x.c] && Number.isInteger(x.t) && x.t >= 1 && x.t <= MAX_TIER;
     for (const x of s.cells) {
@@ -489,7 +565,7 @@ export function tip(state, n) {
 // golden part makes the robot golden. After the six robots, golden editions follow.
 export const BLUEPRINTS = [
   { id: 'pup', name: 'Clockwork Pup', needs: [['gear', 4], ['toy', 3]], perk: 'Fetches a bonus part after every delivery' },
-  { id: 'sorter', name: 'Sorter Bot', needs: [['gear', 5], ['crate', 5], ['power', 4]], perk: 'Robot Line merges strays up to level 3' },
+  { id: 'sorter', name: 'Sorter Bot', needs: [['gear', 5], ['crate', 5], ['power', 4]], perk: 'Every pair costs 2 coins less, strays merge up to level 3' },
   { id: 'crane', name: 'Crane Bot', needs: [['crate', 6], ['power', 5], ['toy', 4]], perk: 'Producers never make level 1 parts' },
   { id: 'courier', name: 'Courier Bot', needs: [['toy', 5], ['gear', 6], ['power', 5]], perk: 'Every order pays 25% more' },
   { id: 'lucky', name: 'Lucky Bot', needs: [['gear', 6], ['crate', 6], ['power', 6], ['toy', 5]], perk: 'Golden parts turn up twice as often' },
@@ -529,7 +605,7 @@ export function assemble(state, from, at) {
     b.load = blueprint(s).needs.map(() => null);
     refreshOrders(s, ev);
     gainXp(s, ev, Math.round(units * 0.8) + 6);
-    const gi = nearestEmpty(s, at); if (gi >= 0) { const c = pickChain(s), t = Math.min(6, 3 + Math.floor(s.bp / 2)); s.cells[gi] = { k: 'gift', c, t }; ev.push({ type: 'gift', at: gi, c, t, why: 'robot' }); }
+    const gi = nearestEmpty(s, at); if (gi >= 0) { const c = pickChain(s), t = Math.min(5, 2 + Math.floor(s.bp / 2)); s.cells[gi] = { k: 'gift', c, t }; ev.push({ type: 'gift', at: gi, c, t, why: 'robot' }); }
   }
   return ok(s, ev);
 }
