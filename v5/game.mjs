@@ -3,7 +3,7 @@
 // Every action applies its new state at once, then plays its events in order.
 import * as C from './core.mjs';
 import { ASPECT, ANCHORS } from './factory-anchors.mjs';
-import { sfx, unlockAudio, setMuted, buzz, setHaptics } from './audio.mjs';
+import { sfx, unlockAudio, setMuted, setMusic, musicPlaying, buzz, setHaptics } from './audio.mjs';
 import { createTelemetry } from './telemetry.mjs';
 
 const $ = id => document.getElementById(id);
@@ -18,20 +18,26 @@ const CHAIN_FX = { gear: ['#fff6c2', '#ffd34d', '#ffffff', '#ffb347'], crate: ['
 
 // ---------------------------------------------------------------- state
 let state = load();
-let prefs = JSON.parse(localStorage.getItem('pf6-prefs') || '{"muted":false}');
-setMuted(prefs.muted); setHaptics(true);
+// sound: 'all' (music + sounds), 'sfx' (sounds only) or 'off'; v0.8 prefs only knew muted
+let prefs = JSON.parse(localStorage.getItem('pf6-prefs') || '{}');
+if (!['all', 'sfx', 'off'].includes(prefs.sound)) prefs.sound = prefs.muted ? 'off' : 'all';
+const applySound = () => { setMuted(prefs.sound === 'off'); setMusic(prefs.sound === 'all'); };
+applySound(); setHaptics(true);
 function load() {
-  if (params.has('reset')) { localStorage.removeItem(C.SAVE_KEY); localStorage.removeItem('pf7-telemetry'); localStorage.removeItem('pf8-telemetry'); }
+  if (params.has('reset')) { localStorage.removeItem(C.SAVE_KEY); for (const k of ['pf7-telemetry', 'pf8-telemetry', 'pf9-telemetry']) localStorage.removeItem(k); }
   // ?spawn=pair|single|burst picks the producer experiment (pair is the default)
   const mode = C.SPAWN_MODES.includes(params.get('spawn')) ? params.get('spawn') : null;
   // ?exp=assembly|tools|focus|none picks the engagement experiment for a NEW factory (assembly is the default)
   const exp = C.EXPS.includes(params.get('exp')) ? params.get('exp') : null;
-  const saved = C.validate(localStorage.getItem(C.SAVE_KEY)) || (params.has('reset') ? null : C.validate(localStorage.getItem(C.OLD_SAVE_KEY)));
-  const s = saved && (!exp || saved.exp === exp) ? saved : C.createState({ spawnMode: mode || 'pair', exp: exp || 'assembly', seed: +params.get('seed') || 1 + Math.floor(Math.random() * 2e9) });
+  // ?bot1=start|early|late: when the first Workbench arrives, for a NEW factory (early is the default)
+  const firstBot = C.FIRST_BOT.includes(params.get('bot1')) ? params.get('bot1') : null;
+  let saved = C.validate(localStorage.getItem(C.SAVE_KEY));
+  if (!saved && !params.has('reset')) for (const k of C.OLD_SAVE_KEYS) { saved = C.validate(localStorage.getItem(k)); if (saved) break; }
+  const s = saved && (!exp || saved.exp === exp) && (!firstBot || saved.firstBot === firstBot) ? saved : C.createState({ spawnMode: mode || 'pair', exp: exp || 'assembly', firstBot: firstBot || 'early', seed: +params.get('seed') || 1 + Math.floor(Math.random() * 2e9) });
   if (mode) s.spawnMode = mode;
   return s;
 }
-const tel = createTelemetry('pf8-telemetry', C.VERSION, { spawnMode: state.spawnMode, exp: state.exp });
+const tel = createTelemetry('pf9-telemetry', C.VERSION, { spawnMode: state.spawnMode, exp: state.exp, firstBot: state.firstBot, sound: prefs.sound });
 function save() { try { localStorage.setItem(C.SAVE_KEY, JSON.stringify(state)); } catch { /* storage full: play on */ } tel.save(); }
 function apply(r) { state = r.state; save(); }
 const artOf = x => !x ? '' : x.k === 'gen' ? ART('gen-' + x.g + (x.lv >= 2 ? '2' : '')) : x.k === 'mach' ? ART(state.powered ? 'mach-press2' : 'mach-press') : x.k === 'bench' ? ART('mach-bench') : x.k === 'tool' ? ART('mach-' + x.tool)
@@ -40,6 +46,7 @@ const nameOf = x => x.k === 'gen' ? 'Producer' : x.k === 'mach' ? 'Toy Press' : 
 
 // ---------------------------------------------------------------- layout
 const grid = $('grid'), app = $('app'), fx = $('fx'), stage = $('stage');
+let peeking = false, peekT = null;
 const cells = [];
 for (let i = 0; i < C.N; i++) {
   const d = document.createElement('div'); const [r, c] = C.rc(i);
@@ -55,9 +62,15 @@ function layout() {
   const cell = Math.floor(Math.min((availW - 6 * 3) / 7, (availH - 8 * 3) / 9));
   grid.style.setProperty('--cell', cell + 'px');
   // the island fills the band; its far left/right tips may crop, the road stays in view
-  const stageW = Math.min(W * 1.24, (worldH - 4) * ASPECT), stageH = stageW / ASPECT;
+  // peek: the island band grows over the top of the board for a closer look at the factory and its robots
+  const peekH = peeking ? Math.round(Math.max(worldH * 1.55, H * 0.52)) : worldH;
+  $('world').style.height = peekH + 'px'; $('world').style.marginBottom = worldH - peekH + 'px'; app.style.setProperty('--peekH', peekH + 'px');
+  const stageW = Math.min(W * (peeking ? 1.7 : 1.24), (peekH - 4) * ASPECT), stageH = stageW / ASPECT;
   stage.style.width = stageW + 'px'; stage.style.height = stageH + 'px';
-  stage.style.top = worldH - stageH - 2 + 'px';
+  stage.style.top = peekH - stageH - 2 + 'px';
+  // zoomed in, the stage centres on the pavement where the robots walk
+  stage.style.left = peeking ? Math.min(0, Math.max(W - stageW, W / 2 - stageW * 0.47)) + 'px' : '';
+  stage.style.transform = peeking ? 'none' : '';
   for (const [slot, v] of vehicles) v.querySelector('.bubble').style.setProperty('--bi', bubbleSize(slot, state.orders.find(o => o.slot === slot)?.needs.length) + 'px');
   declutter(); dodgeSign();
 }
@@ -94,8 +107,10 @@ function renderCell(i, cls) {
     const bp = C.blueprint(state);
     slots.innerHTML = bp.needs.map((n, k) => `<i class="${x.load[k] ? 'on' : ''}${bp.gold && k === 0 ? ' gneed' : ''}"><img src="${ART(n.c + n.t)}" alt=""></i>`).join('');
     slots.classList.toggle('n4', bp.needs.length > 3);
-    let face = d.querySelector('.bpFace'); if (!face) { face = document.createElement('img'); face.className = 'bpFace'; face.alt = ''; d.appendChild(face); }
-    face.src = ART('bot-' + bp.id); face.classList.toggle('gold', bp.gold); face.classList.toggle('built', bp.gold || state.robots.some(r => r.id === bp.id));
+    let face = d.querySelector('.bpFace'); if (!face) { face = document.createElement('span'); face.className = 'bpFace'; face.innerHTML = '<img alt="">'; d.appendChild(face); }
+    const fim = face.querySelector('img'); if (fim.dataset.k !== bp.id) { fim.src = ART('bot-' + bp.id); fim.dataset.k = bp.id; } face.classList.toggle('gold', bp.gold); face.classList.toggle('built', bp.gold || state.robots.some(r => r.id === bp.id));
+    // a progress ring around the robot's face: how close this robot is
+    const done = x.load.filter(Boolean).length; face.style.setProperty('--p', Math.round(done / bp.needs.length * 100)); face.classList.toggle('near', done === bp.needs.length - 1);
   } else if (slots) slots.remove();
   if (x?.k !== 'bench') d.querySelector('.bpFace')?.remove();
   if (x) d.setAttribute('aria-label', nameOf(x)); else d.removeAttribute('aria-label');
@@ -107,19 +122,23 @@ function markWants() {
   cells.forEach((d, i) => d.classList.toggle('want', want.has(i)));
   // parts the Workbench can take get a small robot badge (unless a truck is waiting for them)
   const bi = C.bench(state);
-  cells.forEach((d, i) => d.classList.toggle('bwant', bi >= 0 && !want.has(i) && C.benchSlot(state, state.cells[i]) >= 0));
+  let take = false;
+  cells.forEach((d, i) => { const f = bi >= 0 && C.benchSlot(state, state.cells[i]) >= 0; take ||= f; d.classList.toggle('bwant', f && !want.has(i)); });
+  if (bi >= 0) cells[bi].classList.toggle('canTake', take); // the Workbench glows while a part on the board fits it
   for (const o of state.orders) { const v = vehicles.get(o.slot); if (v && v.dataset.order === String(o.id)) updateBubble(v.querySelector('.bubble'), o); }
   renderSign();
 }
 
 // ---------------------------------------------------------------- HUD
+const SOUND_LABEL = { all: 'Music and sounds', sfx: 'Sounds only', off: 'Sound off' };
 let shownCoins = state.coins;
 function renderHud(animate) {
   $('lvlNum').textContent = state.level;
   const lo = C.LEVEL_XP[state.level - 1] ?? 0, hi = C.LEVEL_XP[state.level] ?? lo + 300;
   $('xpFill').style.width = Math.min(100, (state.xp - lo) / (hi - lo) * 100) + '%';
   if (!animate) { shownCoins = state.coins; $('coins').textContent = shownCoins; }
-  $('mute').classList.toggle('off', prefs.muted);
+  $('mute').classList.toggle('off', prefs.sound === 'off'); $('mute').classList.toggle('music', prefs.sound === 'all');
+  $('mute').setAttribute('aria-label', SOUND_LABEL[prefs.sound]);
   renderSign();
 }
 function countCoins() {
@@ -175,6 +194,11 @@ function renderSign() {
   signEl.querySelector('.go').textContent = state.framed ? 'FINISH' : 'START';
   signEl.querySelectorAll('.steps i').forEach((el, n) => el.classList.toggle('on', n < (state.framed ? 1 : 0)));
   signEl.classList.toggle('framed', state.framed);
+  // the building that brings the Workbench shows the robot it will let you make
+  const tease = state.exp === 'assembly' && C.bench(state) < 0 && p.id === benchProject();
+  let t = signEl.querySelector('.botTease');
+  if (tease && !t) { t = document.createElement('img'); t.className = 'botTease'; t.alt = 'brings a robot Workbench'; t.src = ART('bot-pup'); signEl.appendChild(t); }
+  if (!tease && t) t.remove();
   if (ready && !signEl.classList.contains('ready')) { signEl.classList.add('ready'); sfx('select'); }
   signEl.classList.toggle('ready', ready);
   dodgeSign();
@@ -212,23 +236,80 @@ function renderLife() {
     else el.className = 'chimney', pos(el, ANCHORS[k]);
   }
 }
-// Robots you assembled live on the island: they stroll the pavement in front of the factory.
+// Robots you assembled live on the island. Each has its own gait, voice and job:
+// what it does on the island is what its perk does for you on the board.
 const walkAt = u => { const [x, y] = roadAt(u); return [x + 1.5, y - 7]; };
+const PERSONA = {
+  pup: { walk: 7000, voice: 'bark', act: 'hop', line: 'Woof! I fetch a part after every delivery.' },
+  sorter: { walk: 10000, voice: 'beep', act: 'spin', line: 'Beep! I tidy stray parts up to level 3.' },
+  crane: { walk: 14000, voice: 'crane', act: 'lift', line: 'Clank! No more level 1 parts.' },
+  courier: { walk: 8000, voice: 'zoom', act: 'fly', line: 'Zoom! Every order pays 25% more.' },
+  lucky: { walk: 11000, voice: 'chime', act: 'spin', line: 'Ding! Golden parts turn up twice as often.' },
+  titan: { walk: 17000, voice: 'horn', act: 'stomp', line: 'HONK! Special orders come more often.' }
+};
+const benchProject = () => ({ start: null, early: 'power', late: 'robot' })[state.firstBot || 'late'];
+function ghostLine() {
+  if (C.bench(state) >= 0) return 'Fill the Workbench to build me!';
+  const p = C.PROJECTS.find(x => x.id === benchProject());
+  return `The ${p ? p.name : 'next building'} brings my Workbench!`;
+}
 function renderBots() {
   let host = $('bots'); if (!host) { host = document.createElement('div'); host.id = 'bots'; host.className = 'botLayer'; stage.insertBefore(host, $('lot')); }
-  for (const el of [...host.children]) { const r = state.robots.find(x => x.id === el.dataset.id); if (!r || !!r.g !== el.classList.contains('gold')) el.remove(); }
+  const ghost = state.exp === 'assembly' && !state.robots.length;
+  for (const el of [...host.children]) { if (el.classList.contains('ghost')) { if (!ghost) el.remove(); continue; } const r = state.robots.find(x => x.id === el.dataset.id); if (!r || !!r.g !== el.classList.contains('gold')) el.remove(); }
+  // before the first robot: the Clockwork Pup waits on the island as a silhouette, something to look forward to
+  if (ghost && !host.querySelector('.ghost')) {
+    const el = document.createElement('button'); el.type = 'button'; el.className = 'bot ghost'; el.dataset.id = 'pup';
+    el.innerHTML = `<img src="${ART('bot-pup')}" alt=""><i>?</i>`; el.setAttribute('aria-label', 'A robot to build: Clockwork Pup');
+    host.appendChild(pos(el, walkAt(0.6))); // in the open, between the parked trucks
+  }
   state.robots.forEach((r, k) => {
-    if (host.querySelector(`[data-id="${r.id}"]`)) return;
-    const el = document.createElement('div'); el.className = 'bot' + (r.g ? ' gold' : ''); el.dataset.id = r.id;
-    el.innerHTML = `<img src="${ART('bot-' + r.id)}" alt="${C.BLUEPRINTS.find(b => b.id === r.id)?.name || ''}">`;
+    if (host.querySelector(`[data-id="${r.id}"]:not(.ghost)`)) return;
+    const per = PERSONA[r.id] || PERSONA.pup, name = C.BLUEPRINTS.find(b => b.id === r.id)?.name || '';
+    const el = document.createElement('button'); el.type = 'button'; el.className = `bot b-${r.id}` + (r.g ? ' gold' : ''); el.dataset.id = r.id;
+    el.innerHTML = `<span class="body"><img src="${ART('bot-' + r.id)}" alt=""></span>`; el.setAttribute('aria-label', name);
     host.appendChild(el);
-    const u0 = 0.16 + k * 0.105, u1 = u0 + 0.12 + (k % 2) * 0.05, A = walkAt(u0), B = walkAt(u1);
+    const u0 = 0.14 + k * 0.105, u1 = u0 + 0.12 + (k % 2) * 0.05, A = walkAt(u0), B = walkAt(u1);
     if (reduced) { pos(el, A); return; }
     const kf = (x, y, sx) => ({ left: x + '%', top: y + '%', transform: `translate(-50%,-90%) scaleX(${sx})` });
-    el.animate([kf(...A, 1), kf(...B, 1), { ...kf(...B, -1), offset: 0.5 }, kf(...A, -1), { ...kf(...A, 1), offset: 1 }].map((f, n) => n === 1 ? { ...f, offset: 0.47 } : n === 3 ? { ...f, offset: 0.97 } : f), { duration: 9000 + k * 1700, iterations: Infinity, delay: -k * 2300 });
+    el.animate([kf(...A, 1), kf(...B, 1), { ...kf(...B, -1), offset: 0.5 }, kf(...A, -1), { ...kf(...A, 1), offset: 1 }].map((f, n) => n === 1 ? { ...f, offset: 0.47 } : n === 3 ? { ...f, offset: 0.97 } : f), { duration: per.walk + k * 900, iterations: Infinity, delay: -k * 2300 });
   });
 }
-const botEl = id => $('bots')?.querySelector(`[data-id="${id}"]`);
+const botEl = id => $('bots')?.querySelector(`.bot[data-id="${id}"]:not(.ghost)`);
+const lastAct = {};
+// a robot does its thing: a move of its own, its voice, and (sometimes) a word
+function botAct(id, { say, voice = true, gap = 1200 } = {}) {
+  const el = botEl(id); if (!el) return;
+  const now = performance.now(); if (now - (lastAct[id] ?? -1e9) < gap) return; lastAct[id] = now;
+  const per = PERSONA[id]; if (voice) sfx(per.voice);
+  if (!reduced) { el.classList.remove('act-' + per.act); void el.offsetWidth; el.classList.add('act-' + per.act); setTimeout(() => el.classList.remove('act-' + per.act), 1000); }
+  if (id === 'titan') { shakeScreen(2); sfx('stomp'); }
+  if (say) botSay(el, say);
+}
+function botSay(el, text, ms = 2200) {
+  // the bubble lives in the effects layer (the robot itself flips as it walks), kept on screen
+  document.querySelector(`.say[data-id="${el.dataset.id}"]`)?.remove();
+  const r = el.getBoundingClientRect(), a = appRect(), W = a.width;
+  const hud = $('coinPill').getBoundingClientRect().bottom - a.top;
+  const b = add('say', r.left - a.left + r.width / 2, r.top - a.top - 4); b.dataset.id = el.dataset.id; b.textContent = text;
+  if (b.getBoundingClientRect().top - a.top < hud + 4) b.style.top = r.top - a.top - 4 + (hud + 4 - (b.getBoundingClientRect().top - a.top)) + 'px'; // never over the HUD
+  const bw = b.offsetWidth, x = Math.max(6 + bw / 2, Math.min(W - 6 - bw / 2, r.left - a.left + r.width / 2)); b.style.left = x + 'px';
+  setTimeout(() => b.remove(), ms);
+}
+// the Courier zips to the truck with the bonus and back
+function courierRun(target, n) {
+  const el = botEl('courier'); botAct('courier', { gap: 0 }); if (!el || reduced) return;
+  const r = el.getBoundingClientRect(), a = appRect(), from = { x: r.left - a.left + r.width / 2, y: r.top - a.top + r.height / 2 };
+  el.style.visibility = 'hidden';
+  flyImg(ART('bot-courier'), from, { x: target.x, y: target.y + 10 }, { size: r.width * 1.3, dur: 380, arc: -50 })
+    .then(() => { plus(`Courier +${n}`, { x: target.x, y: target.y + 26 }, 'gift perkTxt'); return flyImg(ART('bot-courier'), { x: target.x, y: target.y + 10 }, from, { size: r.width * 1.3, dur: 420, arc: -40 }); })
+    .then(() => { el.style.visibility = ''; });
+}
+function tapBot(el) {
+  unlockAudio(); tel.count('botTap');
+  if (el.classList.contains('ghost')) { sfx('servo'); if (!reduced) el.animate([{ scale: '1' }, { scale: '1.2', translate: '0 -4px' }, { scale: '1' }], { duration: 360 }); botSay(el, ghostLine(), 2600); tel.log('ghostTap'); return; }
+  const id = el.dataset.id; lastAct[id] = -1e9; botAct(id, { say: PERSONA[id].line });
+}
 const GEAR_SVG = '<svg viewBox="-12 -12 24 24"><path fill="#ffd34d" stroke="#8a5a12" stroke-width="1" d="' + Array.from({ length: 10 }, (_, k) => { const a = k / 10 * Math.PI * 2, b = a + 0.32; const P = (r, t) => `${(Math.cos(t) * r).toFixed(2)} ${(Math.sin(t) * r).toFixed(2)}`; return `${k ? 'L' : 'M'}${P(8, a)} L${P(11, a + 0.08)} L${P(11, b - 0.08)} L${P(8, b)} L${P(8, a + 0.628)}`; }).join(' ') + 'Z"/><circle r="3" fill="#8a5a12"/></svg>';
 // Buildings react to what the player does: they hop, puff and show what they made.
 function react(id, icon) {
@@ -295,13 +376,14 @@ function makeVehicle(o, enter) {
   b.style.setProperty('--bi', bubbleSize(o.slot, o.needs.length) + 'px');
   v.appendChild(b); $('lot').appendChild(v); vehicles.set(o.slot, v);
   updateBubble(b, o, true);
-  b.onclick = () => tryDeliver(o.slot);
+  b.onclick = e => { if (e.target.closest('.swapBtn')) { e.stopPropagation(); return swapTap(o.slot); } tryDeliver(o.slot); };
   if (enter && !reduced) {
     const [dx, dy] = roadVec(-stage.clientWidth * 0.7);
     v.animate([{ transform: `translate(-50%,-78%) translate(${dx}px, ${dy}px)` }, { transform: 'translate(-50%,-78%)' }], { duration: 950, easing: 'cubic-bezier(.2,.9,.3,1.05)' });
     b.animate([{ transform: 'translateX(-50%) scale(0)' }, { transform: 'translateX(-50%) scale(0)', offset: 0.7 }, { transform: 'translateX(-50%) scale(1.15)', offset: 0.88 }, { transform: 'translateX(-50%) scale(1)' }], { duration: 1250 });
     setTimeout(() => sfx(o.special ? 'vip' : 'arrive'), 100);
   }
+  if (o.special && enter && C.hasBot(state, 'titan')) setTimeout(() => botAct('titan', { gap: 0, say: 'Special order!' }), 700);
   if (o.special && enter) { tel.log('specialArrived', { id: o.special }); setTimeout(() => toast(`<img src="${ART('mach-gift')}" alt=""><span><small>SPECIAL ORDER</small>${o.name}: big gift inside</span>`, 2600), 900); }
 }
 async function leave(slot) {
@@ -321,7 +403,8 @@ async function syncVehicles(enter = true) {
 function updateBubble(b, o, build) {
   if (build) {
     b.innerHTML = o.needs.map(n => `<span class="need"><img src="${ART(n.c + n.t)}" alt="${C.itemName(n.c, n.t)}" draggable="false"></span>`).join('') +
-      `<span class="reward"><img src="${ART('world-coin')}" alt="">${o.reward}${o.special ? `<img class="giftMark" src="${ART('mach-gift')}" alt="and a gift">` : ''}</span>` + (o.special ? `<span class="ribbon">${o.name}</span>` : '');
+      `<span class="reward"><img src="${ART('world-coin')}" alt="">${o.reward}${o.special ? `<img class="giftMark" src="${ART('mach-gift')}" alt="and a gift">` : ''}</span>` + (o.special ? `<span class="ribbon">${o.name}</span>` : '') +
+      `<span class="swapBtn" role="button" aria-label="Swap for a quicker order"><b>↻</b></span>`;
     b.setAttribute('aria-label', `Order: ${o.needs.map(n => C.itemName(n.c, n.t)).join(' and ')}`);
   }
   const used = new Set();
@@ -329,6 +412,53 @@ function updateBubble(b, o, build) {
   const ready = !!C.orderCells(state, o), was = b.classList.contains('ready');
   b.classList.toggle('ready', ready);
   if (ready && !was && !build) sfx('select');
+}
+
+// ---------------------------------------------------------------- island peek
+// Tap the island (or meet a new robot): the band grows for a few seconds, then settles back.
+function peek(on, ms = 4200) {
+  clearTimeout(peekT);
+  if (on === peeking) { if (on) peekT = setTimeout(() => peek(false), ms); return; }
+  peeking = on; app.classList.toggle('peek', on); layout();
+  setTimeout(() => { declutter(); dodgeSign(); }, 380);
+  if (on) { peekT = setTimeout(() => peek(false), ms); tel.count('peek'); sfx('servo'); }
+}
+
+// ---------------------------------------------------------------- swapping a slow truck
+// A truck that has waited a while (active play only) offers a free swap: the
+// new truck brings a quicker job. No cost, no cooldown, no penalty.
+const SWAP_AFTER = debug && params.get('swapAfter') ? +params.get('swapAfter') : 120;
+const orderAge = new Map();
+let armedSwap = null, lastInputAt = performance.now();
+function tickOrders() {
+  if (document.hidden || performance.now() - lastInputAt > 60000) return;
+  for (const o of state.orders) {
+    const age = (orderAge.get(o.id) || 0) + 1; orderAge.set(o.id, age);
+    const b = vehicles.get(o.slot)?.querySelector('.bubble'); if (!b || vehicles.get(o.slot).dataset.order !== String(o.id)) continue;
+    const can = age >= SWAP_AFTER && state.stats.delivered >= 2 && !C.orderCells(state, o) && !delivering && !building && !document.querySelector('.disc');
+    if (can && !b.classList.contains('canSwap')) {
+      b.classList.add('canSwap'); tel.log('swapOffered', { age });
+      if (!localStorage.getItem('pf9-swapTip')) { localStorage.setItem('pf9-swapTip', '1'); toast(`<span class="swapIcon">↻</span><span><small>TAKING TOO LONG?</small>Tap ↻ for a quicker order</span>`, 3400); }
+    } else if (!can && b.classList.contains('canSwap')) b.classList.remove('canSwap', 'armed');
+  }
+  for (const id of orderAge.keys()) if (!state.orders.some(o => o.id === id)) orderAge.delete(id);
+}
+setInterval(tickOrders, 1000);
+function swapTap(slot) {
+  const o = state.orders.find(x => x.slot === slot), b = vehicles.get(slot)?.querySelector('.bubble'); if (!o || !b) return;
+  unlockAudio();
+  if (armedSwap !== slot) { // first tap: say what it does; the second tap swaps
+    document.querySelectorAll('.bubble.armed').forEach(x => x.classList.remove('armed'));
+    armedSwap = slot; b.classList.add('armed'); sfx('select');
+    toast(`<span class="swapIcon">↻</span><span><small>FREE SWAP</small>Tap ↻ again for a new truck</span>`, 2600);
+    setTimeout(() => { if (armedSwap === slot) { armedSwap = null; b.classList.remove('armed'); } }, 3000);
+    return;
+  }
+  armedSwap = null;
+  const r = C.swapOrder(state, o.id); if (!r.ok) return;
+  tel.count('swap'); tel.log('swap', { needs: o.needs.map(n => n.c + n.t).join('+'), age: orderAge.get(o.id) || 0 });
+  apply(r); sfx('hiss'); clearHint();
+  syncVehicles().then(() => { const n = state.orders.find(x => x.slot === slot); if (n) toast(`<img src="${ART(n.needs[0].c + n.needs[0].t)}" alt=""><span><small>NEW TRUCK</small>A quicker job</span>`, 1800); idle(); });
 }
 
 // ---------------------------------------------------------------- effects
@@ -428,6 +558,7 @@ async function giftDrop(e) {
   tel.log('gift', { why: e.why });
 }
 
+const nextBp = e => { const b = C.blueprint(state); return e.first !== false && !b.gold && !state.robots.some(r => r.id === b.id) ? ` · next: <b>${b.name}</b>` : ''; };
 // A robot is assembled: its own card (who it is, what it now does for you), then it walks onto the island.
 function robotCard(e) {
   return new Promise(res => {
@@ -436,20 +567,62 @@ function robotCard(e) {
     const n = state.robots.length, total = C.BLUEPRINTS.length;
     d.innerHTML = `<div class="card"><div class="rays"></div><span class="tag">${e.g ? 'GOLDEN ROBOT!' : 'ROBOT BUILT!'}</span><img class="hero" src="${ART('bot-' + e.id)}" alt=""><b>${e.g ? 'Golden ' : ''}${e.name}</b>` +
       `<span class="perk">${e.first || !e.edition ? e.perk : 'Golden edition: shines on the island'}</span><span class="bonus"><img src="${ART('world-coin')}" alt="">+${e.coins}</span>` +
-      `<div class="tiers bots">${C.BLUEPRINTS.map(b => { const r = state.robots.find(x => x.id === b.id); return `<i class="${r ? '' : 'q'}${r?.g ? ' g' : ''}${b.id === e.id ? ' cur' : ''}"><img src="${ART('bot-' + b.id)}" alt=""></i>`; }).join('')}</div><span class="sub">${n}/${total} robots</span></div>`;
+      `<div class="tiers bots">${C.BLUEPRINTS.map(b => { const r = state.robots.find(x => x.id === b.id); return `<i class="${r ? '' : 'q'}${r?.g ? ' g' : ''}${b.id === e.id ? ' cur' : ''}"><img src="${ART('bot-' + b.id)}" alt=""></i>`; }).join('')}</div><span class="sub">${n}/${total} robots${nextBp(e)}</span></div>`;
     app.appendChild(d); confetti(appRect().width / 2, appRect().height * 0.4, 50);
     const close = () => { if (!d.isConnected) return; d.remove(); countCoins(); renderHud(true); res(); };
     d.addEventListener('pointerdown', ev => { ev.stopPropagation(); close(); });
     setTimeout(close, 3400);
   });
 }
+// Robot assembly is an event in five beats: clamp, weld, light, pop, and the walk home.
+async function assembly(e) {
+  const at = cellPt(e.at), d = cells[e.at];
+  setArt(e.at, ART('mach-bench')); d.classList.add('assembling');
+  await wait(180); sfx('clamp'); buzz('tap');
+  for (let k = 0; k < 3; k++) { weldSparks(at); sfx('weld'); await wait(260); }
+  sfx('ratchet'); await wait(220);
+  // a beam of light rises from the bench, the robot's silhouette inside it
+  const beam = reduced ? null : add('beam', at.x, at.y + at.w * 0.3, { width: at.w * 1.1 + 'px' });
+  sfx('beam'); sfx('whirr');
+  const ghost = reduced ? null : add('popBot', at.x, at.y - at.w * 0.2, { width: at.w * 1.5 + 'px' });
+  if (ghost) { ghost.innerHTML = `<img src="${ART('bot-' + e.id)}" alt="">`; ghost.animate([{ transform: 'translate(-50%,-50%) scale(.2)', filter: 'brightness(0) invert(1)', opacity: 0 }, { transform: 'translate(-50%,-70%) scale(1)', filter: 'brightness(0) invert(1)', opacity: 1, offset: 0.6 }, { transform: 'translate(-50%,-75%) scale(1.05)', filter: 'brightness(0) invert(1)', opacity: 1 }], { duration: 650, easing: 'ease-out', fill: 'forwards' }); }
+  await wait(650);
+  // pop: colour floods in, burst, shake
+  d.classList.remove('assembling'); renderCell(e.at, 'born');
+  if (ghost) ghost.animate([{ transform: 'translate(-50%,-75%) scale(1.05)', filter: 'brightness(4)' }, { transform: 'translate(-50%,-80%) scale(1.35)', filter: 'brightness(1)', offset: 0.4 }, { transform: 'translate(-50%,-75%) scale(1.2)', filter: 'brightness(1)' }], { duration: 420, fill: 'forwards' });
+  burst(e.at, 7, e.g ? 'gold' : 'toy', 1.6); shakeScreen(5); sfx('bigmerge', { tier: 7 }); sfx(PERSONA[e.id]?.voice || 'beep');
+  beam?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, fill: 'forwards' });
+  await wait(450); ghost?.remove(); beam?.remove();
+  await robotCard(e);
+  // the walk home: the island opens up, the robot flies over and says hello
+  peek(true, 3800); await wait(reduced ? 0 : 380);
+  renderBots(); const el = botEl(e.id);
+  if (el && !reduced) { el.style.visibility = 'hidden'; const r = el.getBoundingClientRect(), a = appRect(); await flyImg(ART('bot-' + e.id), at, { x: r.left - a.left + r.width / 2, y: r.top - a.top + r.height / 2 }, { size: at.w * 1.6, dur: 800, arc: -140, scaleTo: r.width / (at.w * 1.6) }); el.style.visibility = ''; }
+  lastAct[e.id] = -1e9; botAct(e.id, { say: e.first || !e.edition ? PERSONA[e.id]?.line : 'Shiny!' });
+}
+function weldSparks(at) {
+  if (reduced) return;
+  for (let j = 0; j < 9; j++) { const c = ['#fff6c2', '#7fe9ff', '#ffffff', '#ffd34d'][j % 4]; const s = add('spark', at.x + (Math.random() - 0.5) * at.w * 0.6, at.y + (Math.random() - 0.2) * at.w * 0.4, { background: c, width: '5px', height: '5px', boxShadow: `0 0 6px ${c}` }); const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.6, v = 20 + Math.random() * 30;
+    s.animate([{ transform: 'translate(0,0)', opacity: 1 }, { transform: `translate(${Math.cos(a) * v}px, ${Math.sin(a) * v + 18}px)`, opacity: 0 }], { duration: 380 + Math.random() * 200, easing: 'cubic-bezier(.2,.6,.5,1)' }).onfinish = () => s.remove(); }
+  const fl = add('weldFlash', at.x, at.y); fl.animate([{ opacity: 1, transform: 'translate(-50%,-50%) scale(.5)' }, { opacity: 0, transform: 'translate(-50%,-50%) scale(1.6)' }], { duration: 220 }).onfinish = () => fl.remove();
+}
+// Before the first Workbench: a teaser of the robot that is coming
+function teaseRobot() {
+  if (state.exp !== 'assembly' || state.robots.length || C.bench(state) >= 0 || localStorage.getItem('pf9-tease-' + state.seed)) return;
+  localStorage.setItem('pf9-tease-' + state.seed, '1'); tel.moment('tease');
+  const d = document.createElement('div'); d.className = 'disc robotCard tease';
+  d.innerHTML = `<div class="card"><span class="tag">BLUEPRINT FOUND!</span><img class="hero" src="${ART('bot-pup')}" alt=""><b>Clockwork Pup</b><span class="perk">${ghostLine().replace('my', 'its')}</span><span class="sub">Your first robot companion</span></div>`;
+  app.appendChild(d); sfx('discover');
+  const close = () => { if (d.isConnected) { d.remove(); peek(true, 2600); } };
+  d.addEventListener('pointerdown', ev => { ev.stopPropagation(); close(); }); setTimeout(close, 3200);
+}
 // Tap the Workbench: the blueprint in one small card (robot, parts, what it will do).
-function openBlueprint() {
+function openBlueprint(fresh = false) {
   const bi = C.bench(state); if (bi < 0) return;
-  sfx('select'); tel.count('blueprint');
+  sfx(fresh ? 'servo' : 'select'); tel.count('blueprint');
   const bp = C.blueprint(state), load = state.cells[bi].load, built = state.robots.find(r => r.id === bp.id);
   const d = document.createElement('div'); d.className = 'bookSheet bpSheet';
-  d.innerHTML = `<div class="sheet"><header><b>${bp.gold ? 'Golden ' : ''}${bp.name}</b><span>${state.robots.length}/${C.BLUEPRINTS.length}</span></header>` +
+  d.innerHTML = `<div class="sheet">${fresh ? '<span class="newTag">NEW: ROBOT WORKBENCH</span>' : ''}<header><b>${bp.gold ? 'Golden ' : ''}${bp.name}</b><span>${state.robots.length}/${C.BLUEPRINTS.length}</span></header>` +
     `<div class="bpHero${built && !bp.gold ? '' : ' q'}${bp.gold ? ' gold' : ''}"><img src="${ART('bot-' + bp.id)}" alt=""></div>` +
     `<p class="perk">${bp.gold ? 'Needs one golden part' : bp.perk}</p>` +
     `<div class="bpNeeds">${bp.needs.map((n, k) => `<i class="${load[k] ? 'on' : ''}${bp.gold && k === 0 ? ' gneed' : ''}"><img src="${ART(n.c + n.t)}" alt=""><small>${C.itemName(n.c, n.t)}</small></i>`).join('')}</div>` +
@@ -483,7 +656,8 @@ async function play(events, { viaDrag = false } = {}) {
         // a pair comes out together; the second part trails by a beat
         await flyImg(ART(e.c + e.t), from, to, { size: from.w, dur: 340, arc: -from.w * 0.9, delay: e.k ? 40 : 0 });
         setArt(e.to, ART(e.c + e.t), 'land'); renderCell(e.to);
-        if (e.g) { burst(e.to, 3, 'gold', 0.6); sfx('gold'); }
+        if (e.g) { burst(e.to, 3, 'gold', 0.6); sfx('gold'); if (C.hasBot(state, 'lucky')) botAct('lucky', { gap: 0 }); }
+        if (e.k === 0 && e.t >= 3 && C.hasBot(state, 'crane')) botAct('crane', { gap: 7000 }); // the Crane lifts the bigger parts in
         break;
       }
       case 'merged': {
@@ -492,6 +666,7 @@ async function play(events, { viaDrag = false } = {}) {
           setArt(e.from, null); robotArm(to);
           await flyImg(ART(e.c + (e.t - 1)), from, to, { size: from.w, dur: 260, arc: -from.w * 0.5 });
           setArt(e.to, ART(e.c + e.t), 'born'); renderCell(e.to); burst(e.to, e.t, e.g ? 'gold' : e.c, 0.7); sfx('robot', { tier: e.t }); buzz('tap'); tel.count('robot');
+          if (e.t >= 3 && C.hasBot(state, 'sorter')) botAct('sorter', { gap: 2500 }); // only the Sorter tidies up to level 3
           react('robot');
           break;
         }
@@ -512,6 +687,7 @@ async function play(events, { viaDrag = false } = {}) {
         const { c, t } = e;
         if (e.big) setTimeout(() => discover(c, t, 0, true), 420);
         else { burst(e.at, t, 'gold', 0.8); plus(`★ Golden ${C.itemName(c, t)}`, cellPt(e.at), 'gift goldTxt'); sfx('gold'); tel.log('goldFound', { c, t }); }
+        if (C.hasBot(state, 'lucky')) botAct('lucky', { gap: 0, say: 'Lucky!' });
         break;
       }
       case 'gift': await giftDrop(e); break;
@@ -547,14 +723,7 @@ async function play(events, { viaDrag = false } = {}) {
         plus(`${e.n}/${e.of}`, to, e.g ? 'gift goldTxt' : 'gift');
         break;
       }
-      case 'assembled': {
-        await wait(250); const at = cellPt(e.at); burst(e.at, 7, e.g ? 'gold' : 'toy', 1.6); shakeScreen(5); sfx('bigmerge', { tier: 7 });
-        renderCell(e.at, 'born');
-        await robotCard(e);
-        renderBots(); const el = botEl(e.id);
-        if (el && !reduced) { const r = el.getBoundingClientRect(), a = appRect(); await flyImg(ART('bot-' + e.id), at, { x: r.left - a.left + r.width / 2, y: r.top - a.top + r.height / 2 }, { size: at.w * 1.6, dur: 800, arc: -140, scaleTo: 0.5 }); el.animate([{ scale: '1.6' }, { scale: '1' }], { duration: 400 }); }
-        break;
-      }
+      case 'assembled': await assembly(e); break;
       case 'levelUp': levelUp(e.level); break;
       case 'tool': await toolDrop(e); break;
       case 'capsule': cells[e.at].classList.add('opening'); sfx('gift'); await wait(240); cells[e.at].classList.remove('opening'); renderCell(e.at); chips(e.at, '#e8443a'); tel.moment('capsule'); break;
@@ -568,7 +737,7 @@ async function play(events, { viaDrag = false } = {}) {
         // the Clockwork Pup runs off the island with a part in its mouth
         const el = botEl('pup'), to = cellPt(e.to), a = appRect(); setArt(e.to, null);
         const from = el ? (r => ({ x: r.left - a.left + r.width / 2, y: r.top - a.top + r.height / 2 }))(el.getBoundingClientRect()) : { x: to.x, y: -30 };
-        if (el && !reduced) el.animate([{ scale: '1' }, { scale: '1.4', translate: '0 -6px' }, { scale: '1' }], { duration: 420 });
+        botAct('pup', { gap: 0 });
         await flyImg(ART(e.c + e.t), from, to, { size: to.w, dur: 620, arc: -90 });
         setArt(e.to, ART(e.c + e.t), 'land'); renderCell(e.to); burst(e.to, 2, e.c, 0.6); plus('Fetch!', to, 'gift'); sfx('bonus'); tel.count('fetch'); break;
       }
@@ -643,6 +812,7 @@ async function tryDeliver(slot) {
   if (vip) { tel.moment('special', { id: o.special }); confetti(target.x, target.y, 34); plus(`${o.name} shipped!`, { x: target.x, y: target.y - 30 }, 'big vipText'); }
   plus(`+${o.reward}` + (ev.bonus ? ` <b class="goldTxt">+${ev.bonus}</b>` : '') + (ev.perk ? ` <b class="perkTxt">+${ev.perk}</b>` : ''), target);
   if (ev.bonus) { sfx('gold'); tel.log('goldDelivered', { bonus: ev.bonus }); }
+  if (ev.perk && C.hasBot(state, 'courier')) courierRun(target, ev.perk);
   coinRain(target, Math.min(12, 3 + Math.floor((o.reward + ev.bonus + (ev.perk || 0)) / 8)));
   react('warehouse', ART('crate3'));
   await leave(slot);
@@ -653,7 +823,7 @@ async function tryDeliver(slot) {
   }
   const fetched = r.events.filter(e => e.type === 'fetched'); if (fetched.length) play(fetched);
   renderHud(true);
-  setTimeout(() => { syncVehicles(); delivering = false; idle(); }, 200);
+  setTimeout(() => { syncVehicles(); delivering = false; idle(); if (state.stats.delivered === 2) setTimeout(teaseRobot, 900); }, 200);
 }
 function doRecycle(i) {
   const x = state.cells[i]; const r = C.recycle(state, i); if (!r.ok) return;
@@ -693,6 +863,7 @@ async function doBuild() {
     if (e.type === 'placed') { const to = cellPt(e.at); await flyImg(artOf(e.x), top, to, { size: to.w * 1.3, dur: 700, arc: -120, scaleTo: 0.8 }); renderCell(e.at, 'land'); burst(e.at, 3, e.x.c || 'gear', 0.8); sfx('click'); await wait(120); }
     if (e.type === 'powered') { renderCell(e.at, 'born'); burst(e.at, 5, 'power'); sfx('upgrade'); await wait(200); }
     if (e.type === 'upgraded') { renderCell(e.at, 'born'); burst(e.at, 4, 'gear'); sfx('upgrade'); await wait(160); }
+    if (e.type === 'benchArrived') { renderCell(e.at, 'born'); burst(e.at, 5, 'power'); sfx('clamp'); tel.moment('benchArrived', { firstBot: state.firstBot }); }
   }
   renderBoard();
   await syncVehicles();
@@ -700,7 +871,7 @@ async function doBuild() {
   if (p.id === 'toyshop') setTimeout(pressTip, 400);
   if (p.id === 'rocket') finale();
   if (r.events.some(e => e.type === 'choose')) setTimeout(askFocus, 600);
-  if (p.id === 'robot' && C.bench(state) >= 0) setTimeout(() => toast(`<img src="${ART('mach-bench')}" alt=""><span><small>WORKBENCH</small>Build robots from big parts. Tap it!</span>`, 3200), 800);
+  if (r.events.some(e => e.type === 'benchArrived')) setTimeout(() => openBlueprint(true), 900);
   renderIsland(); idle();
 }
 // Step one of a building: the crew pours a slab and raises scaffolding, then leaves a gift.
@@ -749,12 +920,13 @@ function openBook() {
     `<p class="goal">${have < total ? `<img src="${ART('mach-gift')}" alt="">Gift at ${next} found` : 'Every part found!'}<span class="gcount">★ ${golds} golden</span></p>` +
     (state.exp === 'assembly' ? `<div class="row bots">${C.BLUEPRINTS.map(b => { const r = state.robots.find(x => x.id === b.id); return `<i class="${r ? '' : 'q'}${r?.g ? ' g' : ''}" title="${r ? b.name : '?'}"><img src="${ART('bot-' + b.id)}" alt="${r ? b.name : 'Unknown robot'}"></i>`; }).join('')}<i class="lbl">${state.robots.length}/${C.BLUEPRINTS.length}</i></div>` : '') +
     C.CHAIN_ORDER.map(c => `<div class="row">${Array.from({ length: C.MAX_TIER }, (_, k) => { const id = c + (k + 1), s = state.seen[id], g = state.gold[id]; return `<i class="${s ? '' : 'q'}${g ? ' g' : ''}" title="${s ? C.itemName(c, k + 1) : '?'}"><img src="${ART(id)}" alt="${s ? (g ? 'Golden ' : '') + C.itemName(c, k + 1) : 'Unknown'}"></i>`; }).join('')}</div>`).join('') +
-    (params.has('playtest') ? `<div class="pt"><button type="button" data-a="copy">Copy playtest data</button><button type="button" data-a="save">Save file</button></div><div class="pt modes">Producer: ${C.SPAWN_MODES.map(m => `<button type="button" data-a="mode-${m}" class="${m === state.spawnMode ? 'on' : ''}">${m}</button>`).join('')}</div><div class="pt modes">New game: ${C.EXPS.map(m => `<button type="button" data-a="exp-${m}" class="${m === state.exp ? 'on' : ''}">${m}</button>`).join('')}</div>` : '') + `<footer>Tap to close</footer></div>`;
+    (params.has('playtest') ? `<div class="pt"><button type="button" data-a="copy">Copy playtest data</button><button type="button" data-a="save">Save file</button></div><div class="pt modes">Producer: ${C.SPAWN_MODES.map(m => `<button type="button" data-a="mode-${m}" class="${m === state.spawnMode ? 'on' : ''}">${m}</button>`).join('')}</div><div class="pt modes">New game: ${C.EXPS.map(m => `<button type="button" data-a="exp-${m}" class="${m === state.exp ? 'on' : ''}">${m}</button>`).join('')}</div><div class="pt modes">First robot: ${C.FIRST_BOT.map(m => `<button type="button" data-a="bot1-${m}" class="${m === state.firstBot ? 'on' : ''}">${m}</button>`).join('')}</div>` : '') + `<footer>Tap to close</footer></div>`;
   app.appendChild(d);
   d.addEventListener('pointerdown', e => { const a = e.target.closest?.('button')?.dataset.a; if (a) { e.stopPropagation(); exportPlaytest(a); return; } d.remove(); });
 }
 // Playtest export (only with ?playtest): the observer copies or saves the local log by hand.
 function exportPlaytest(how) {
+  if (how.startsWith('bot1-')) { if (confirm(`Start a new factory where the first robot comes "${how.slice(5)}"?`)) { localStorage.removeItem(C.SAVE_KEY); const u = new URL(location.href); u.searchParams.set('bot1', how.slice(5)); u.searchParams.delete('reset'); location.href = u.href; } return; }
   if (how.startsWith('exp-')) { if (confirm(`Start a new factory with the "${how.slice(4)}" experiment?`)) { localStorage.removeItem(C.SAVE_KEY); const u = new URL(location.href); u.searchParams.set('exp', how.slice(4)); u.searchParams.delete('reset'); location.href = u.href; } return; }
   if (how.startsWith('mode-')) { state = { ...state, spawnMode: how.slice(5) }; save(); tel.log('spawnMode', { mode: state.spawnMode }); renderBoard(); document.querySelector('.bookSheet')?.remove(); openBook(); return; }
   const json = tel.export(state);
@@ -765,7 +937,15 @@ function exportPlaytest(how) {
 // ---------------------------------------------------------------- input (pointer: touch + mouse)
 let press = null, drag = null, selected = -1;
 const targetAt = (x, y) => { const el = document.elementFromPoint(x, y); if (el?.closest?.('#bin')) return { bin: true }; const b = el?.closest?.('.bubble'); if (b) return { slot: b.dataset.slot }; const c = el?.closest?.('.cell'); return c ? { cell: +c.dataset.i } : {}; };
+addEventListener('pointerdown', () => { lastInputAt = performance.now(); }, true);
+$('world').addEventListener('click', e => {
+  if (e.target.closest('.bubble, .site')) return;
+  unlockAudio(); tel.input();
+  const b = e.target.closest('.bot'); if (b) { tapBot(b); if (!peeking) peek(true, 3200); return; }
+  peek(!peeking);
+});
 grid.addEventListener('pointerdown', e => {
+  if (peeking) peek(false);
   const c = e.target.closest?.('.cell'); if (!c) return;
   unlockAudio(); tel.input(); idle(true);
   const i = +c.dataset.i;
@@ -886,7 +1066,12 @@ function pointHand(a, b) {
 }
 
 // ---------------------------------------------------------------- settings
-$('mute').onclick = () => { prefs.muted = !prefs.muted; setMuted(prefs.muted); localStorage.setItem('pf6-prefs', JSON.stringify(prefs)); renderHud(); if (!prefs.muted) sfx('select'); };
+// the sound button cycles: music + sounds -> sounds only -> off
+$('mute').onclick = () => {
+  unlockAudio(); prefs.sound = { all: 'sfx', sfx: 'off', off: 'all' }[prefs.sound]; prefs.muted = prefs.sound === 'off';
+  applySound(); localStorage.setItem('pf6-prefs', JSON.stringify(prefs)); renderHud(); if (prefs.sound !== 'off') sfx('select');
+  toast(`<span style="padding-left:8px">${SOUND_LABEL[prefs.sound]}</span>`, 1200); tel.log('sound', { mode: prefs.sound });
+};
 $('book').onclick = () => { unlockAudio(); openBook(); };
 $('restart').onclick = () => { if (confirm('Start a new factory? Your current board is lost.')) { localStorage.removeItem(C.SAVE_KEY); location.reload(); } };
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { clearSel(); document.querySelector('.disc, .bookSheet')?.dispatchEvent(new Event('pointerdown')); } });
@@ -900,6 +1085,7 @@ if (state.choice) setTimeout(askFocus, 800);
 tel.log('boot', { spawnMode: state.spawnMode, exp: state.exp, level: state.level, built: state.built.length, robots: state.robots.length });
 if (debug) window.__pf5 = {
   get state() { return state; }, C, drop: (a, b) => doDrop(a, b, false), spawn: doSpawn, deliver: tryDeliver, tap, build: doBuild, book: openBook,
+  peek, swap: swapTap, tapBot: id => tapBot($('bots').querySelector(`.bot[data-id="${id}"]`)), tease: teaseRobot, orderAge, get sound() { return prefs.sound; }, music: musicPlaying,
   // test helper: set coins / place an item, then redraw
   set(patch) { state = { ...state, ...patch }; save(); renderBoard(); renderHud(); renderIsland(); },
   telemetry: () => JSON.parse(tel.export(state)), blueprint: openBlueprint

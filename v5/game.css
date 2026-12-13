@@ -301,8 +301,8 @@ body.reduced .cell.t5 .pc, body.reduced .cell.t6 .pc, body.reduced .cell.t7 .pc,
 .cell.bench { background: radial-gradient(circle at 50% 55%, #e6fbff, #b9ecf7); box-shadow: inset 0 0 0 2px #39c6e8, inset 0 -3px 0 rgba(30,120,150,.25); overflow: visible; }
 .cell.bench .pc { z-index: 2; inset: 8% -4% -8%; width: 108%; height: 100%; }
 .cell.bench .bpFace { position: absolute; left: -6%; top: -8%; width: 52%; height: 52%; z-index: 3; padding: 2%; border-radius: 50%; background: rgba(255,255,255,.92); box-shadow: 0 1px 3px rgba(0,0,0,.25); filter: none; pointer-events: none; }
-.cell.bench .bpFace:not(.built) { filter: grayscale(1) brightness(.55) contrast(.8); }
-.cell.bench .bpFace.gold, .cell.bench .bpFace.gold:not(.built) { filter: sepia(1) saturate(4) hue-rotate(-12deg) brightness(1.05) opacity(.8) drop-shadow(0 0 3px #ffd34d); }
+.cell.bench .bpFace:not(.built) img { filter: grayscale(1) brightness(.55) contrast(.8); }
+.cell.bench .bpFace.gold img, .cell.bench .bpFace.gold:not(.built) img { filter: sepia(1) saturate(4) hue-rotate(-12deg) brightness(1.05) opacity(.8) drop-shadow(0 0 3px #ffd34d); }
 .cell.bench .slots i { border-color: #8fd5e6; }
 .cell.bench .slots.n4 i { width: calc(var(--cell) * .27); height: calc(var(--cell) * .27); }
 .slots i.gneed { border-color: #f2b730; box-shadow: 0 0 0 1.5px #ffe27a; }
@@ -352,3 +352,92 @@ body.reduced .bot img { animation: none; }
 .choice button { display: grid; grid-template-columns: 64px 1fr; grid-template-rows: auto auto; column-gap: 10px; width: 100%; margin-bottom: 8px; padding: 8px; border: 0; border-radius: 16px; background: #fff; box-shadow: 0 3px 0 #d9ae5c; text-align: left; font: inherit; cursor: pointer; }
 .choice button img { grid-row: span 2; width: 64px; height: 64px; }
 .choice button b { font-size: 18px; font-weight: 900; align-self: end; } .choice button small { font-size: 13px; font-weight: 700; color: #7a5520; }
+
+/* ================================================================ v0.9: companions */
+/* robots on the island: tappable, never smaller than a fingertip's target */
+.botLayer .bot { pointer-events: auto; min-width: 30px; padding: 0; border: 0; background: none; cursor: pointer; z-index: 1; }
+.botLayer .bot::after { content: ""; position: absolute; inset: -40% -45% -15%; } /* a bigger hit area than the art */
+.bot .body { display: block; transform-origin: 50% 100%; }
+.bot .body img { width: 100%; display: block; filter: drop-shadow(0 2px 1px rgba(0,0,0,.25)); animation: none; }
+.bot.gold .body img { filter: sepia(1) saturate(3.2) hue-rotate(-14deg) brightness(1.1) drop-shadow(0 0 4px rgba(255,210,60,.95)); }
+/* each robot moves like itself */
+.b-pup .body { animation: gaitHop .32s ease-in-out infinite; }
+.b-sorter .body { animation: gaitRoll 1.4s ease-in-out infinite; }
+.b-crane .body { animation: gaitSway 1.6s ease-in-out infinite; }
+.b-courier .body { animation: gaitHover 1.1s ease-in-out infinite; }
+.b-lucky .body { animation: gaitWobble .9s ease-in-out infinite; }
+.b-titan .body { animation: gaitStomp 1.2s cubic-bezier(.5,0,.5,1) infinite; }
+.b-titan { width: 10.5%; }
+@keyframes gaitHop { 50% { transform: translateY(-14%) rotate(-4deg); } }
+@keyframes gaitRoll { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3%) rotate(2deg); } }
+@keyframes gaitSway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+@keyframes gaitHover { 0%, 100% { transform: translateY(-16%); } 50% { transform: translateY(-26%); } }
+@keyframes gaitWobble { 25% { transform: rotate(-7deg); } 75% { transform: rotate(7deg); } }
+@keyframes gaitStomp { 0%, 100% { transform: translateY(0) scale(1.03, .97); } 25% { transform: translateY(-5%) rotate(-2deg); } 50% { transform: translateY(0) scale(1.04, .96); } 75% { transform: translateY(-5%) rotate(2deg); } }
+/* perk actions */
+.bot.act-hop .body { animation: actHop .9s ease-out; }
+.bot.act-spin .body { animation: actSpin .9s cubic-bezier(.3,1.4,.5,1); }
+.bot.act-lift .body { animation: actLift 1s ease-in-out; }
+.bot.act-fly .body { animation: actFly .9s ease-in-out; }
+.bot.act-stomp .body { animation: actStomp .9s ease-out; }
+@keyframes actHop { 20% { transform: translateY(-45%) rotate(-10deg) scale(1.1); } 40% { transform: translateY(0) scale(1.1, .9); } 60% { transform: translateY(-30%) rotate(8deg); } 80% { transform: translateY(0) scale(1.05, .95); } }
+@keyframes actSpin { 0% { transform: rotate(0) scale(1); } 50% { transform: translateY(-20%) rotate(200deg) scale(1.25); } 100% { transform: rotate(360deg) scale(1); } }
+@keyframes actLift { 30% { transform: translateY(-30%) scale(1.15, 1.2); } 55% { transform: translateY(-30%) rotate(-8deg) scale(1.15, 1.2); } 80% { transform: translateY(0) scale(1.1, .9); } }
+@keyframes actFly { 40% { transform: translateY(-80%) rotate(-12deg) scale(1.15); } 70% { transform: translateY(-60%) rotate(10deg); } }
+@keyframes actStomp { 20% { transform: translateY(-25%) scale(1.1); } 35% { transform: translateY(0) scale(1.2, .8); } 55% { transform: translateY(-15%); } 70% { transform: translateY(0) scale(1.15, .85); } }
+body.reduced .bot .body { animation: none !important; }
+/* the first robot waits as a silhouette */
+.bot.ghost { width: 10%; transform: translate(-50%, -90%); }
+.bot.ghost img { width: 100%; display: block; filter: brightness(0) opacity(.32); animation: gaitRoll 2.6s ease-in-out infinite; }
+.bot.ghost i { position: absolute; right: -8%; top: -10%; width: 16px; height: 16px; border-radius: 50%; background: #39c6e8; color: #fff; font: 900 12px/16px system-ui, sans-serif; font-style: normal; text-align: center; box-shadow: 0 0 0 2px #fff; animation: twinkle 1.8s ease-in-out infinite; }
+/* speech bubble */
+.say { position: absolute; transform: translate(-50%, -100%); max-width: 200px; width: max-content; padding: 4px 9px; border-radius: 12px; background: #fff; color: #23465a; font-weight: 800; font-size: 12.5px; line-height: 1.2; text-align: center; box-shadow: 0 2px 0 rgba(30,80,110,.25), 0 4px 10px rgba(0,0,0,.2); z-index: 30; pointer-events: none; animation: sayIn .25s cubic-bezier(.2,1.5,.4,1); }
+@keyframes sayIn { from { transform: translate(-50%, -80%) scale(.6); opacity: 0; } }
+
+/* island peek: the band grows over the board, the stage zooms toward the robots */
+.world { transition: height .35s cubic-bezier(.3,.9,.4,1), margin-bottom .35s cubic-bezier(.3,.9,.4,1); }
+.stage { transition: width .35s cubic-bezier(.3,.9,.4,1), height .35s cubic-bezier(.3,.9,.4,1), top .35s cubic-bezier(.3,.9,.4,1), left .35s cubic-bezier(.3,.9,.4,1); }
+.app.peek .world { z-index: 4; box-shadow: 0 10px 24px rgba(40,30,10,.35); }
+.app.peek .tray { filter: brightness(.82) saturate(.8); transition: filter .3s; }
+body.reduced .world, body.reduced .stage { transition: none; }
+
+/* Workbench: progress ring, glow while a fitting part is on the board */
+.cell.bench .bpFace { padding: 9%; display: block; background: radial-gradient(circle, #fff 60%, transparent 61%), conic-gradient(#21c25a calc(var(--p, 0) * 1%), #cfe3e8 0); }
+.cell.bench .bpFace img { width: 100%; height: 100%; display: block; }
+.cell.bench .bpFace.near { animation: nearPulse 1.1s ease-in-out infinite; }
+@keyframes nearPulse { 50% { transform: scale(1.12); } }
+.cell.bench.canTake { box-shadow: inset 0 0 0 2px #39c6e8, 0 0 0 2px #7fe3ff, 0 0 12px 2px rgba(57,198,232,.7); animation: benchGlow 1.6s ease-in-out infinite; }
+@keyframes benchGlow { 50% { box-shadow: inset 0 0 0 2px #39c6e8, 0 0 0 3px #b8f1ff, 0 0 18px 4px rgba(57,198,232,.85); } }
+.cell.bench.assembling .pc { animation: benchShake .12s linear infinite; }
+@keyframes benchShake { 25% { transform: translate(-1.5px, 1px) rotate(-2deg); } 75% { transform: translate(1.5px, -1px) rotate(2deg); } }
+body.reduced .cell.bench.canTake, body.reduced .cell.bench .bpFace.near { animation: none; }
+.beam { position: absolute; height: 300px; transform: translate(-50%, -100%); pointer-events: none; z-index: 20; clip-path: polygon(22% 0, 78% 0, 100% 100%, 0 100%); background: linear-gradient(to top, rgba(255,255,255,.98), rgba(150,235,255,.8) 30%, rgba(150,235,255,.25) 75%, rgba(150,235,255,0)); filter: blur(1.5px) drop-shadow(0 0 10px #7fe3ff); animation: beamUp .5s ease-out; }
+@keyframes beamUp { from { clip-path: polygon(40% 100%, 60% 100%, 100% 100%, 0 100%); opacity: .4; } }
+.popBot { position: absolute; z-index: 21; pointer-events: none; transform: translate(-50%, -50%); }
+.popBot img { width: 100%; display: block; }
+.weldFlash { position: absolute; width: 46px; height: 46px; border-radius: 50%; pointer-events: none; z-index: 20; background: radial-gradient(circle, #fff, rgba(160,235,255,.8) 35%, rgba(160,235,255,0) 70%); mix-blend-mode: screen; }
+
+/* swap a slow truck: a small round arrow on the bubble; the first tap explains, the second swaps */
+.bubble .swapBtn { display: none; position: absolute; right: -14px; bottom: -8px; height: 28px; min-width: 28px; padding: 0 6px; border-radius: 14px; align-items: center; gap: 3px; background: #2f8fd8; color: #fff; box-shadow: 0 0 0 2px #fff, 0 2px 4px rgba(0,0,0,.3); z-index: 5; }
+.bubble .swapBtn::before { content: ""; position: absolute; inset: -8px; } /* 44px tap target */
+.bubble .swapBtn b { font: 900 17px/1 system-ui, sans-serif; }
+.bubble .swapBtn em { display: none; font-style: normal; font-weight: 900; font-size: 12px; white-space: nowrap; }
+.bubble.canSwap .swapBtn { display: flex; animation: swapIn .4s cubic-bezier(.2,1.6,.4,1); }
+.bubble.armed .swapBtn { background: #ff7a2f; }
+.bubble.armed .swapBtn { animation: armedPulse .6s ease-in-out infinite; }
+@keyframes armedPulse { 50% { transform: scale(1.18); } }
+@keyframes swapIn { from { transform: scale(0) rotate(-180deg); } }
+.toast .swapIcon { width: 34px; height: 34px; margin-left: 4px; border-radius: 50%; background: #2f8fd8; color: #fff; display: grid; place-items: center; font: 900 20px/1 system-ui, sans-serif; flex: none; }
+
+/* the building that brings the Workbench shows the robot it unlocks */
+.site .botTease { position: absolute; left: -22px; bottom: -4px; width: 30px; height: 30px; padding: 2px; border-radius: 50%; background: #e3f7fb; box-shadow: 0 0 0 2px #39c6e8; animation: float 2s ease-in-out infinite; }
+.bpSheet .newTag { display: block; width: max-content; margin: -24px auto 8px; padding: 2px 14px; border-radius: 12px; background: #2fc4ea; color: #fff; font-weight: 900; font-size: 13px; letter-spacing: .08em; box-shadow: 0 3px 0 #1d8fb0; }
+.robotCard.tease .card img.hero { filter: brightness(0) opacity(.35); }
+.robotCard .sub b { display: inline; font-size: inherit; color: #1d6f86; }
+
+/* sound button: a note while the music plays */
+#mute { position: relative; }
+#mute.music::after { content: "♪"; position: absolute; right: 3px; top: 1px; font: 900 13px/1 system-ui, sans-serif; color: #2fc4ea; }
+
+.app.peek .toast { top: calc(var(--peekH, 50dvh) - 34px); }
+.toast { max-width: calc(100% - 16px); }

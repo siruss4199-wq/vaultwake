@@ -6,13 +6,14 @@
 import * as C from '../v5/core.mjs';
 
 // seconds per action, including a moment to look and decide
-export const COST = { merge: 2.8, spawn: 1.2, feed: 3.0, deliver: 3.5, build: 6, open: 1.5, recycle: 2.5, discover: 2.0, level: 2.5 };
+export const COST = { swap: 2, merge: 2.8, spawn: 1.2, feed: 3.0, deliver: 3.5, build: 6, open: 1.5, recycle: 2.5, discover: 2.0, level: 2.5 };
 
 // A "moment" is anything with its own celebration: a discovery, an opened gift,
 // a frame or building, a special delivery, a level-up, a golden find, a tier 5+ merge.
 const MOMENT = new Set(['discovered', 'opened', 'framed', 'built', 'levelUp', 'goldFound', 'assembled', 'chosen', 'wrenched', 'capsule']); // light golden finds included
-export function simulate({ minutes = 35, cost = COST, spawnMode = 'pair', seed = 12345, exp = 'assembly' } = {}) {
-  let s = C.createState({ spawnMode, seed, exp });
+// swapAfter: minutes an order may wait before the bot swaps it (null = never; a player sees the swap button after 90 s)
+export function simulate({ minutes = 35, cost = COST, spawnMode = 'pair', seed = 12345, exp = 'assembly', firstBot = 'early', swapAfter = 2 } = {}) {
+  let s = C.createState({ spawnMode, seed, exp, firstBot });
   let t = 0; const log = { builds: {}, frames: {}, levels: {}, at: {}, counts: {}, spawnStreak: 0, stuck: 0, perMin: [], moments: [], ev: {} };
   let streak = 0, turn = 0;
   const marks = [1, 5, 10, 20, 30];
@@ -51,6 +52,8 @@ export function simulate({ minutes = 35, cost = COST, spawnMode = 'pair', seed =
     const ready = s.orders.find(o => C.orderCells(s, o));
     if (ready && act('deliver', C.deliver(s, ready.id))) { log.orders.push({ wait: +((t - born[ready.id]) / 60).toFixed(2), needs: ready.needs.map(n => n.c + n.t).join('+'), special: ready.special || '', at: +(t / 60).toFixed(1) }); continue; }
     if (C.nextProject(s) && s.coins >= C.stepCost(s) && act('build', C.build(s))) continue;
+    // a long order: swap the truck (free) for a quicker job
+    if (swapAfter != null) { const old = s.orders.find(o => t - born[o.id] > swapAfter * 60); if (old) { log.orders.push({ wait: +((t - born[old.id]) / 60).toFixed(2), needs: old.needs.map(n => n.c + n.t).join('+'), special: old.special || '', at: +(t / 60).toFixed(1), swapped: 1 }); if (act('swap', C.swapOrder(s, old.id))) continue; } }
     const gift = s.cells.findIndex(x => x?.k === 'gift'); if (gift >= 0 && act('open', C.open(s, gift))) continue;
     if (s.choice && act('build', C.choose(s, seed % 2 ? 'toys' : 'parts'))) continue;
     const cap = s.cells.findIndex(x => x?.tool === 'capsule'); if (cap >= 0 && act('open', C.useTool(s, cap))) continue;
@@ -119,7 +122,25 @@ export function compareExp(minutes = 45, seeds = [12345, 777, 4242, 99, 31337, 8
   return rows;
 }
 
+// v0.9: when the first Workbench arrives, and the free truck swap (bot model, not players).
+// mileGap = longest stretch in minutes 10-30 without a robot or a building step.
+export function compareV9(minutes = 45, seeds = [12345, 777, 4242, 99, 31337, 8, 2024, 55, 1, 2, 3, 4]) {
+  const rows = {};
+  const runs = [['late, no swap', { firstBot: 'late', swapAfter: null }], ['early, no swap', { firstBot: 'early', swapAfter: null }], ['start, swap 2m', { firstBot: 'start' }], ['early, swap 3m', { firstBot: 'early', swapAfter: 3 }], ['early, swap 2m (default)', { firstBot: 'early' }], ['late, swap 2m', { firstBot: 'late' }]];
+  for (const [name, o] of runs) {
+    const R = seeds.map(seed => {
+      const r = simulate({ minutes, seed, ...o }), robots = (r.robots || []).map(x => x[1]);
+      const miles = [...robots, ...Object.values(r.frames || {}), ...Object.values(r.builds || {})].filter(x => x >= 10 && x <= 30).sort((a, b) => a - b);
+      const ms = [10, ...miles, 30], w = r.orders.map(x => x.wait);
+      return { firstRobot: robots[0] ?? 99, robots10to30: robots.filter(x => x >= 10 && x <= 30).length, mileGap: Math.max(...ms.slice(1).map((x, i) => x - ms[i])), rocket: r.builds.rocket ?? 99, waitMax: Math.max(...w), over3min: w.filter(x => x > 3).length, swaps: r.final.stats.swapped || 0, lateTapShare: r.lateTapShare };
+    });
+    rows[name] = Object.fromEntries(Object.keys(R[0]).map(k => [k, +(R.reduce((n, r) => n + r[k], 0) / R.length).toFixed(2)]));
+  }
+  return rows;
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
+  if (process.argv[2] === 'v9') { console.table(compareV9(+(process.argv[3] || 45))); process.exit(0); }
   if (process.argv[2] === 'exp') { console.table(compareExp(+(process.argv[3] || 45))); process.exit(0); }
   if (process.argv[2] === 'compare') { console.table(compare(+(process.argv[3] || 30))); process.exit(0); }
   const r = simulate({ minutes: +(process.argv[2] || 35), spawnMode: process.argv[3] || 'pair', exp: process.argv[4] || 'assembly' });

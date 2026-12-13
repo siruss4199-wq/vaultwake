@@ -304,7 +304,7 @@ test('a perk that ends level 1 parts swaps out toy orders that became impossible
   s.robots = [{ id: 'pup', g: 0 }, { id: 'sorter', g: 0 }]; s.bp = 2; s.cells[bi].load = [null, null, null];
   s.orders[0] = { id: 90, slot: 'truck', needs: [{ c: 'toy', t: 2 }], reward: 9, xp: 2 };
   s.cells = s.cells.map(x => (x?.k === 'item' && x.c === 'toy' ? null : x));
-  s.cells[0] = item('crate', 5); s.cells[1] = item('power', 5); s.cells[2] = item('toy', 4);
+  s.cells[0] = item('crate', 6); s.cells[1] = item('power', 5); s.cells[2] = item('toy', 4);
   for (const i of [0, 1]) s = C.drop(s, i, bi).state;
   const r = C.drop(s, 2, bi); assert.ok(C.hasBot(r.state, 'crane'));
   assert.ok(r.events.some(e => e.type === 'newOrder'), 'the Toy Blocks-era order is replaced');
@@ -351,4 +351,44 @@ test('experiment model: robots add late-game moments and cut tapping (bot, not p
   assert.ok(avg(a, r => r.lateTapShare) < avg(n, r => r.lateTapShare), 'less tapping late');
   assert.ok(avg(a, r => (r.robots || []).length) >= 5, 'most robots built in 45 minutes');
   for (const r of a) { assert.ok(r.builds.rocket <= 34, `rocket ${r.builds.rocket}`); assert.ok(r.longestQuiet <= 3); assert.equal(r.stuck, 0); }
+});
+
+// ---------------------------------------------------------------- v0.9
+test('swapping a truck is free and brings a quicker job one merge away', () => {
+  let s = withBuilt(['toyshop']); s.cells = s.cells.map(x => (x?.k === 'item' ? null : x));
+  s.cells[0] = item('gear', 3); s.cells[1] = item('gear', 3);
+  const o = s.orders[0]; o.needs = [{ c: 'toy', t: 5 }];
+  const coins = s.coins, xp = s.xp;
+  const r = C.swapOrder(s, o.id); assert.ok(r.ok);
+  assert.equal(r.state.coins, coins); assert.equal(r.state.xp, xp, 'no penalty');
+  assert.equal(r.state.stats.swapped, 1);
+  const n = r.state.orders.find(x => x.slot === o.slot);
+  assert.notEqual(n.id, o.id); assert.deepEqual(n.needs, [{ c: 'gear', t: 4 }], 'the twin pair on the board makes the job');
+  assert.ok(n.reward > 0);
+  assert.ok(r.events.some(e => e.type === 'orderSwapped' && e.slot === o.slot));
+  assert.equal(C.swapOrder(s, 12345).ok, false);
+});
+
+test('a swapped order is always reachable, whatever the board holds', () => {
+  for (const ids of [[], ['toyshop'], ['toyshop', 'power', 'robot', 'machine']]) {
+    let s = withBuilt(ids); s.cells = s.cells.map(x => (x?.k === 'item' ? null : x));
+    for (let k = 0; k < 20; k++) { s = C.swapOrder(s, s.orders[k % s.orders.length].id).state; for (const o of s.orders) for (const n of o.needs) assert.ok(C.reachable(s, n), ids.join() + ' ' + JSON.stringify(n)); }
+  }
+});
+
+test('first robot: early brings the Workbench with the Power Station, late with the Robot Line, start at once', () => {
+  const at = (firstBot, n) => { let s = C.createState({ firstBot }); s.coins = 1e6; for (let k = 0; k < n * 2; k++) s = C.build(s).state; return C.bench(s) >= 0; };
+  assert.equal(at('early', 1), false); assert.equal(at('early', 2), true);
+  assert.equal(at('late', 2), false); assert.equal(at('late', 3), true);
+  assert.equal(at('start', 0), true);
+  let s = C.createState(); assert.equal(s.firstBot, 'early'); s.coins = 1e6; for (let k = 0; k < 3; k++) s = C.build(s).state;
+  const r = C.build(s); assert.ok(r.events.some(e => e.type === 'benchArrived'));
+  assert.ok(!r.state.built.includes('robot'), 'the Robot Line itself is still a later building');
+  s = r.state; s.coins = 1e6; for (let k = 0; k < 2; k++) s = C.build(s).state; assert.ok(s.built.includes('robot')); assert.equal(s.cells.filter(x => x?.k === 'bench').length, 1, 'never two Workbenches');
+});
+
+test('v0.8 saves keep their place: late Workbench, no swaps yet', () => {
+  let s = C.createState({ firstBot: 'late' }); const raw = JSON.parse(JSON.stringify(s)); delete raw.firstBot; delete raw.stats.swapped;
+  const v = C.validate(JSON.stringify(raw)); assert.ok(v); assert.equal(v.firstBot, 'late'); assert.equal(v.stats.swapped, 0);
+  assert.ok(C.OLD_SAVE_KEYS.includes('pocket-foundry-v8'));
 });

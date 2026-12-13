@@ -84,7 +84,16 @@ async function play(browser, name, opts, mode, url) {
   await p.waitForFunction(() => __pf5.state.robots.length === 1 && document.querySelector('.robotCard'), null, { timeout: 5000 });
   const card = await p.locator('.robotCard .card').boundingBox(); assert.ok(card.x >= 0 && card.x + card.width <= vp.width + 1 && card.y >= 0, `${name}: robot card on screen`);
   await p.locator('.robotCard').dispatchEvent('pointerdown');
-  await p.waitForFunction(() => document.querySelector('.bot[data-id="pup"]'), null, { timeout: 5000 });
+  await p.waitForFunction(() => document.querySelector('.bot[data-id="pup"]:not(.ghost)') && !document.querySelector('.bot.ghost'), null, { timeout: 8000 });
+  // v0.9: the new robot walks home while the island peeks open; it answers a tap with its own line
+  assert.ok(await p.evaluate(() => document.querySelector('#app').classList.contains('peek')), `${name}: the island opens for the new robot`);
+  await p.waitForTimeout(1500);
+  await p.locator('.bot[data-id="pup"]:not(.ghost)').dispatchEvent('click');
+  await p.waitForSelector('.say'); assert.match(await p.locator('.say').first().textContent(), /fetch/i);
+  const sayBox = await p.locator('.say').first().boundingBox(); assert.ok(sayBox.x >= 0 && sayBox.x + sayBox.width <= vp.width + 1, `${name}: robot speech on screen`);
+  const botBox = await p.locator('.bot[data-id="pup"]:not(.ghost)').boundingBox(); assert.ok(botBox.width >= 30, `${name}: robot big enough to tap (${botBox.width})`);
+  await p.evaluate(() => __pf5.peek(false)); await p.waitForTimeout(450);
+  assert.ok(!(await p.evaluate(() => document.querySelector('#app').classList.contains('peek'))));
   // the blueprint card opens on a tap of the Workbench and closes again
   const bench = (await S(p)).cells.findIndex(x => x?.k === 'bench');
   if (mode === 'drag') await p.locator(`.cell[data-i="${bench}"]`).click(); else await p.locator(`.cell[data-i="${bench}"]`).tap();
@@ -105,7 +114,7 @@ async function play(browser, name, opts, mode, url) {
     // the observer's export: the JSON holds a readable summary and the spawn experiment
     const data = await p.evaluate(() => __pf5.telemetry());
     assert.equal(data.summary.reached.spawnMode, 'pair'); assert.ok(data.summary.counts.tap >= 1 && data.summary.counts.merge >= 1);
-    assert.equal(await p.locator('.bookSheet .pt button').count(), 9, 'export + producer + engagement experiment buttons'); assert.equal(data.summary.reached.exp, 'assembly'); assert.deepEqual(data.summary.reached.robots, ['pup']);
+    assert.equal(await p.locator('.bookSheet .pt button').count(), 12, 'export + producer + engagement + first-robot experiment buttons'); assert.equal(data.summary.reached.exp, 'assembly'); assert.deepEqual(data.summary.reached.robots, ['pup']);
   }
   await p.locator('.bookSheet').dispatchEvent('pointerdown'); assert.equal(await p.locator('.bookSheet').count(), 0);
   await p.waitForTimeout(400);
@@ -113,8 +122,30 @@ async function play(browser, name, opts, mode, url) {
   await p.goto(url.replace('&reset', '')); await p.waitForSelector('.cell .pc');
   assert.equal(JSON.stringify((await S(p)).cells), snap, 'board survives reload');
   assert.equal(await p.locator('.layer[data-layer="bld-toyshop"]').count(), 1, 'the building is still there after reload');
-  assert.equal(await p.locator('.bot[data-id="pup"]').count(), 1, 'the robot is still on the island after reload');
+  assert.equal(await p.locator('.bot[data-id="pup"]:not(.ghost)').count(), 1, 'the robot is still on the island after reload');
+  // v0.9: a slow truck offers a free swap (two taps), the new order is quicker and nothing is lost
+  await p.evaluate(() => __pf5.set({ stats: { ...__pf5.state.stats, delivered: 3 } }));
+  await p.waitForSelector('.bubble.canSwap .swapBtn', { timeout: 8000 });
+  const pre = await S(p), slot = await p.locator('.bubble.canSwap').first().getAttribute('data-slot');
+  const sw = p.locator(`.bubble[data-slot="${slot}"] .swapBtn`);
+  await sw.dispatchEvent('click'); assert.ok(await p.locator(`.bubble[data-slot="${slot}"].armed`).count() === 1, 'first tap arms the swap'); assert.equal((await S(p)).stats.swapped, pre.stats.swapped);
+  await sw.dispatchEvent('click'); await p.waitForTimeout(300);
+  const after = await S(p); assert.equal(after.stats.swapped, pre.stats.swapped + 1); assert.equal(after.coins, pre.coins, 'swapping is free');
+  assert.notEqual(after.orders.find(o => o.slot === slot).id, pre.orders.find(o => o.slot === slot).id);
+  // v0.9: the sound button cycles music + sounds -> sounds only -> off -> back
+  const labels = []; for (let k = 0; k < 3; k++) { await p.locator('#mute').click(); labels.push(await p.locator('#mute').getAttribute('aria-label')); }
+  assert.deepEqual(labels, ['Sounds only', 'Sound off', 'Music and sounds']);
+  // v0.9: tap the island to peek; tap again to close
+  await p.locator('#world').click({ position: { x: 8, y: 60 } }); await p.waitForTimeout(450);
+  assert.ok(await p.evaluate(() => document.querySelector('#app').classList.contains('peek')), `${name}: island peek opens`);
+  const stg = await p.locator('#stage').boundingBox(); assert.ok(stg.width > (await p.locator('#app').boundingBox()).width * 1.1, `${name}: the island zooms in`);
+  await p.locator('#world').click({ position: { x: 8, y: 60 } }); await p.waitForTimeout(450);
+  assert.ok(!(await p.evaluate(() => document.querySelector('#app').classList.contains('peek'))));
   await p.screenshot({ path: `${OUT}/pf5-${name}.png` });
+  // v0.9: a v0.8 save (old key, no firstBot) keeps playing with its board
+  const v8 = await p.evaluate(() => { const s = JSON.parse(JSON.stringify(__pf5.state)); delete s.firstBot; delete s.stats.swapped; localStorage.setItem('pocket-foundry-v8', JSON.stringify(s)); localStorage.removeItem(__pf5.C.SAVE_KEY); Storage.prototype.setItem = () => {}; /* the leaving page must not save over it */ return JSON.stringify(s.cells); });
+  await p.goto(url.replace('&reset', '')); await p.waitForSelector('.cell .pc');
+  assert.equal(JSON.stringify((await S(p)).cells), v8, 'a v0.8 save loads'); assert.equal((await S(p)).firstBot, 'late');
   assert.deepEqual(errors, []);
   await ctx.close();
 }
@@ -122,12 +153,12 @@ async function play(browser, name, opts, mode, url) {
 (async () => {
   const browser = await chromium.launch();
   try {
-    const url = `${BASE}/v5/index.html?debug&seed=7&reset`;
+    const url = `${BASE}/v5/index.html?debug&swapAfter=2&seed=7&reset`;
     await play(browser, 'iphone13-touch', devices['iPhone 13'], 'tap', url.replace('debug', 'debug&playtest')); console.log('ok iPhone 13 touch (tap-tap merge, playtest export)');
     await play(browser, 'se320-touch', { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true }, 'tap', url); console.log('ok 320x568 touch');
     await play(browser, 'desktop-mouse', { viewport: { width: 1280, height: 800 } }, 'drag', url); console.log('ok desktop mouse drag');
     const file = resolve('dist/Pocket_Foundry_ToyFactory.html');
-    if (fs.existsSync(file)) { await play(browser, 'offline', { ...devices['Pixel 7'], offline: true }, 'tap', pathToFileURL(file).href + '?debug&seed=7&reset'); console.log('ok offline single file'); }
+    if (fs.existsSync(file)) { await play(browser, 'offline', { ...devices['Pixel 7'], offline: true }, 'tap', pathToFileURL(file).href + '?debug&swapAfter=2&seed=7&reset'); console.log('ok offline single file'); }
     else console.log('offline build missing, skipped');
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

@@ -6,9 +6,13 @@
 // building -> each building changes the board (new machine, new producer,
 // automation, upgrades, more trucks, sealed crates to discover).
 export const COLS = 7, ROWS = 9, N = COLS * ROWS, MAX_TIER = 7;
-export const VERSION = '0.8.0';
-export const SAVE_KEY = 'pocket-foundry-v8';
-export const OLD_SAVE_KEY = 'pocket-foundry-v7';
+export const VERSION = '0.9.0';
+export const SAVE_KEY = 'pocket-foundry-v9';
+export const OLD_SAVE_KEYS = ['pocket-foundry-v8', 'pocket-foundry-v7']; // older saves keep playing
+// First-robot experiment: 'start' = the Workbench is on the board from the first
+// second (the Pup's silhouette is the long goal), 'early' = it arrives with the
+// Power Station (building 2), 'late' = with the Robot Line (building 3, v0.8).
+export const FIRST_BOT = ['start', 'early', 'late'];
 // Deeper-engagement experiments (one per save, ?exp=...):
 //   assembly: a Workbench turns high-level parts into collectible robots, each with a perk (default)
 //   tools:    interactive board items (Wild Wrench, Surprise Capsule) instead of some gift crates
@@ -84,13 +88,15 @@ function parse(tok) {
   return box ? B(c, t) : I(c, t);
 }
 
-export function createState({ spawnMode = 'pair', seed = 12345, exp = 'assembly' } = {}) {
+const START_BENCH = 4 * COLS + 6; // right edge, middle row: in view, out of the opening pairs' way
+export function createState({ spawnMode = 'pair', seed = 12345, exp = 'assembly', firstBot = 'early' } = {}) {
   const s = {
-    v: 4, exp: EXPS.includes(exp) ? exp : 'assembly', robots: [], bp: 0, focus: null, choice: null, cells: LAYOUT.flat().map(parse), coins: 0, xp: 0, level: 1, seen: {}, gold: {}, built: [], framed: false, powered: false, robot: false,
+    v: 4, exp: EXPS.includes(exp) ? exp : 'assembly', firstBot: FIRST_BOT.includes(firstBot) ? firstBot : 'early', robots: [], bp: 0, focus: null, choice: null, cells: LAYOUT.flat().map(parse), coins: 0, xp: 0, level: 1, seen: {}, gold: {}, built: [], framed: false, powered: false, robot: false,
     spawnMode: SPAWN_MODES.includes(spawnMode) ? spawnMode : 'pair', orders: [], orderSeq: 0, seed,
-    stats: { merges: 0, manual: 0, spawns: 0, taps: 0, delivered: 0, specials: 0, reveals: 0, recycled: 0, toys: 0, robot: 0, gifts: 0, toyOrders: 0, golds: 0, milestones: 0, assembled: 0, slotted: 0, tools: 0, fetched: 0 }
+    stats: { merges: 0, manual: 0, spawns: 0, taps: 0, delivered: 0, specials: 0, reveals: 0, recycled: 0, toys: 0, robot: 0, gifts: 0, toyOrders: 0, golds: 0, milestones: 0, assembled: 0, slotted: 0, tools: 0, fetched: 0, swapped: 0 }
   };
   for (const x of s.cells) if (x?.k === 'item') s.seen[x.c + x.t] = true;
+  if (s.exp === 'assembly' && s.firstBot === 'start') s.cells[START_BENCH] = { k: 'bench', load: blueprint(s).needs.map(() => null) };
   // Scripted first orders, each exactly one merge away: two Hex Nuts make the
   // Bolt the truck wants; two Plank Bundles make the Crate the van wants.
   s.orders = [mkOrder(s, 'truck', [['gear', 2]], 6, 3), mkOrder(s, 'van', [['crate', 3]], 10, 4)];
@@ -340,6 +346,28 @@ function specialOrder(s, slot) {
   o.special = sp.id; o.name = sp.name; o.gift = Math.min(6, t + 1);
   return o;
 }
+// Swap a truck: free, no penalty. The new truck brings a quicker job, ideally one
+// merge away from parts already on the board. Long orders never trap the player.
+export function swapOrder(state, orderId) {
+  const o = state.orders.find(x => x.id === orderId);
+  if (!o) return fail(state, 'no_order');
+  const s = clone(state); s.stats.swapped++;
+  s.orders = s.orders.map(x => (x.id === orderId ? quickOrder(s, o.slot, o) : x));
+  return ok(s, [{ type: 'orderSwapped', slot: o.slot, old: o.id }]);
+}
+function quickOrder(s, slot, old) {
+  const chains = available(s), oldKey = old.needs.map(n => n.c + n.t).join();
+  // a part on the board with a twin: the order wants the merged result
+  const cand = [];
+  for (const x of s.cells) if (x?.k === 'item' && chains.includes(x.c) && x.t < (x.c === 'toy' ? TOY_MAX : ORDER_MAX) && x.t + 1 >= (x.c === 'toy' ? minToy(s) : 2)) {
+    const twins = s.cells.filter(y => y?.k === 'item' && y.c === x.c && y.t === x.t).length;
+    if (twins >= 2 && x.c + (x.t + 1) !== oldKey) cand.push([x.c, x.t + 1]);
+  }
+  let need = cand.length ? cand[Math.floor(rand(s) * cand.length)] : null;
+  if (!need) { const ps = parts(s), c = ps[Math.floor(rand(s) * ps.length)]; need = [c, Math.max(2, Math.min(reach(s, c), 1 + Math.floor(s.level / 4)))]; }
+  const units = value(need[1]) * (need[0] === 'toy' ? 2 : 1);
+  return mkOrder(s, slot, [need], Math.round(units * 3 + 2 + (need[0] === 'toy' ? 4 : 0)), Math.max(2, Math.round(units * 1.1)));
+}
 export function nextOrder(s, slot) {
   s.stats.orderCount = (s.stats.orderCount || 0) + 1;
   // every fourth order after the Toy Workshop is special (never two at once)
@@ -390,7 +418,9 @@ export function build(state) {
     // a powered press makes Spinning Tops and up, so waiting Toy Blocks orders become power orders
     s.orders = s.orders.map((o, k) => (k === s.orders.length - 1 || o.needs.some(n => n.c === 'toy' && n.t === 1)) ? (ev.push({ type: 'newOrder', slot: o.slot }), mkOrder(s, o.slot, [['power', 2]], 9, 4)) : o);
   }
-  if (p.id === 'robot') { s.robot = true; if (s.exp === 'assembly') place({ k: 'bench', load: blueprint(s).needs.map(() => null) }); }
+  // the Workbench lands with the Power Station (early) or the Robot Line (late)
+  if (p.id === (s.firstBot === 'late' ? 'robot' : 'power') && s.exp === 'assembly' && bench(s) < 0) { const at = place({ k: 'bench', load: blueprint(s).needs.map(() => null) }); if (at >= 0) ev.push({ type: 'benchArrived', at }); }
+  if (p.id === 'robot') s.robot = true;
   if (p.id === 'machine' && s.exp === 'focus') { s.choice = 'machine'; ev.push({ type: 'choose', what: 'machine' }); }
   else if (p.id === 'machine') s.cells.forEach((x, i) => { if (x?.k === 'gen') { x.lv = 2; ev.push({ type: 'upgraded', at: i }); } });
   if (p.id === 'warehouse') {
@@ -425,6 +455,8 @@ export function validate(raw) {
       Object.assign(s, { v: 4, exp: 'assembly', robots: [], bp: 0, focus: null, choice: null });
       const at = nearestEmpty(s, 31); if (s.built?.includes('robot') && at >= 0 && Array.isArray(s.cells)) s.cells[at] = { k: 'bench', load: blueprint(s).needs.map(() => null) };
     }
+    if (s && s.v === 4 && !s.firstBot) s.firstBot = 'late'; // a v0.8 save keeps its Robot Line Workbench
+    if (s?.stats && s.stats.swapped === undefined) s.stats.swapped = 0;
     if (!s || s.v !== 4 || !EXPS.includes(s.exp) || !Array.isArray(s.robots) || typeof s.gold !== 'object' || !Array.isArray(s.cells) || s.cells.length !== N || !Array.isArray(s.orders) || !Array.isArray(s.built)) return null;
     const tierOk = x => CHAINS[x.c] && Number.isInteger(x.t) && x.t >= 1 && x.t <= MAX_TIER;
     for (const x of s.cells) {
@@ -457,11 +489,11 @@ export function tip(state, n) {
 // golden part makes the robot golden. After the six robots, golden editions follow.
 export const BLUEPRINTS = [
   { id: 'pup', name: 'Clockwork Pup', needs: [['gear', 4], ['toy', 3]], perk: 'Fetches a bonus part after every delivery' },
-  { id: 'sorter', name: 'Sorter Bot', needs: [['gear', 5], ['crate', 4], ['power', 4]], perk: 'Robot Line merges strays up to level 3' },
-  { id: 'crane', name: 'Crane Bot', needs: [['crate', 5], ['power', 5], ['toy', 4]], perk: 'Producers never make level 1 parts' },
+  { id: 'sorter', name: 'Sorter Bot', needs: [['gear', 5], ['crate', 5], ['power', 4]], perk: 'Robot Line merges strays up to level 3' },
+  { id: 'crane', name: 'Crane Bot', needs: [['crate', 6], ['power', 5], ['toy', 4]], perk: 'Producers never make level 1 parts' },
   { id: 'courier', name: 'Courier Bot', needs: [['toy', 5], ['gear', 6], ['power', 5]], perk: 'Every order pays 25% more' },
   { id: 'lucky', name: 'Lucky Bot', needs: [['gear', 6], ['crate', 6], ['power', 6], ['toy', 5]], perk: 'Golden parts turn up twice as often' },
-  { id: 'titan', name: 'Titan Mech', needs: [['gear', 7], ['crate', 6], ['power', 6], ['toy', 6]], perk: 'Special orders come more often' }
+  { id: 'titan', name: 'Titan Mech', needs: [['gear', 6], ['crate', 6], ['power', 6], ['toy', 6]], perk: 'Special orders come more often' }
 ];
 export function blueprint(s) {
   const n = BLUEPRINTS.length, b = BLUEPRINTS[s.bp % n], gold = s.bp >= n;
