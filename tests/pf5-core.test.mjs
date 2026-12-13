@@ -3,47 +3,52 @@ import assert from 'node:assert/strict';
 import * as C from '../v5/core.mjs';
 import { simulate } from '../tools/pf5-pacing.mjs';
 
-const fresh = () => C.createState();
+// most tests start past the first sale (building is locked until then); `blank` is the true first second
+const blank = o => C.createState(o);
+const fresh = o => { const s = C.createState(o); s.stats.delivered = 1; return s; };
 const cell = (r, c) => r * C.COLS + c;
 const item = (c, t) => ({ k: 'item', c, t });
 // each building takes two payments: the frame, then the finished building
 const withBuilt = (ids, coins = 0) => { let s = fresh(); s.coins = 1e6; for (const id of ids) s = C.build(C.build(s).state).state; s.coins = coins; return s; };
 
-test('opening board: producers, boxes, and both first orders one merge away', () => {
-  const s = fresh();
-  assert.equal(s.cells.length, 63);
-  assert.ok(C.validate(JSON.stringify(s)));
-  for (const o of s.orders) assert.equal(C.orderCells(s, o), null, 'no order is pre-filled');
-  const r = C.drop(s, cell(0, 5), cell(1, 5)); // two Hex Nuts
-  assert.ok(r.ok); assert.deepEqual(r.state.cells[cell(1, 5)], item('gear', 2));
-  assert.ok(C.orderCells(r.state, r.state.orders[0]), 'truck order now ready');
-  const v = C.drop(s, cell(1, 1), cell(1, 2));
-  assert.ok(C.orderCells(v.state, v.state.orders[1]), 'van order ready after one merge');
+test('opening: one producer, one truck, nothing else to figure out', () => {
+  const s = blank();
+  assert.equal(s.cells.length, 63); assert.ok(C.validate(JSON.stringify(s)));
+  assert.deepEqual(s.cells.filter(Boolean), [{ k: 'gen', g: 'toolbox', lv: 1 }]); assert.equal(s.cells[C.START_GEN].g, 'toolbox');
+  assert.deepEqual(C.slotsFor(s), ['truck']); assert.equal(s.orders.length, 1);
+  assert.deepEqual(s.orders[0].needs, [{ c: 'gear', t: 2 }]); assert.equal(s.orders[0].reward, 12);
+  assert.equal(s.coins, C.START_COINS); assert.equal(C.build(s).reason, 'sellFirst', 'expanding needs the first sale');
 });
 
-test('merge reveals adjacent mystery boxes; a discovery pays once', () => {
-  const s = fresh();
-  const r = C.drop(s, cell(0, 5), cell(1, 5));
-  assert.ok(r.events.some(e => e.type === 'revealed'), 'box at (1,4) opens');
-  assert.equal(r.state.cells[cell(1, 4)].k, 'item');
-  const d = r.events.find(e => e.type === 'discovered' && e.c === 'gear' && e.t === 2);
-  assert.ok(d); assert.equal(d.coins, 2); assert.equal(r.state.coins, C.START_COINS + 2);
-  const again = C.drop(r.state, cell(5, 1), cell(5, 5));
-  assert.ok(!again.events.some(e => e.type === 'discovered' && e.c === 'gear' && e.t === 2), 'only the first Bolt is a discovery');
+test('the first loop: buy a pair, merge it, sell it, see the profit', () => {
+  let s = blank(); s.seed = 4;
+  assert.equal(C.build(s).reason, 'sellFirst', 'nothing to build before the first sale');
+  const r = C.spawn(s, C.START_GEN); assert.ok(r.ok); s = r.state;
+  assert.equal(s.coins, C.START_COINS - C.PAIR_COST[1], 'the pair cost 6; discoveries pay nothing');
+  const [a, b] = r.events.filter(e => e.type === 'spawned').map(e => e.to);
+  assert.equal(s.cells[a].t, 1, 'the very first pair always needs its merge');
+  assert.equal(s.cells[a].v, C.PAIR_COST[1] / 2, 'each part remembers what it cost');
+  s = C.drop(s, a, b).state; assert.equal(s.cells[b].v, C.PAIR_COST[1], 'a merge adds up the cost');
+  const d = C.deliver(s, s.orders[0].id); assert.ok(d.ok);
+  const ev = d.events.find(e => e.type === 'delivered');
+  assert.equal(ev.cost, 6); assert.equal(ev.profit, 6);
+  assert.equal(d.state.coins, s.coins + 12);
+  const f = C.build(d.state); assert.ok(f.ok, 'the first sale pays for the first frame');
+  assert.ok(f.state.coins >= C.PAIR_COST[1], 'and still leaves a pair to buy');
 });
 
 test('move, swap, refuse boxes and max tier; producers can be moved', () => {
-  let s = fresh();
-  assert.equal(C.drop(s, cell(0, 0), cell(0, 2)).events[0].type, 'moved');
-  assert.equal(C.drop(s, cell(0, 0), cell(0, 5)).events[0].type, 'swapped');
-  assert.equal(C.drop(s, cell(0, 0), cell(0, 3)).reason, 'boxed');
-  assert.equal(C.drop(s, cell(3, 2), cell(2, 2)).events[0].type, 'moved');
+  let s = fresh(); s.cells[0] = item('gear', 1); s.cells[5] = item('crate', 1); s.cells[3] = { k: 'box', c: 'gear', t: 1 };
+  assert.equal(C.drop(s, 0, 2).events[0].type, 'moved');
+  assert.equal(C.drop(s, 0, 5).events[0].type, 'swapped');
+  assert.equal(C.drop(s, 0, 3).reason, 'boxed');
+  assert.equal(C.drop(s, C.START_GEN, C.START_GEN - C.COLS).events[0].type, 'moved');
   s.cells[0] = item('gear', 7); s.cells[1] = item('gear', 7);
   assert.equal(C.drop(s, 0, 1).reason, 'max');
 });
 
 test('producer spawns a matching pair into the nearest empty cells; a full board refuses', () => {
-  const s = fresh(); const g = cell(3, 2);
+  const s = fresh(); const g = C.START_GEN;
   assert.equal(s.spawnMode, 'pair');
   const r = C.spawn(s, g); assert.ok(r.ok);
   const sp = r.events.filter(e => e.type === 'spawned'); assert.equal(sp.length, 2);
@@ -55,34 +60,36 @@ test('producer spawns a matching pair into the nearest empty cells; a full board
 });
 
 test('delivery pays, levels up, drops a gift crate that opens on tap', () => {
-  let s = fresh();
-  s = C.drop(s, cell(0, 5), cell(1, 5)).state;
-  s = C.drop(s, cell(1, 1), cell(1, 2)).state;
-  const c0 = s.coins;
+  let s = fresh(); s.cells[0] = item('gear', 2);
   let r = C.deliver(s, s.orders[0].id); assert.ok(r.ok); s = r.state;
-  assert.equal(s.coins, c0 + 9, 'a Bolt pays 2 x 3.5 + 2');
-  r = C.deliver(s, s.orders.find(o => o.slot === 'van').id); s = r.state;
+  assert.equal(s.coins, C.START_COINS + 12); assert.equal(s.orders.length, 1, 'still one truck');
+  s = C.build(s).state; assert.deepEqual(C.slotsFor(s), ['truck', 'van']);
+  const van = s.orders.find(o => o.slot === 'van'); s.cells[1] = item('crate', 2);
+  r = C.deliver(s, van.id); s = r.state;
   assert.equal(s.level, 2);
   const g = r.events.find(e => e.type === 'gift'); assert.ok(g, 'level-up gift');
   assert.equal(s.cells[g.at].k, 'gift');
-  assert.equal(C.drop(s, cell(0, 0), g.at).reason, 'boxed', 'gifts are sealed until tapped');
+  s.cells[2] = item('gear', 1); assert.equal(C.drop(s, 2, g.at).reason, 'boxed', 'gifts are sealed until tapped');
   const o = C.open(s, g.at); assert.ok(o.ok); assert.equal(o.state.cells[g.at].k, 'item');
   assert.equal(s.orders.length, 2);
   assert.ok(C.validate(JSON.stringify(o.state)));
 });
 
-test('building is two steps: the frame (with a crew gift), then the building; the Toy Workshop places the press', () => {
+test('Toy Workshop: the frame brings the Sawmill and the van, the workshop brings the press, a starter toy and a toy order', () => {
   const s = fresh();
   assert.equal(C.nextProject(s).id, 'toyshop');
   s.coins = 0; assert.equal(C.build(s).reason, 'coins');
   s.coins = C.PROJECTS[0].cost + 5;
   const f = C.build(s); assert.ok(f.ok);
   assert.ok(f.events.some(e => e.type === 'framed')); assert.ok(f.state.framed); assert.deepEqual(f.state.built, []);
-  const gift = f.events.find(e => e.type === 'gift' && e.why === 'frame'); assert.ok(gift); assert.equal(f.state.cells[gift.at].k, 'gift');
+  const saw = f.events.find(e => e.type === 'placed' && e.why === 'sawmill'); assert.equal(f.state.cells[saw.at].g, 'lumber');
+  assert.ok(f.state.orders.some(o => o.slot === 'van' && o.needs[0].c === 'crate'), 'a wood order for the new producer');
   assert.equal(C.stepCost(s) + C.stepCost(f.state), C.PROJECTS[0].cost, 'the two steps add up to the price');
   const r = C.build(f.state); assert.ok(r.ok);
   assert.equal(r.state.coins, 5); assert.deepEqual(r.state.built, ['toyshop']); assert.equal(r.state.framed, false);
-  const p = r.events.find(e => e.type === 'placed'); assert.equal(r.state.cells[p.at].k, 'mach');
+  const p = C.press(r.state); assert.ok(p >= 0);
+  assert.ok(r.state.cells.some(x => x?.k === 'item' && x.c === 'gear' && x.t === 1) && r.state.cells.some(x => x?.k === 'item' && x.c === 'crate' && x.t === 1), 'a nut and a plank beside the press');
+  assert.ok(r.state.orders.some(o => o.needs.some(n => n.c === 'toy' && n.t === 1)), 'a Toy Blocks order: one press away');
   assert.equal(C.nextProject(r.state).id, 'power');
   const full = structuredClone(fresh()); full.coins = 999; full.cells = full.cells.map(x => x ?? item('crate', 1));
   assert.equal(C.build(full).reason, 'full');
@@ -100,16 +107,16 @@ test('Toy Press: one metal part + one wood part make a toy; the first toy order 
   assert.deepEqual(s.cells[out.to], item('toy', 2), 'toy tier = the lower input tier');
   assert.deepEqual(s.cells[p].load, { gear: 0, crate: 0 });
   // the next order after the workshop asks for Toy Blocks
-  let t = withBuilt(['toyshop']); t.cells[0] = item('gear', 2); t.cells[1] = item('gear', 2);
-  t = C.drop(t, 0, 1).state; t.cells[cell(0, 5)] = item('gear', 2);
-  const o = t.orders.find(x => C.orderCells(t, x));
-  if (o) { const d = C.deliver(t, o.id).state; assert.ok(d.orders.some(x => x.needs.some(n => n.c === 'toy' && n.t === 1))); }
+  // the toy that comes out remembers what its parts cost
+  let t = withBuilt(['toyshop']); const tp = C.press(t); t.cells[0] = { ...item('gear', 1), v: 3 }; t.cells[1] = { ...item('crate', 1), v: 3 };
+  const pr = C.drop(C.drop(t, 0, tp).state, 1, tp); const toy = pr.events.find(e => e.type === 'pressed'); assert.equal(pr.state.cells[toy.to].v, 6);
 });
 
-test('Power Station: charger + power boxes, powered press, power orders, no Toy Blocks orders', () => {
+test('Power Station: charger with its first pair, powered press, power orders, no Toy Blocks orders', () => {
   const s = withBuilt(['toyshop', 'power']);
   assert.ok(s.cells.some(x => x?.k === 'gen' && x.g === 'charger'));
-  assert.equal(s.cells.filter(x => x?.k === 'box' && x.c === 'power').length >= 2, true);
+  assert.equal(s.cells.filter(x => x?.k === 'item' && x.c === 'power' && x.t === 1).length, 2, 'two Copper Spools: one merge from a Battery');
+  assert.ok(!s.cells.some(x => x?.k === 'box'), 'no sealed boxes in the first minutes');
   assert.ok(s.powered); assert.ok(s.orders.some(o => o.needs.some(n => n.c === 'power')));
   let t = structuredClone(s); const p = C.press(t); t.cells[0] = item('gear', 1); t.cells[1] = item('crate', 1);
   t = C.drop(C.drop(t, 0, p).state, 1, p).state;
@@ -182,9 +189,9 @@ test('special orders: a named mix of chains in every few orders, paying a big gi
 });
 
 test('golden parts: merges keep the gold, deliveries pay double, first finds are announced', () => {
-  const s = fresh(); s.cells[cell(0, 5)] = { ...item('gear', 1), g: 1 };
-  const r = C.drop(s, cell(0, 5), cell(1, 5));
-  assert.equal(r.state.cells[cell(1, 5)].g, 1);
+  const s = fresh(); s.cells[0] = { ...item('gear', 1), g: 1 }; s.cells[1] = item('gear', 1);
+  const r = C.drop(s, 0, 1);
+  assert.equal(r.state.cells[1].g, 1);
   assert.ok(r.events.some(e => e.type === 'goldFound' && e.c === 'gear' && e.t === 2));
   const d = C.deliver(r.state, r.state.orders[0].id); assert.ok(d.ok);
   const ev = d.events.find(e => e.type === 'delivered'); assert.equal(ev.golds, 1); assert.equal(ev.bonus, r.state.orders[0].reward);
@@ -195,9 +202,9 @@ test('collection milestones drop gifts; an old burst-mode save becomes a pair pr
   let s = fresh(); const before = Object.keys(s.seen).length;
   for (const c of ['gear', 'crate']) for (let t = 2; t <= 5; t++) { s.cells[0] = item(c, t - 1); s.cells[1] = item(c, t - 1); s = C.drop(s, 0, 1).state; }
   assert.ok(Object.keys(s.seen).length >= 8 && s.stats.milestones >= 1, `${before} -> ${Object.keys(s.seen).length}`);
-  const old = fresh(); old.spawnMode = 'burst'; old.cells[cell(3, 2)].spent = 2; delete old.debt;
-  const v = C.validate(JSON.stringify(old)); assert.equal(v.spawnMode, 'pair'); assert.equal(v.debt, 0); assert.equal(v.cells[cell(3, 2)].spent, undefined);
-  const r = C.spawn(v, cell(3, 2)); assert.equal(r.events.filter(e => e.type === 'spawned').length, 2);
+  const old = fresh(); old.spawnMode = 'burst'; old.cells[C.START_GEN].spent = 2; delete old.debt;
+  const v = C.validate(JSON.stringify(old)); assert.equal(v.spawnMode, 'pair'); assert.equal(v.debt, 0); assert.equal(v.cells[C.START_GEN].spent, undefined);
+  const r = C.spawn(v, C.START_GEN); assert.equal(r.events.filter(e => e.type === 'spawned').length, 2);
 });
 
 test('combo tip is small and capped', () => {
@@ -235,7 +242,7 @@ test('pacing model: the factory grows across the first 30 minutes without stalls
   assert.equal(r.stuck, 0, 'the bot never ran out of useful moves');
   assert.ok(r.builds.toyshop <= 2, `first building in the first two minutes (${r.builds.toyshop})`);
   assert.ok(r.builds.power <= 5, `power by five minutes (${r.builds.power})`);
-  assert.ok(r.builds.robot <= 10, `automation by ten minutes (${r.builds.robot})`);
+  assert.ok(r.builds.robot <= 13, `automation by about twelve minutes (${r.builds.robot})`);
   assert.ok(r.builds.rocket && r.builds.rocket <= 34, `factory finished in about half an hour (${r.builds.rocket})`);
   assert.ok(r.builds.machine >= 9, 'not everything arrives at once');
   assert.ok(r.spawnStreak <= 6, `no long runs of tapping only (${r.spawnStreak})`);
@@ -257,7 +264,7 @@ test('orders stay reachable: never above level 5 (toys 5), never far above your 
 });
 
 test('Workbench: the Robot Line places it (assembly only); parts slot in; a robot is assembled with a perk', () => {
-  for (const exp of ['tools', 'focus', 'none']) { let s = C.createState({ exp }); s.coins = 1e6; for (let k = 0; k < 6; k++) s = C.build(s).state; assert.equal(C.bench(s), -1, exp); }
+  for (const exp of ['tools', 'focus', 'none']) { let s = fresh({ exp }); s.coins = 1e6; for (let k = 0; k < 6; k++) s = C.build(s).state; assert.equal(C.bench(s), -1, exp); }
   let s = withBuilt(['toyshop', 'power', 'robot']); const bi = C.bench(s); assert.ok(bi >= 0);
   assert.equal(C.blueprint(s).id, 'pup');
   s.cells[0] = item('crate', 4); assert.equal(C.drop(s, 0, bi).reason, 'wrong_bench', 'a part the blueprint does not want is refused');
@@ -315,7 +322,7 @@ test('after six robots, golden editions ask for one golden part', () => {
 });
 
 test('tools experiment: level-ups bring a Wild Wrench or a Surprise Capsule', () => {
-  let s = C.createState({ exp: 'tools' }); s.xp = C.LEVEL_XP[3]; s.cells[0] = item('gear', 2); s.orders[0].needs = [{ c: 'gear', t: 2 }];
+  let s = fresh({ exp: 'tools' }); s.xp = C.LEVEL_XP[3]; s.cells[0] = item('gear', 2); s.orders[0].needs = [{ c: 'gear', t: 2 }];
   const r = C.deliver(s, s.orders[0].id); assert.ok(r.events.some(e => e.type === 'tool'));
   const w = { ...fresh(), cells: fresh().cells.slice() }; w.cells[0] = { k: 'tool', tool: 'wrench' }; w.cells[1] = item('crate', 3);
   const q = C.drop(w, 0, 1); assert.ok(q.ok); assert.deepEqual(q.state.cells[1], item('crate', 4)); assert.equal(q.state.cells[0], null);
@@ -324,7 +331,7 @@ test('tools experiment: level-ups bring a Wild Wrench or a Surprise Capsule', ()
 });
 
 test('focus experiment: the Machine Shop asks for a line; each pick changes the board', () => {
-  let s = C.createState({ exp: 'focus' }); s.coins = 1e6; for (let k = 0; k < 8; k++) s = C.build(s).state;
+  let s = fresh({ exp: 'focus' }); s.coins = 1e6; for (let k = 0; k < 8; k++) s = C.build(s).state;
   assert.equal(s.choice, 'machine'); assert.ok(s.cells.filter(x => x?.k === 'gen').every(x => x.lv === 1), 'no automatic upgrade');
   const parts = C.choose(s, 'parts').state; assert.ok(parts.cells.filter(x => x?.k === 'gen').every(x => x.lv === 3)); assert.equal(C.minToy(parts), 3);
   const toys = C.choose(s, 'toys').state; const p = C.press(toys); toys.cells[0] = item('gear', 2); toys.cells[1] = item('crate', 2);
@@ -371,18 +378,18 @@ test('a swapped order is always reachable, whatever the board holds', () => {
 });
 
 test('first robot: early brings the Workbench with the Power Station, late with the Robot Line, start at once', () => {
-  const at = (firstBot, n) => { let s = C.createState({ firstBot }); s.coins = 1e6; for (let k = 0; k < n * 2; k++) s = C.build(s).state; return C.bench(s) >= 0; };
+  const at = (firstBot, n) => { let s = fresh({ firstBot }); s.coins = 1e6; for (let k = 0; k < n * 2; k++) s = C.build(s).state; return C.bench(s) >= 0; };
   assert.equal(at('early', 1), false); assert.equal(at('early', 2), true);
   assert.equal(at('late', 2), false); assert.equal(at('late', 3), true);
   assert.equal(at('start', 0), true);
-  let s = C.createState(); assert.equal(s.firstBot, 'early'); s.coins = 1e6; for (let k = 0; k < 3; k++) s = C.build(s).state;
+  let s = fresh(); assert.equal(s.firstBot, 'early'); s.coins = 1e6; for (let k = 0; k < 3; k++) s = C.build(s).state;
   const r = C.build(s); assert.ok(r.events.some(e => e.type === 'benchArrived'));
   assert.ok(!r.state.built.includes('robot'), 'the Robot Line itself is still a later building');
   s = r.state; s.coins = 1e6; for (let k = 0; k < 2; k++) s = C.build(s).state; assert.ok(s.built.includes('robot')); assert.equal(s.cells.filter(x => x?.k === 'bench').length, 1, 'never two Workbenches');
 });
 
 test('v0.8 saves keep their place: late Workbench, no swaps yet', () => {
-  let s = C.createState({ firstBot: 'late' }); const raw = JSON.parse(JSON.stringify(s)); delete raw.firstBot; delete raw.stats.swapped;
+  let s = fresh({ firstBot: 'late' }); const raw = JSON.parse(JSON.stringify(s)); delete raw.firstBot; delete raw.stats.swapped;
   const v = C.validate(JSON.stringify(raw)); assert.ok(v); assert.equal(v.firstBot, 'late'); assert.equal(v.stats.swapped, 0);
   assert.ok(C.OLD_SAVE_KEYS.includes('pocket-foundry-v8'));
 });
@@ -390,18 +397,18 @@ test('v0.8 saves keep their place: late Workbench, no swaps yet', () => {
 // ---------------------------------------------------------------- v0.9.3: the coin economy
 const gensOf = s => s.cells.map((x, i) => (x?.k === 'gen' ? i : -1)).filter(i => i >= 0);
 test('a pair costs coins: the price is known before the tap, and a broke player with moves left is refused', () => {
-  let s = fresh(); const g = cell(3, 2);
+  let s = fresh(); const g = C.START_GEN;
   assert.equal(s.coins, C.START_COINS); assert.equal(C.pairCost(s, g), C.PAIR_COST[1]);
   const r = C.spawn(s, g); assert.ok(r.ok);
   const found = r.events.filter(e => e.type === 'discovered').reduce((n, e) => n + e.coins, 0);
   assert.equal(r.state.coins, s.coins - C.PAIR_COST[1] + found); assert.ok(r.events.some(e => e.type === 'paid' && e.cost === C.PAIR_COST[1]));
-  s = structuredClone(s); s.coins = C.PAIR_COST[1] - 1;
-  const no = C.spawn(s, g); assert.equal(no.ok, false); assert.equal(no.reason, 'coins', 'the opening board still has merges, so no credit');
+  s = structuredClone(s); s.coins = C.PAIR_COST[1] - 1; s.cells[0] = item('gear', 1); s.cells[1] = item('gear', 1);
+  const no = C.spawn(s, g); assert.equal(no.ok, false); assert.equal(no.reason, 'coins', 'a merge is left, so no credit');
   assert.equal(C.creditFor(s, g), null);
 });
 
 test('supplier credit: only when broke and stuck; it fronts what an order needs and half of each delivery repays it', () => {
-  let s = fresh(); s.coins = 3;
+  let s = fresh(); s.coins = 3; s.van = true; s.cells[C.SAWMILL_AT] = { k: 'gen', g: 'lumber', lv: 1 };
   s.cells = s.cells.map(x => (x?.k === 'gen' ? x : null)); // nothing to merge, sell or open
   s.orders = [{ id: 1, slot: 'truck', needs: [{ c: 'gear', t: 3 }], reward: 18, xp: 3 }, { id: 2, slot: 'van', needs: [{ c: 'crate', t: 2 }], reward: 9, xp: 2 }];
   assert.ok(C.stuck(s));
@@ -439,14 +446,14 @@ test('credit for a toy order: the kit is the two press inputs, so one press make
 
 test('out of coins with parts in hand: a swapped truck buys a part you already have (no credit)', () => {
   const s = fresh(); s.coins = 0; s.cells = s.cells.map(x => (x?.k === 'gen' ? x : null)); s.cells[0] = item('gear', 3); s.cells[1] = item('crate', 4);
-  assert.ok(C.stuck(s)); assert.equal(C.creditFor(s, cell(3, 2)), null, 'sell first, borrow last');
+  assert.ok(C.stuck(s)); assert.equal(C.creditFor(s, C.START_GEN), null, 'sell first, borrow last');
   const r = C.swapOrder(s, s.orders[0].id); const o = r.state.orders.find(x => x.buyer);
   assert.ok(o); assert.deepEqual(o.needs, [{ c: 'gear', t: 3 }], 'the cheapest part on the board');
   assert.ok(C.deliver(r.state, o.id).state.coins >= C.PAIR_COST[1], 'enough to produce again');
 });
 
 test('producer upgrades: bought with coins, level 2 any time, level 3 after the Machine Shop; each level costs less per part', () => {
-  let s = fresh(); const g = cell(3, 2);
+  let s = fresh(); const g = C.START_GEN;
   assert.equal(C.upgradeCost(s, g), C.UPGRADE_COST[2]);
   assert.equal(C.upgrade(s, g).reason, 'coins');
   s.coins = 1000; const u = C.upgrade(s, g); assert.ok(u.ok); assert.equal(u.state.cells[g].lv, 2); assert.equal(u.state.coins, 1000 - C.UPGRADE_COST[2]);
@@ -497,10 +504,10 @@ for (const seed of [3, 11, 29]) test(`careless play never softlocks: there is al
   assert.ok(credits < 40 && s.debt < 200, `credit is a net, not a way of life (${credits} credits, tab ${s.debt})`);
 });
 
-test('the opening is affordable: no credit in the first two minutes, money for the Toy Workshop within a minute (bot)', () => {
+test('the opening is affordable: no credit in the first two minutes, the Toy Workshop within about a minute and a half (bot)', () => {
   for (const seed of [12345, 777, 4242, 99]) {
     const r = simulate({ minutes: 6, seed });
     assert.ok(!(r.creditAt || []).some(t => t < 2), `credit at ${r.creditAt}`);
-    assert.ok(r.builds.toyshop <= 1.2, `toyshop ${r.builds.toyshop}`);
+    assert.ok(r.builds.toyshop <= 1.5, `toyshop ${r.builds.toyshop}`);
   }
 });
