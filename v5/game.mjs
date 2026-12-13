@@ -25,7 +25,7 @@ if (!['all', 'sfx', 'off'].includes(prefs.sound)) prefs.sound = prefs.muted ? 'o
 const applySound = () => { setMuted(prefs.sound === 'off'); setMusic(prefs.sound === 'all'); };
 applySound(); setHaptics(true);
 function load() {
-  if (params.has('reset')) { localStorage.removeItem(C.SAVE_KEY); for (const k of ['pf7-telemetry', 'pf8-telemetry', 'pf9-telemetry']) localStorage.removeItem(k); }
+  if (params.has('reset')) { localStorage.removeItem(C.SAVE_KEY); for (const k of ['pf7-telemetry', 'pf8-telemetry', 'pf9-telemetry', 'pf10-told']) localStorage.removeItem(k); }
   // one economy (v0.9.3): every new factory is the same game; older saves keep playing
   let saved = C.validate(localStorage.getItem(C.SAVE_KEY));
   if (!saved && !params.has('reset')) for (const k of C.OLD_SAVE_KEYS) { saved = C.validate(localStorage.getItem(k)); if (saved) break; }
@@ -112,10 +112,10 @@ function renderCell(i, cls) {
   // high levels are alive: they breathe, shine and (at the top) sparkle
   if (x?.k === 'item' && x.t >= 5) d.classList.add('t' + x.t);
   if (x) { d.classList.add(x.k); if (x.k === 'box' && x.hp > 1) d.classList.add('iron'); if (x.g && (x.k === 'item' || x.k === 'gift')) d.classList.add('gold'); }
-  // producers wear their price: what the next pair costs, before you tap
-  let tag = d.querySelector('.price');
-  if (x?.k === 'gen') { if (!tag) { tag = document.createElement('span'); tag.className = 'price'; d.appendChild(tag); } }
-  else { tag?.remove(); d.querySelector('.upg')?.remove(); d.classList.remove('poor', 'credit'); }
+  // producers wear their hopper (pairs left, or the refill price) and the part they want next
+  let tag = d.querySelector('.hop');
+  if (x?.k === 'gen') { if (!tag) { tag = document.createElement('span'); tag.className = 'hop'; d.appendChild(tag); } }
+  else { tag?.remove(); for (const k of ['.upg', '.lvMark', '.armMark']) d.querySelector(k)?.remove(); d.classList.remove('poor', 'empty', 'free'); delete d.dataset.lv; }
   setArt(i, artOf(x), cls);
   let slots = d.querySelector('.slots');
   if (x?.k === 'mach') {
@@ -136,19 +136,37 @@ function renderCell(i, cls) {
   if (x) d.setAttribute('aria-label', nameOf(x)); else d.removeAttribute('aria-label');
   if (x?.k === 'gen') genTag(i);
 }
-// The price tag and the upgrade badge follow the coins: dim when you cannot pay,
-// "Credit" when the supplier will front what an order needs, a badge when an upgrade is affordable.
+// A producer shows what it can do right now: pips for the pairs left in its hopper
+// (or the refill price when it is empty), the part it takes to learn its next
+// ability (glowing when you have one), stars for its level and, once it is
+// Self-Loading, the robot arm that refills it.
 function genTag(i) {
-  const d = cells[i], x = state.cells[i], tag = d.querySelector('.price'); if (!tag) return;
-  const cost = C.pairCost(state, i), cr = state.coins < cost ? C.creditFor(state, i) : null, poor = state.coins < cost && !cr;
-  const html = cr ? 'Credit' : `<img src="${ART('world-coin')}" alt="">${cost}`;
+  const d = cells[i], x = state.cells[i], tag = d.querySelector('.hop'); if (!tag || x?.k !== 'gen') return;
+  const cap = C.HOPPER[x.lv], n = x.n, empty = n <= 0, cost = C.refillCost(state, i);
+  const free = C.rescue(state, i), poor = empty && state.coins < cost && !free;
+  const html = !empty ? '<i class="on"></i>'.repeat(n) + '<i></i>'.repeat(Math.max(0, cap - n)) : free ? '<b>Free refill</b>' : `<b>↻</b><img src="${ART('world-coin')}" alt="">${cost}`;
   if (tag.dataset.h !== html) { tag.innerHTML = html; tag.dataset.h = html; }
-  d.classList.toggle('poor', poor); d.classList.toggle('credit', !!cr);
-  const up = C.upgradeCost(state, i), show = !!up && state.coins >= up && state.built.includes('power'); let u = d.querySelector('.upg');
-  if (show && !u) { u = document.createElement('span'); u.className = 'upg'; u.innerHTML = '<b>▲</b>'; d.appendChild(u); }
-  else if (!show && u) u.remove();
-  d.setAttribute('aria-label', `${nameOf(x)} level ${x.lv}: ${cr ? 'parts on credit' : `a pair for ${cost} coins`}${show ? `, upgrade for ${up}` : ''}`);
+  tag.classList.toggle('pips', !empty); tag.classList.toggle('big', cap > 3);
+  d.classList.toggle('empty', empty); d.classList.toggle('poor', poor); d.classList.toggle('free', free);
+  // the next ability: the part to drop on it
+  const need = C.upgradeNeed(state, i); let u = d.querySelector('.upg');
+  if (need && !u) { u = document.createElement('span'); u.className = 'upg'; u.innerHTML = '<img alt=""><b>▲</b>'; d.appendChild(u); }
+  else if (!need && u) { u.remove(); u = null; }
+  if (u) {
+    const src = ART(need.c + need.t), im = u.querySelector('img'); if (im.dataset.k !== src) { im.src = src; im.dataset.k = src; }
+    const ready = state.cells.some(y => C.fitsMachine(state, y, i)); u.classList.toggle('ready', ready);
+    // the first time you hold a part that would teach this machine something, say what (once per ability)
+    const key = x.g + need.lv;
+    if (ready && state.stats.upgrades && !told.has(key) && !building && !delivering) { told.add(key); localStorage.setItem('pf10-told', [...told].join()); setTimeout(() => upgInfo(i), 600); }
+  }
+  if (d.dataset.lv !== String(x.lv)) {
+    d.dataset.lv = x.lv; d.querySelector('.lvMark')?.remove(); d.querySelector('.armMark')?.remove();
+    if (x.lv >= 2) { const m = document.createElement('span'); m.className = 'lvMark'; m.textContent = '★'.repeat(x.lv - 1); d.appendChild(m); }
+    if (x.lv >= 4) { const a = document.createElement('img'); a.className = 'armMark'; a.alt = ''; a.src = ART('mach-arm'); d.insertBefore(a, d.firstChild); }
+  }
+  d.setAttribute('aria-label', `${nameOf(x)}, level ${x.lv} ${C.MACHINE[x.lv].name}: ${empty ? (free ? 'free refill' : `refill for ${cost} coins`) : `${n} of ${cap} pairs left`}${need ? `. Drop a ${C.itemName(need.c, need.t)} on it: ${C.MACHINE[need.lv].name}` : ''}`);
 }
+const told = new Set((localStorage.getItem('pf10-told') || '').split(',').filter(Boolean));
 function renderGens() { state.cells.forEach((x, i) => { if (x?.k === 'gen') genTag(i); }); }
 function renderBoard() { for (let i = 0; i < C.N; i++) renderCell(i); markWants(); }
 function markWants() {
@@ -173,7 +191,6 @@ function renderHud(animate) {
   const lo = C.LEVEL_XP[state.level - 1] ?? 0, hi = C.LEVEL_XP[state.level] ?? lo + 300;
   $('xpFill').style.width = Math.min(100, (state.xp - lo) / (hi - lo) * 100) + '%';
   if (!animate) { shownCoins = state.coins; $('coins').textContent = shownCoins; }
-  const tab = $('tab'); tab.hidden = !state.debt; if (state.debt) tab.textContent = '−' + state.debt;
   renderGens();
   $('mute').classList.toggle('off', prefs.sound === 'off'); $('mute').classList.toggle('music', prefs.sound === 'all');
   $('mute').setAttribute('aria-label', SOUND_LABEL[prefs.sound]);
@@ -249,16 +266,23 @@ function renderSign() {
   signEl.classList.toggle('ready', ready);
   dodgeSign();
 }
-// The first minutes teach one loop, one step at a time: produce, merge, sell, expand,
-// then the press. The step is read from the board, never stored, so it cannot get stuck.
+// The first minutes teach one loop, one step at a time: make, merge, put the part
+// back into the machine (it gets stronger), make another and sell it, then build.
+// The step is read from the board, never stored, so it cannot get stuck.
 function lesson() {
-  const s = state, ready = s.orders.find(o => C.orderCells(s, o));
+  const s = state, ready = s.orders.find(o => C.orderCells(s, o)), g0 = s.cells.findIndex(x => x?.k === 'gen');
+  const empty = s.cells.findIndex(x => x?.k === 'gen' && x.n <= 0);
+  if (!s.stats.upgrades) {
+    const fit = g0 >= 0 ? s.cells.findIndex(x => C.fitsMachine(s, x, g0)) : -1;
+    if (fit >= 0) { const x = s.cells[fit]; return { k: 'invest', icon: ART(x.c + x.t), text: `Drop the ${C.itemName(x.c, x.t)} on the ${nameOf(s.cells[g0])}`, from: fit, at: g0 }; }
+    if (C.hintPair(s)) return { k: 'merge', icon: ART('gear1'), text: 'Drag one onto its twin' };
+  }
   if (!s.stats.delivered) {
     if (ready) return { k: 'sell', icon: ART('world-coin'), text: 'Sell it: tap the truck' };
-    if (C.hintPair(s)) return { k: 'merge', icon: ART('gear1'), text: 'Drag one onto its twin' };
-    const g = s.cells.findIndex(x => x?.k === 'gen');
-    return { k: 'make', icon: ART('gen-toolbox'), text: s.stats.taps ? 'Tap the Toolbox again' : 'Tap the Toolbox', at: g };
+    if (C.hintPair(s)) return { k: 'merge', icon: ART('gear2'), text: 'Make a Bolt for the truck' };
   }
+  if (!s.stats.refills && empty >= 0 && !ready && !C.hintPair(s)) return { k: 'refill', icon: ART('world-coin'), text: `Empty: tap the ${nameOf(s.cells[empty])} to refill`, at: empty };
+  if (!s.stats.delivered || !s.stats.upgrades) return g0 >= 0 && s.cells[g0].n > 0 ? { k: 'make', icon: ART('gen-toolbox'), text: s.stats.taps ? 'Tap the Toolbox again' : 'Tap the Toolbox', at: g0 } : null;
   const pi = C.press(s);
   if (pi >= 0 && !s.stats.toys && s.orders.some(o => o.needs.some(n => n.c === 'toy'))) return { k: 'press', icon: ART('toy1'), text: 'Nut + Plank → press' };
   return null;
@@ -318,12 +342,12 @@ function renderLife() {
 // what it does on the island is what its perk does for you on the board.
 const walkAt = u => { const [x, y] = roadAt(u); return [x + 1.5, y - 7]; };
 const PERSONA = {
-  pup: { walk: 7000, voice: 'bark', act: 'hop', line: 'Woof! I fetch a part after every delivery.' },
-  sorter: { walk: 10000, voice: 'beep', act: 'spin', line: 'Beep! I tidy stray parts up to level 3.' },
-  crane: { walk: 14000, voice: 'crane', act: 'lift', line: 'Clank! No more level 1 parts.' },
-  courier: { walk: 8000, voice: 'zoom', act: 'fly', line: 'Zoom! Every order pays 25% more.' },
-  lucky: { walk: 11000, voice: 'chime', act: 'spin', line: 'Ding! Golden parts turn up twice as often.' },
-  titan: { walk: 17000, voice: 'horn', act: 'stomp', line: 'HONK! Special orders come more often.' }
+  pup: { walk: 7000, voice: 'bark', act: 'hop', line: 'Woof! I run a machine for you after every sale.' },
+  sorter: { walk: 10000, voice: 'beep', act: 'spin', line: 'Beep! I merge stray parts up to level 3.' },
+  crane: { walk: 14000, voice: 'crane', act: 'lift', line: 'Clank! I load leftover parts into the Toy Press.' },
+  courier: { walk: 8000, voice: 'zoom', act: 'fly', line: 'Zoom! I drive: every order pays 25% more.' },
+  lucky: { walk: 11000, voice: 'chime', act: 'spin', line: 'Ding! I polish: golden parts turn up twice as often.' },
+  titan: { walk: 17000, voice: 'horn', act: 'stomp', line: 'HONK! I bring special orders more often.' }
 };
 const benchProject = () => ({ start: null, early: 'power', late: 'robot' })[state.firstBot || 'late'];
 function ghostLine() {
@@ -704,7 +728,7 @@ function robotCard(e) {
     const d = document.createElement('div'); d.className = 'disc robotCard' + (e.g ? ' golden' : '');
     const n = state.robots.length, total = C.BLUEPRINTS.length;
     d.innerHTML = `<div class="card"><div class="rays"></div><span class="tag">${e.g ? 'GOLDEN ROBOT!' : 'ROBOT BUILT!'}</span><img class="hero" src="${ART('bot-' + e.id)}" alt=""><b>${e.g ? 'Golden ' : ''}${e.name}</b>` +
-      `<span class="perk">${e.first || !e.edition ? e.perk : 'Golden edition: shines on the island'}</span><span class="bonus"><img src="${ART('world-coin')}" alt="">+${e.coins}</span>` +
+      `<span class="perk">${e.first || !e.edition ? `<b>${e.role}:</b> ${e.perk}` : 'Golden edition: shines on the island'}</span><span class="bonus"><img src="${ART('world-coin')}" alt="">+${e.coins}</span>` +
       `<div class="tiers bots">${C.BLUEPRINTS.map(b => { const r = state.robots.find(x => x.id === b.id); return `<i class="${r ? '' : 'q'}${r?.g ? ' g' : ''}${b.id === e.id ? ' cur' : ''}"><img src="${ART('bot-' + b.id)}" alt=""></i>`; }).join('')}</div><span class="sub">${n}/${total} robots${nextBp(e)}</span></div>`;
     app.appendChild(d); confetti(appRect().width / 2, appRect().height * 0.4, 50);
     const close = () => { if (!d.isConnected) return; d.remove(); countCoins(); renderHud(true); res(); };
@@ -768,7 +792,7 @@ function openBlueprint(fresh = false) {
   const d = document.createElement('div'); d.className = 'bookSheet bpSheet';
   d.innerHTML = `<div class="sheet">${fresh ? '<span class="newTag">NEW: ROBOT WORKBENCH</span>' : ''}<header><b>${bp.gold ? 'Golden ' : ''}${bp.name}</b><span>${state.robots.length}/${C.BLUEPRINTS.length}</span></header>` +
     `<div class="bpHero${built && !bp.gold ? '' : ' q'}${bp.gold ? ' gold' : ''}"><img src="${ART('bot-' + bp.id)}" alt=""></div>` +
-    `<p class="perk">${bp.gold ? 'Needs one golden part' : bp.perk}</p>` +
+    `<p class="perk">${bp.gold ? 'Needs one golden part' : `<b>${bp.role}:</b> ${bp.perk}`}</p>` +
     `<div class="bpNeeds">${bp.needs.map((n, k) => `<i class="${load[k] ? 'on' : ''}${bp.gold && k === 0 ? ' gneed' : ''}"><img src="${ART(n.c + n.t)}" alt=""><small>${C.itemName(n.c, n.t)}</small></i>`).join('')}</div>` +
     `<p class="tip">Drag the parts onto the Workbench. <b>★ Golden parts</b> fit up to 2 levels early.</p><footer>Tap to close</footer></div>`;
   app.appendChild(d); d.addEventListener('pointerdown', () => d.remove());
@@ -794,6 +818,7 @@ async function play(events, { viaDrag = false } = {}) {
   for (const e of events) {
     switch (e.type) {
       case 'spawned': {
+        if (e.by === 'pup' && e.k === 0) await pupRun(e.from);
         const from = cellPt(e.from), to = cellPt(e.to);
         setArt(e.to, null); sfx('spawn');
         if (e.k === 0) react('machine');
@@ -843,9 +868,24 @@ async function play(events, { viaDrag = false } = {}) {
       }
       case 'fed': {
         const from = cellPt(e.from), to = cellPt(e.at); setArt(e.from, null);
-        await flyImg(ART(e.c + e.t), from, to, { size: from.w, dur: viaDrag ? 120 : 260, arc: -from.w * 0.6, scaleTo: 0.35 });
-        sfx('feed'); buzz('tap'); renderCell(e.at, 'squash'); tel.first('feed'); break;
+        if (e.robot) { await wait(150); botAct('crane', { gap: 4000 }); robotArm(from); }
+        await flyImg(ART(e.c + e.t), from, to, { size: from.w, dur: viaDrag ? 120 : e.robot ? 380 : 260, arc: -from.w * (e.robot ? 1.1 : 0.6), scaleTo: 0.35 });
+        sfx('feed'); buzz('tap'); renderCell(e.at, 'squash'); tel.first('feed');
+        if (e.robot) plus('Loader', to, 'gift perkTxt');
+        break;
       }
+      case 'invested': {
+        // the part goes back into its machine for good: the machine learns something new
+        const from = cellPt(e.from), to = cellPt(e.at); setArt(e.from, null); renderCell(e.from);
+        await flyImg(ART(e.c + e.t), from, to, { size: from.w, dur: viaDrag ? 160 : 340, arc: -from.w * 0.9, scaleTo: 0.3, spin: 200 });
+        renderCell(e.at, 'born'); burst(e.at, 6, e.g ? 'gold' : e.c, 1.3); shakeScreen(2); sfx('upgrade'); sfx('bigmerge', { tier: 5 }); buzz('milestone');
+        plus(`${e.name}!`, { x: to.x, y: to.y - to.w * 0.55 }, 'big upTxt');
+        const x = state.cells[e.at];
+        setTimeout(() => toast(`<img src="${artOf(x)}" alt=""><span><small>${nameOf(x).toUpperCase()} · LEVEL ${e.lv}</small>${e.name}: ${e.does}</span>`, 3000), 500);
+        tel.moment('invest', { c: e.c, lv: e.lv }); tel.count('invest'); mascot('happy');
+        break;
+      }
+      case 'unlocked': renderCell(e.at, 'born'); burst(e.at, 4, 'gear'); sfx('upgrade'); await wait(160); break;
       case 'pressed': {
         await wait(160); renderCell(e.at, 'squash'); sfx('press', { tier: e.t });
         const from = cellPt(e.at), to = cellPt(e.to); setArt(e.to, null);
@@ -878,6 +918,7 @@ async function play(events, { viaDrag = false } = {}) {
         setArt(e.to, ART(e.c + e.t), 'born'); renderCell(e.to); burst(e.to, e.t + 1, e.g ? 'gold' : e.c); sfx('upgrade'); plus('Level up!', to, 'gift'); tel.moment('wrench', { c: e.c, t: e.t }); break;
       }
       case 'upgraded': renderCell(e.at, 'born'); burst(e.at, 4, 'gear'); sfx('upgrade'); await wait(160); break;
+      case 'selfLoaded': await restockFx(e); break;
       case 'fetched': {
         // the Clockwork Pup runs off the island with a part in its mouth
         const to = cellPt(e.to), a = appRect(), m = mascotEl.getBoundingClientRect(); setArt(e.to, null);
@@ -925,6 +966,7 @@ function doDrop(from, to, viaDrag) {
     if (r.reason === 'wrong') { sfx('error'); shake(to); pressTip(); }
     if (r.reason === 'wrong_bench') { sfx('error'); shake(to); toast(`<img src="${ART('mach-bench')}" alt=""><span><small>WORKBENCH</small>Tap it to see the parts it needs</span>`); }
     if (r.reason === 'loaded') { sfx('error'); shake(to); toast(`<img src="${ART(state.powered ? 'mach-press2' : 'mach-press')}" alt=""><span>Now add the other part</span>`); }
+    if (r.reason === 'wrong_part' || r.reason === 'locked' || r.reason === 'maxed') { sfx('error'); shake(to); upgInfo(to); }
     renderCell(from); return false;
   }
   apply(r); clearHint();
@@ -934,48 +976,41 @@ function doDrop(from, to, viaDrag) {
 function pressTip() { toast(`<img src="${ART('gear1')}" alt=""><b class="plus">+</b><img src="${ART('crate1')}" alt=""><span>make a toy</span>`, 2400); }
 function shake(i) { const d = cells[i]; d.classList.remove('full'); void d.offsetWidth; d.classList.add('full'); }
 function doSpawn(i) {
-  const r = C.spawn(state, i);
   const img = cells[i].querySelector('.pc'); if (img) { img.classList.remove('squash'); void img.offsetWidth; img.classList.add('squash'); }
+  if (state.cells[i]?.n <= 0) return doRefill(i);
+  const r = C.spawn(state, i);
   if (!r.ok) {
     sfx('error'); buzz('error'); shake(i); tel.count('blocked_' + r.reason);
-    if (r.reason === 'coins') return coinsTip(i);
-    toast(`<img src="${ART('world-mystery')}" alt=""><span>Board full: merge, deliver or recycle</span>`);
+    toast(`<img src="${ART('world-mystery')}" alt=""><span>Board full: merge, sell or recycle</span>`);
     return;
   }
-  apply(r); buzz('tap'); tel.first('spawn'); tel.count('tap');
-  const at = cellPt(i), paid = r.events.find(e => e.type === 'paid'), cr = r.events.find(e => e.type === 'credit');
-  if (paid) { // the price leaves your purse and goes into the machine
-    plus(`−${paid.cost}`, { x: at.x, y: at.y - at.w * 0.3 }, 'cost'); countCoins(); bump($('coinPill')); $('coinPill').classList.add('spend'); setTimeout(() => $('coinPill').classList.remove('spend'), 400);
-    if (!reduced) flyImg(ART('world-coin'), centerOf($('coinPill')), at, { size: 26, dur: 320, arc: -30, scaleTo: 0.5 }); }
-  if (cr) { tel.log('credit', { price: cr.price }); renderHud(); bump($('coinPill'));
-    toast(`<img src="${ART('world-coin')}" alt=""><span><small>SUPPLIER CREDIT · ${cr.price} ON YOUR TAB</small>Half of each delivery pays it back</span>`, 3200); }
+  apply(r); buzz('tap'); tel.first('spawn'); tel.count('tap'); genTag(i);
   play(r.events).then(idle);
 }
-// Why a producer said no, and what to do instead (never a dead end)
-function coinsTip(i) {
-  const need = C.pairCost(state, i) - state.coins;
-  if (sellOff()) { tickOrders(); toast(`<span class="swapIcon">↻</span><span><small>OUT OF COINS</small>Tap ↻ on a truck to sell a part</span>`, 3200); return; }
-  toast(`<img src="${ART('world-coin')}" alt=""><span><small>${need} MORE COIN${need > 1 ? 'S' : ''}</small>${state.orders.some(o => C.orderCells(state, o)) ? 'Ship a ready order' : 'Merge toward an order, or recycle a spare part'}</span>`, 2600);
+// An empty hopper: one tap refills the whole batch (coins fly into the machine), or free when you are stuck.
+function doRefill(i) {
+  const r = C.refill(state, i);
+  if (!r.ok) {
+    sfx('error'); buzz('error'); shake(i); tel.count('blocked_refill');
+    const need = C.refillCost(state, i) - state.coins;
+    if (sellOff()) { tickOrders(); toast(`<span class="swapIcon">↻</span><span><small>${need} MORE COIN${need > 1 ? 'S' : ''}</small>Tap ↻ on a truck to sell a part</span>`, 3200); return; }
+    toast(`<img src="${ART('world-coin')}" alt=""><span><small>${need} MORE COIN${need > 1 ? 'S' : ''} TO REFILL</small>${state.orders.some(o => C.orderCells(state, o)) ? 'Sell a ready order' : 'Sell a part to a truck'}</span>`, 2600);
+    return;
+  }
+  apply(r); clearHint(); const e = r.events[0], at = cellPt(i);
+  tel.count(e.free ? 'rescue' : 'refill'); tel.log('refill', { cost: e.cost, free: e.free ? 1 : 0 });
+  if (e.cost) {
+    plus(`−${e.cost}`, { x: at.x, y: at.y - at.w * 0.3 }, 'cost'); countCoins(); bump($('coinPill')); $('coinPill').classList.add('spend'); setTimeout(() => $('coinPill').classList.remove('spend'), 400);
+    if (!reduced) flyImg(ART('world-coin'), centerOf($('coinPill')), at, { size: 26, dur: 320, arc: -30, scaleTo: 0.5 });
+  } else plus('Free refill', { x: at.x, y: at.y - at.w * 0.5 }, 'gift');
+  renderCell(i, 'squash'); fillFx(i); sfx('upgrade'); buzz('tap'); renderHud(true); markWants(); idle();
 }
-// Producer upgrade: a card with what changes and the price, then one button
-function openUpgrade(i) {
-  const x = state.cells[i], cost = C.upgradeCost(state, i); if (x?.k !== 'gen' || !cost) return;
-  sfx('select'); tel.count('upgradeCard');
-  const c = C.GENS[x.g], lv = x.lv, nl = lv + 1, OUT = [null, [1, 1, 2], [1, 2, 3], [2, 3]], PER = [0, 2.24, 3.4, 5.2];
-  const more = Math.round(((PER[nl] / C.PAIR_COST[nl]) / (PER[lv] / C.PAIR_COST[lv]) - 1) * 100);
-  const row = (l, k) => `<span class="${k ? 'after' : ''}"><small>${k ? 'Level ' + l : 'Now'}</small><em>${[...new Set(OUT[l])].map(t => `<img src="${ART(c + t)}" alt="${C.itemName(c, t)}">`).join('')}</em><b><img src="${ART('world-coin')}" alt="">${C.PAIR_COST[l]} a pair</b></span>`;
-  const d = document.createElement('div'); d.className = 'bookSheet bpSheet upSheet';
-  d.innerHTML = `<div class="sheet"><header><b>${nameOf(x)}</b><span>Level ${lv} → ${nl}</span></header>` +
-    `<div class="upRow">${row(lv, 0)}<i>→</i>${row(nl, 1)}</div>` +
-    `<p class="perk">Bigger parts: about ${more}% more for every coin</p>` +
-    `<button type="button" class="buy"${state.coins < cost ? ' disabled' : ''}><img src="${ART('world-coin')}" alt="">Upgrade for ${cost}</button><footer>Tap outside to close</footer></div>`;
-  app.appendChild(d);
-  d.addEventListener('pointerdown', e => {
-    if (!e.target.closest('.buy')) { if (!e.target.closest('.sheet')) d.remove(); return; }
-    e.stopPropagation(); const r = C.upgrade(state, i); d.remove(); if (!r.ok) return;
-    apply(r); tel.moment('upgrade', { g: x.g, lv: nl }); const at = cellPt(i); plus(`−${cost}`, { x: at.x, y: at.y - at.w * 0.3 }, 'cost'); countCoins(); renderHud(true);
-    play(r.events).then(() => { toast(`<img src="${ART('gen-' + x.g + '2')}" alt=""><span><small>${nameOf(x).toUpperCase()} LEVEL ${nl}</small>Bigger parts for the same tap</span>`, 2400); markWants(); idle(); });
-  });
+// What this machine wants next, and what it will learn (tap the badge, or drop a part that does not fit)
+function upgInfo(i) {
+  const x = state.cells[i]; if (x?.k !== 'gen') return;
+  const need = C.upgradeNeed(state, i);
+  if (!need) return toast(`<img src="${artOf(x)}" alt=""><span><small>${nameOf(x).toUpperCase()} · LEVEL ${x.lv}</small>${x.lv >= 4 ? 'Fully automated' : 'The Machine Shop unlocks Self-Loading'}</span>`, 2600);
+  toast(`<img src="${ART(need.c + need.t)}" alt=""><span><small>DROP A ${C.itemName(need.c, need.t).toUpperCase()} HERE</small>Level ${need.lv} ${C.MACHINE[need.lv].name}: ${C.MACHINE[need.lv].does}</span>`, 3000);
 }
 function doOpen(i) { const r = C.open(state, i); if (!r.ok) return; apply(r); play(r.events).then(idle); }
 let delivering = false;
@@ -991,9 +1026,7 @@ async function tryDeliver(slot) {
   apply(r); renderBoard();
   sfx(vip ? 'vip' : 'ship'); buzz('big'); tel.first('deliver'); tel.count('deliver');
   if (vip) { tel.moment('special', { id: o.special }); confetti(target.x, target.y, 34); plus(`${o.name} shipped!`, { x: target.x, y: target.y - 30 }, 'big vipText'); }
-  plus(`+${o.reward}` + (ev.bonus ? ` <b class="goldTxt">+${ev.bonus}</b>` : '') + (ev.perk ? ` <b class="perkTxt">+${ev.perk}</b>` : '') + (ev.repaid ? ` <b class="tabTxt">−${ev.repaid} tab</b>` : ''), target);
-  // what it cost to make, and what you kept: the whole economy in one line
-  if (ev.cost > 0) { const g = centerOf(grid); setTimeout(() => plus(`<b class="profitTxt">${ev.profit >= 0 ? '+' : '−'}${Math.abs(ev.profit)} profit</b><small>sold ${o.reward + (ev.bonus || 0) + (ev.perk || 0)} · parts cost ${ev.cost}</small>`, { x: target.x, y: g.y - g.w * 0.42 }, 'receipt'), 350); }
+  plus(`+${o.reward}` + (ev.bonus ? ` <b class="goldTxt">+${ev.bonus}</b>` : '') + (ev.perk ? ` <b class="perkTxt">+${ev.perk}</b>` : ''), target);
   if (ev.bonus) { sfx('gold'); tel.log('goldDelivered', { bonus: ev.bonus }); }
   if (ev.perk && C.hasBot(state, 'courier')) courierRun(target, ev.perk);
   coinRain(target, Math.min(12, 3 + Math.floor((o.reward + ev.bonus + (ev.perk || 0)) / 8)));
@@ -1006,10 +1039,32 @@ async function tryDeliver(slot) {
     if (e.type === 'gift') { await wait(500); await giftDrop(e); }
     if (e.type === 'tool') { await wait(400); await toolDrop(e); }
   }
-  const fetched = r.events.filter(e => e.type === 'fetched'); if (fetched.length) play(fetched);
+  // after the sale the factory works on: Self-Loading machines refill, the Pup runs a machine
+  const after = r.events.slice(r.events.findIndex(e => e.type === 'selfLoaded' || e.by === 'pup')).filter(e => !['levelUp', 'gift', 'tool', 'delivered'].includes(e.type));
+  if (r.events.some(e => e.type === 'selfLoaded' || e.by === 'pup')) play(after);
   renderHud(true);
   setTimeout(() => { syncVehicles(); delivering = false; idle(); }, 200);
 }
+// A Self-Loading machine refills after a sale: its robot arm loads the hopper.
+async function restockFx(e) {
+  const to = cellPt(e.at);
+  robotArm(to); await wait(reduced ? 0 : 260);
+  renderCell(e.at, 'squash'); fillFx(e.at); sfx('click');
+  plus('Self-loaded', { x: to.x, y: to.y - to.w * 0.5 }, 'gift perkTxt');
+  tel.count(e.type);
+}
+// The Clockwork Pup, the Runner: it hops over to a machine and works it for you.
+async function pupRun(at) {
+  const to = cellPt(at);
+  if (!reduced && mascotEl.classList.contains('alive')) {
+    const a = appRect(), m = mascotEl.getBoundingClientRect(), home = { x: m.left - a.left + m.width / 2, y: m.top - a.top + m.height / 2 };
+    mascotEl.style.visibility = 'hidden'; sfx('bark');
+    await flyImg(ART('bot-pup'), home, { x: to.x, y: to.y - to.w * 0.4 }, { size: m.width, dur: 420, arc: -80 });
+    flyImg(ART('bot-pup'), { x: to.x, y: to.y - to.w * 0.4 }, home, { size: m.width, dur: 460, delay: 200, arc: -60 }).then(() => { mascotEl.style.visibility = ''; mascot('happy'); });
+  }
+  renderCell(at, 'squash'); plus('Runner', { x: to.x, y: to.y - to.w * 0.5 }, 'gift perkTxt'); tel.count('pupRun');
+}
+const fillFx = i => { const h = cells[i].querySelector('.hop'); if (!h || reduced) return; h.classList.remove('fill'); void h.offsetWidth; h.classList.add('fill'); };
 function doRecycle(i) {
   const x = state.cells[i]; const r = C.recycle(state, i); if (!r.ok) return;
   const from = cellPt(i), to = centerOf($('bin'));
@@ -1135,7 +1190,7 @@ grid.addEventListener('pointerdown', e => {
   const c = e.target.closest?.('.cell'); if (!c) return;
   unlockAudio(); tel.input(); idle(true);
   const i = +c.dataset.i;
-  press = { i, upg: !!e.target.closest?.('.upg'), x0: e.clientX, y0: e.clientY, id: e.pointerId, item: state.cells[i], vx: 0, lx: e.clientX, lt: performance.now() };
+  press = { i, x0: e.clientX, y0: e.clientY, id: e.pointerId, item: state.cells[i], vx: 0, lx: e.clientX, lt: performance.now() };
   grid.setPointerCapture?.(e.pointerId);
 });
 addEventListener('pointermove', e => {
@@ -1144,10 +1199,12 @@ addEventListener('pointermove', e => {
   if (!drag && press.item && press.item.k !== 'box' && press.item.k !== 'gift' && press.item.k !== 'bench' && Math.hypot(dx, dy) > 7) startDrag(e);
   if (drag) moveDrag(e);
 });
-addEventListener('pointerup', e => { if (!press || e.pointerId !== press.id) return; if (drag) endDrag(e); else if (press.upg) openUpgrade(press.i); else tap(press.i); press = null; });
+addEventListener('pointerup', e => { if (!press || e.pointerId !== press.id) return; if (drag) endDrag(e); else tap(press.i); press = null; });
 addEventListener('pointercancel', () => { if (drag) cancelDrag(); press = null; });
-const canFeed = (a, b) => (a?.k === 'item' && b?.k === 'mach' && C.PRESS_INPUTS.includes(a.c) && !b.load[a.c])
-  || (a?.k === 'item' && b?.k === 'bench' && C.benchSlot(state, a) >= 0) || (a?.tool === 'wrench' && b?.k === 'item' && b.t < C.MAX_TIER);
+// a part can go into a machine: the press, the Workbench, or its own producer (as an upgrade)
+const canFeed = (a, b, k) => (a?.k === 'item' && b?.k === 'mach' && C.PRESS_INPUTS.includes(a.c) && !b.load[a.c])
+  || (a?.k === 'item' && b?.k === 'bench' && C.benchSlot(state, a) >= 0) || (a?.tool === 'wrench' && b?.k === 'item' && b.t < C.MAX_TIER)
+  || (b?.k === 'gen' && k !== undefined && C.fitsMachine(state, a, k));
 function startDrag(e) {
   const i = press.i, d = cells[i];
   clearSel(); clearHint();
@@ -1156,7 +1213,7 @@ function startDrag(e) {
   d.classList.add('lift'); drag = { i, im, key: null, tilt: 0 };
   sfx('select'); buzz('tap');
   const a = state.cells[i];
-  state.cells.forEach((x, k) => { if (k !== i && (C.canMerge(a, x) || canFeed(a, x))) cells[k].classList.add('pair'); });
+  state.cells.forEach((x, k) => { if (k !== i && (C.canMerge(a, x) || canFeed(a, x, k))) cells[k].classList.add('pair'); });
   moveDrag(e);
 }
 function moveDrag(e) {
@@ -1170,7 +1227,7 @@ function moveDrag(e) {
   cells.forEach(c => c.classList.remove('can', 'swap')); $('bin').classList.remove('hot'); document.querySelectorAll('.bubble.hot').forEach(b => b.classList.remove('hot'));
   const a = state.cells[drag.i];
   let over = false;
-  if (t.cell !== undefined && t.cell !== drag.i) { const b = state.cells[t.cell]; if (C.canMerge(a, b) || canFeed(a, b)) { cells[t.cell].classList.add('can'); over = true; buzz('tap'); sfx('select'); } else if (b?.k !== 'box' && b?.k !== 'gift') cells[t.cell].classList.add('swap'); }
+  if (t.cell !== undefined && t.cell !== drag.i) { const b = state.cells[t.cell]; if (C.canMerge(a, b) || canFeed(a, b, t.cell)) { cells[t.cell].classList.add('can'); over = true; buzz('tap'); sfx('select'); } else if (b?.k !== 'box' && b?.k !== 'gift') cells[t.cell].classList.add('swap'); }
   if (t.slot) over = true;
   drag.im.classList.toggle('over', over);
   if (t.bin && a?.k === 'item') $('bin').classList.add('hot');
@@ -1195,7 +1252,7 @@ function endDrag(e) {
   cells.forEach(c => c.classList.remove('can', 'swap', 'lift', 'pair')); $('bin').classList.remove('hot'); document.querySelectorAll('.bubble.hot').forEach(b => b.classList.remove('hot'));
   drag = null;
   if (t.cell !== undefined && t.cell !== from) {
-    const merge = C.canMerge(state.cells[from], state.cells[t.cell]) || canFeed(state.cells[from], state.cells[t.cell]);
+    const merge = C.canMerge(state.cells[from], state.cells[t.cell]) || canFeed(state.cells[from], state.cells[t.cell], t.cell);
     if (merge && !reduced) {
       // the dragged part snaps into its partner before they fuse
       const r = cells[t.cell].getBoundingClientRect();
@@ -1218,6 +1275,8 @@ function cancelDrag() { releasePull(); drag.im.remove(); cells.forEach(c => c.cl
 function clearSel() { if (selected >= 0) cells[selected].classList.remove('sel'); cells.forEach(c => c.classList.remove('pair')); selected = -1; }
 function tap(i) {
   const x = state.cells[i];
+  // a selected part tapped onto its producer goes in (tap-tap investing); otherwise the producer makes a pair
+  if (x?.k === 'gen' && selected >= 0 && canFeed(state.cells[selected], x, i)) { const from = selected; clearSel(); doDrop(from, i, false); return; }
   if (x?.k === 'gen') { clearSel(); return doSpawn(i); }
   if (x?.k === 'gift') { clearSel(); return doOpen(i); }
   if (x?.k === 'tool' && x.tool === 'capsule') { clearSel(); const r = C.useTool(state, i); if (r.ok) { apply(r); play(r.events).then(idle); } return; }
@@ -1227,16 +1286,16 @@ function tap(i) {
   // tap-tap: merge, feed or move, for players who do not drag
   if (selected >= 0 && selected !== i) {
     const from = selected, a = state.cells[from]; clearSel();
-    if (C.canMerge(a, x) || canFeed(a, x) || !x) { doDrop(from, i, false); return; }
+    if (C.canMerge(a, x) || canFeed(a, x, i) || !x) { doDrop(from, i, false); return; }
   }
   clearSel();
   if (x?.k === 'mach') { pressTip(); renderCell(i, 'squash'); return; }
   if (x) {
     selected = i; cells[i].classList.add('sel'); sfx('select');
-    state.cells.forEach((y, k) => { if (k !== i && (C.canMerge(x, y) || canFeed(x, y))) cells[k].classList.add('pair'); });
+    state.cells.forEach((y, k) => { if (k !== i && (C.canMerge(x, y) || canFeed(x, y, k))) cells[k].classList.add('pair'); });
     if (x.k === 'tool') toast(`<img src="${artOf(x)}" alt=""><span><small>${C.TOOLS[x.tool].split(':')[0].toUpperCase()}</small>${C.TOOLS[x.tool].split(': ')[1]}</span>`, 2600);
     // no label while the next move is obvious (a partner glows) or a lesson is on screen
-    else if (!lesson() && !state.cells.some((y, k) => k !== i && (C.canMerge(x, y) || canFeed(x, y)))) toast(`<img src="${ART(x.c + x.t)}" alt=""><span><small>LEVEL ${x.t}${x.g ? ' · GOLDEN' : ''}</small>${C.itemName(x.c, x.t)}${C.benchSlot(state, x) >= 0 ? ' · fits the Workbench' : ''}</span>`);
+    else if (!lesson() && !state.cells.some((y, k) => k !== i && (C.canMerge(x, y) || canFeed(x, y, k)))) toast(`<img src="${ART(x.c + x.t)}" alt=""><span><small>LEVEL ${x.t}${x.g ? ' · GOLDEN' : ''}</small>${C.itemName(x.c, x.t)}${C.benchSlot(state, x) >= 0 ? ' · fits the Workbench' : ''}</span>`);
   }
 }
 
@@ -1250,8 +1309,10 @@ function showHint() {
   const ready = state.orders.find(o => C.orderCells(state, o));
   if (ready && state.stats.delivered < 3) { const b = vehicles.get(ready.slot)?._b; if (b) return pointHand(centerOf(b), null); }
   if (p && state.coins >= C.stepCost(state) && state.built.length < 3 && signEl && !app.classList.contains('s-fresh')) return pointHand(centerOf(signEl), null);
-  // nothing to merge yet: the producer is where it starts
-  if (l?.k === 'make' && l.at >= 0) { hinted = [l.at]; cells[l.at].classList.add('hint'); return pointHand(cellPt(l.at), null); }
+  // nothing to merge yet: the producer is where it starts (and where an empty one refills)
+  if ((l?.k === 'make' || l?.k === 'refill') && l.at >= 0) { hinted = [l.at]; cells[l.at].classList.add('hint'); return pointHand(cellPt(l.at), null); }
+  // the first part that makes a machine stronger: show it going in
+  if (l?.k === 'invest') { hinted = [l.from, l.at]; hinted.forEach(i => cells[i].classList.add('hint')); return pointHand(cellPt(l.from), cellPt(l.at)); }
   // the press is new: show a part going in
   const pi = C.press(state);
   if (pi >= 0 && state.stats.toys < 2) {

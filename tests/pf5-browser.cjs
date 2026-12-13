@@ -20,52 +20,61 @@ async function play(browser, name, opts, mode, url) {
   assert.equal(await p.locator('.cell').count(), 63);
   const cellW = (await p.locator('.cell').first().boundingBox()).width;
   assert.ok(cellW >= 34, `${name}: cells big enough to touch (${cellW})`);
-  // v0.9.4 first session: one producer, one truck, one instruction; the rest is hidden until it matters
+  // v0.10 first session: one producer with a small batch, one truck, one instruction; the rest is hidden until it matters
   const G = await p.evaluate(() => __pf5.C.START_GEN), goal = () => p.locator('#goal b').textContent();
+  const tapCell = async i => { if (mode === 'drag') await p.locator(`.cell[data-i="${i}"]`).click(); else await p.locator(`.cell[data-i="${i}"]`).tap(); };
+  const pips = () => p.locator(`.cell[data-i="${G}"] .hop i.on`).count();
+  const mergeOrDrop = async (a, b, check) => {
+    await p.waitForTimeout(700); await p.waitForFunction(() => !document.querySelector('.disc'), null, { timeout: 5000 }); // a discovery card (a golden find) covers the board for a moment
+    if (mode === 'drag') {
+      const A = await center(p, a), B = await center(p, b);
+      await p.mouse.move(A.x, A.y); await p.mouse.down();
+      for (let k = 1; k <= 8; k++) await p.mouse.move(A.x + (B.x - A.x) * k / 8, A.y + (B.y - A.y) * k / 8);
+      if (check) assert.equal(await p.locator(`.cell[data-i="${b}"].can`).count(), 1, `${check} highlighted while dragging`);
+      await p.mouse.up();
+    } else { await p.locator(`.cell[data-i="${a}"]`).tap(); await p.locator(`.cell[data-i="${b}"]`).tap(); }
+  };
   assert.equal(await goal(), 'Tap the Toolbox'); assert.equal(await p.locator('.bubble').count(), 1, 'one truck');
   for (const id of ['lvl', 'bin', 'book', 'mascot']) assert.equal(await p.evaluate(k => getComputedStyle(document.getElementById(k)).visibility, id), 'hidden', `${name}: ${id} hidden at first`);
-  assert.equal((await p.locator(`.cell[data-i="${G}"] .price`).textContent()).trim(), '6', 'the price shows before the tap');
-  if (mode === 'drag') await p.locator(`.cell[data-i="${G}"]`).click(); else await p.locator(`.cell[data-i="${G}"]`).tap();
+  assert.equal(await pips(), 3, 'a batch of three pairs'); assert.ok(await p.evaluate(g => { const src = document.querySelector(`.cell[data-i="${g}"] .upg img`).getAttribute('src'); return src === globalThis.PF_ASSETS?.gear2 || /gear2\.webp$/.test(src); }, G), 'the Toolbox shows the Bolt it wants');
+  await tapCell(G);
   await p.waitForFunction(() => __pf5.state.stats.taps === 1 && document.querySelectorAll('.cell.item .pc').length === 2);
-  let s = await S(p); assert.equal(s.stats.spawns, 2, 'one tap, two parts'); assert.equal(s.coins, 14, 'the pair cost 6');
+  let s = await S(p); assert.equal(s.stats.spawns, 2, 'one tap, two parts'); assert.equal(s.coins, 0, 'taps are free'); assert.equal(await pips(), 2);
   await p.waitForFunction(() => document.querySelector('#goal b').textContent === 'Drag one onto its twin');
-  const [m1, m2] = await p.evaluate(() => __pf5.C.hintPair(__pf5.state));
-  if (mode === 'drag') {
-    const a = await center(p, m1), b = await center(p, m2);
-    await p.mouse.move(a.x, a.y); await p.mouse.down();
-    for (let k = 1; k <= 8; k++) await p.mouse.move(a.x + (b.x - a.x) * k / 8, a.y + (b.y - a.y) * k / 8);
-    assert.equal(await p.locator(`.cell[data-i="${m2}"].can`).count(), 1, 'merge target highlighted while dragging');
-    await p.mouse.up();
-  } else {
-    await p.locator(`.cell[data-i="${m1}"]`).tap(); await p.locator(`.cell[data-i="${m2}"]`).tap();
-  }
+  let [m1, m2] = await p.evaluate(() => __pf5.C.hintPair(__pf5.state));
+  await mergeOrDrop(m1, m2, 'merge target');
   await p.waitForFunction(m => __pf5.state.cells[m]?.t === 2, m2);
-  s = await S(p); assert.deepEqual(s.cells[m2], { k: 'item', c: 'gear', t: 2, v: 6 }, 'two Hex Nuts made a Bolt that cost 6');
+  { const b = (await S(p)).cells[m2]; assert.ok(b.k === 'item' && b.c === 'gear' && b.t === 2, 'two Hex Nuts made a Bolt'); }
+  // the first Bolt goes back into the Toolbox: it learns Big Hopper
+  await p.waitForFunction(() => document.querySelector('#goal b').textContent === 'Drop the Bolt on the Toolbox');
+  await p.waitForSelector(`.cell[data-i="${G}"] .upg.ready`);
+  await mergeOrDrop(m2, G, 'the Toolbox');
+  await p.waitForFunction(g => __pf5.state.cells[g].lv === 2 && __pf5.state.cells[g].n === 6, G);
+  await p.waitForFunction(() => /Big Hopper/.test(document.getElementById('toast').textContent), null, { timeout: 4000 });
+  assert.equal(await pips(), 6, 'six pairs now'); assert.equal(await p.locator(`.cell[data-i="${G}"] .lvMark`).count(), 1);
+  // another Bolt, and this one is sold
+  await p.waitForFunction(() => /Tap the Toolbox/.test(document.querySelector('#goal b').textContent));
+  await tapCell(G); await p.waitForFunction(() => __pf5.C.hintPair(__pf5.state));
+  [m1, m2] = await p.evaluate(() => __pf5.C.hintPair(__pf5.state)); await mergeOrDrop(m1, m2);
   await p.waitForFunction(() => document.querySelector('#goal b').textContent === 'Sell it: tap the truck' && document.querySelector('.bubble[data-slot=truck]')?.classList.contains('ready'));
-  const c0 = s.coins, pay = s.orders.find(o => o.slot === 'truck').reward;
-  assert.equal(pay, 12, 'the first Bolt sells for 12');
+  s = await S(p); const c0 = s.coins, pay = s.orders.find(o => o.slot === 'truck').reward; assert.equal(pay, 12, 'the first Bolt sells for 12');
   await p.locator('.bubble[data-slot=truck]').click({ force: true });
-  await p.waitForSelector('.plus.receipt'); assert.match(await p.locator('.plus.receipt').textContent(), /\+6 profit/);
   await p.waitForFunction(([c, n]) => __pf5.state.coins === c + n && document.getElementById('coins').textContent === String(c + n), [c0, pay], { timeout: 5000 });
   await p.waitForFunction(() => document.querySelector('.bubble[data-slot=truck]'), null, { timeout: 5000 }); // a new truck arrives
   for (const id of ['lvl', 'bin']) assert.equal(await p.evaluate(k => getComputedStyle(document.getElementById(k)).visibility, id), 'visible', `${name}: ${id} shows after the first sale`);
-  // too few coins: the producer greys out and says why; nothing is spent
   const keep = await p.evaluate(() => JSON.stringify(__pf5.state));
-  await p.evaluate(() => { const s = __pf5.state; __pf5.set({ coins: 3, cells: s.cells.map((x, i) => (i < 2 ? { k: 'item', c: 'crate', t: 1 } : x)) }); }); await p.waitForSelector(`.cell[data-i="${G}"].poor`);
-  if (mode === 'drag') await p.locator(`.cell[data-i="${G}"]`).click(); else await p.locator(`.cell[data-i="${G}"]`).tap();
-  await p.waitForFunction(() => /MORE COIN/.test(document.getElementById('toast').textContent)); assert.equal((await S(p)).coins, 3);
-  // stuck and broke with nothing to sell: the producer offers supplier credit, repaid from deliveries
-  await p.evaluate(() => { const s = __pf5.state; __pf5.set({ coins: 2, cells: s.cells.map(x => (x?.k === 'gen' ? x : null)) }); });
-  await p.waitForSelector(`.cell[data-i="${G}"].credit`); assert.equal((await p.locator(`.cell[data-i="${G}"] .price`).textContent()).trim(), 'Credit');
-  if (mode === 'drag') await p.locator(`.cell[data-i="${G}"]`).click(); else await p.locator(`.cell[data-i="${G}"]`).tap();
-  await p.waitForFunction(() => __pf5.state.debt > 0 && !document.getElementById('tab').hidden && /CREDIT/.test(document.getElementById('toast').textContent));
-  // upgrades appear with the Power Station: a badge, a card with the price, one button
-  await p.evaluate(() => __pf5.set({ coins: 150 })); await p.waitForTimeout(300); assert.equal(await p.locator(`.cell[data-i="${G}"] .upg`).count(), 0, 'no upgrades in the first minutes');
-  await p.evaluate(() => __pf5.set({ coins: 150, built: ['toyshop', 'power'] })); await p.waitForSelector(`.cell[data-i="${G}"] .upg`);
-  const u = await p.locator(`.cell[data-i="${G}"] .upg`).boundingBox(); if (mode === 'drag') await p.mouse.click(u.x + u.width / 2, u.y + u.height / 2); else await p.touchscreen.tap(u.x + u.width / 2, u.y + u.height / 2);
-  await p.waitForSelector('.upSheet .buy'); assert.match(await p.locator('.upSheet .buy').textContent(), /100/);
-  await p.locator('.upSheet .buy').dispatchEvent('pointerdown');
-  await p.waitForFunction(g => __pf5.state.cells[g].lv === 2 && __pf5.state.coins === 50, G);
+  const setGen = patch => p.evaluate(([g, patch]) => { const s = structuredClone(__pf5.state); Object.assign(s.cells[g], patch.gen); if (patch.clear) s.cells = s.cells.map(x => (x?.k === 'gen' ? x : null)); if (patch.items) patch.items.forEach((x, k) => { s.cells[k] = x; }); s.coins = patch.coins; __pf5.set(s); }, [G, patch]);
+  // an empty hopper shows its refill price; too few coins (with moves left): it says why, nothing is spent
+  await setGen({ gen: { n: 0 }, coins: 3, items: [{ k: 'item', c: 'crate', t: 1 }, { k: 'item', c: 'crate', t: 1 }] });
+  await p.waitForSelector(`.cell[data-i="${G}"].poor`); assert.match(await p.locator(`.cell[data-i="${G}"] .hop`).textContent(), /12/);
+  await tapCell(G); await p.waitForFunction(() => /MORE COIN/.test(document.getElementById('toast').textContent)); assert.equal((await S(p)).coins, 3);
+  // nothing to merge, ship or open and no coins: the refill is free (a small batch), never a dead end
+  await setGen({ gen: { n: 0 }, coins: 2, clear: true });
+  await p.waitForSelector(`.cell[data-i="${G}"].free`); assert.match(await p.locator(`.cell[data-i="${G}"] .hop`).textContent(), /Free refill/);
+  await tapCell(G); await p.waitForFunction(g => __pf5.state.cells[g].n === 2 && __pf5.state.coins === 2, G);
+  // a paid refill: one tap, the whole batch
+  await setGen({ gen: { n: 0 }, coins: 30 }); await p.waitForSelector(`.cell[data-i="${G}"].empty`);
+  await tapCell(G); await p.waitForFunction(g => __pf5.state.cells[g].n === 6 && __pf5.state.coins === 18, G);
   await p.evaluate(k => { const s = JSON.parse(k); __pf5.set(s); }, keep); await p.waitForTimeout(300);
   // the factory: build sign in view, the Toy Workshop builds and drops the press on the board
   const sign = await p.locator('.site').boundingBox();
@@ -111,7 +120,7 @@ async function play(browser, name, opts, mode, url) {
   await p.waitForFunction(() => document.querySelector('#mascot.alive') && !document.querySelector('.bot.ghost'), null, { timeout: 8000 });
   await p.waitForTimeout(1500);
   await p.locator('#mascot').dispatchEvent('click');
-  await p.waitForSelector('.say'); assert.match(await p.locator('.say').first().textContent(), /fetch/i);
+  await p.waitForSelector('.say'); assert.match(await p.locator('.say').first().textContent(), /run a machine/i);
   const sayBox = await p.locator('.say').first().boundingBox(); assert.ok(sayBox.x >= 0 && sayBox.x + sayBox.width <= vp.width + 1, `${name}: robot speech on screen`);
   const botBox = await p.locator('#mascot').boundingBox(); assert.ok(botBox.width >= 30 && botBox.y + botBox.height <= vp.height + 1, `${name}: Pup big enough to tap and on screen (${botBox.width})`);
   await p.evaluate(() => __pf5.peek(false)); await p.waitForTimeout(450);

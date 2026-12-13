@@ -6,21 +6,21 @@
 import * as C from '../v5/core.mjs';
 
 // seconds per action, including a moment to look and decide
-export const COST = { swap: 2, merge: 2.8, spawn: 1.2, feed: 3.0, deliver: 3.5, build: 6, open: 1.5, recycle: 2.5, discover: 2.0, level: 2.5 };
+export const COST = { swap: 2, merge: 2.8, spawn: 1.2, feed: 3.0, deliver: 3.5, build: 6, open: 1.5, recycle: 2.5, discover: 2.0, level: 2.5, refill: 1.5, invest: 3.0 };
 
 // A "moment" is anything with its own celebration: a discovery, an opened gift,
 // a frame or building, a special delivery, a level-up, a golden find, a tier 5+ merge.
-const MOMENT = new Set(['discovered', 'opened', 'framed', 'built', 'levelUp', 'goldFound', 'assembled', 'chosen', 'wrenched', 'capsule']); // light golden finds included
+const MOMENT = new Set(['discovered', 'opened', 'framed', 'built', 'levelUp', 'goldFound', 'assembled', 'chosen', 'wrenched', 'capsule', 'invested']); // light golden finds included
 // swapAfter: minutes an order may wait before the bot swaps it (null = never; a player sees the swap button after 90 s)
 export function simulate({ minutes = 35, cost = COST, spawnMode = 'pair', seed = 12345, exp = 'assembly', firstBot = 'early', swapAfter = 2, upgrades = 0.2 } = {}) {
   let s = C.createState({ spawnMode, seed, exp, firstBot });
   let t = 0; const log = { builds: {}, frames: {}, levels: {}, at: {}, counts: {}, spawnStreak: 0, stuck: 0, perMin: [], moments: [], ev: {} };
-  let streak = 0, turn = 0;
+  let streak = 0, turn = 0, uturn = 0;
   const marks = [1, 5, 10, 20, 30];
   const act = (kind, r) => {
     if (!r.ok) return false;
     const dc = r.state.coins - s.coins; (log.coinsBy ||= {})[kind] = (log.coinsBy[kind] || 0) + dc;
-    s = r.state; t += cost[kind]; log.maxDebt = Math.max(log.maxDebt || 0, s.debt || 0); if (r.events.some(e => e.type === 'credit')) (log.creditAt ||= []).push(+(t / 60).toFixed(1)); log.counts[kind] = (log.counts[kind] || 0) + 1;
+    s = r.state; t += cost[kind]; log.maxDebt = Math.max(log.maxDebt || 0, s.debt || 0); if (r.events.some(e => e.type === 'refilled' && e.free)) (log.rescueAt ||= []).push(+(t / 60).toFixed(1)); for (const e of r.events) if (e.type === 'invested') (log.invested ||= []).push([e.c + e.lv, +(t / 60).toFixed(1)]); log.counts[kind] = (log.counts[kind] || 0) + 1;
     const m = Math.floor(t / 60); (log.perMin[m] ||= {})[kind] = (log.perMin[m][kind] || 0) + 1;
     streak = kind === 'spawn' ? streak + 1 : 0; log.spawnStreak = Math.max(log.spawnStreak, streak);
     for (const e of r.events) { log.ev[e.type] = (log.ev[e.type] || 0) + 1; if (['spawned', 'opened', 'bonusPart', 'fetched'].includes(e.type)) (log.units ||= {})[e.type] = (log.units[e.type] || 0) + C.value(e.t); if (MOMENT.has(e.type) || (e.type === 'merged' && e.t >= 5) || (e.type === 'delivered' && e.order.special)) log.moments.push(t / 60); if (e.type === 'assembled') (log.robots ||= []).push([e.id + (e.g ? '*' : ''), +(t / 60).toFixed(1)]); if (e.type === 'framed') log.frames[e.id] = +(t / 60).toFixed(1); if (e.type === 'discovered') t += cost.discover; if (e.type === 'levelUp') t += cost.level; if (e.type === 'built') log.builds[e.id] = +(t / 60).toFixed(1); if (e.type === 'levelUp') log.levels[e.level] = +(t / 60).toFixed(1); }
@@ -44,17 +44,20 @@ export function simulate({ minutes = 35, cost = COST, spawnMode = 'pair', seed =
       return k > 1 ? work('toy', k - 1, depth + 1) : null;
     }
     if (k > 1) { const lo = items(c, k - 1); if (lo.length >= 2) return () => act('merge', C.drop(s, lo[0], lo[1])); return work(c, k - 1, depth + 1); }
-    const g = genOf(c); return g >= 0 ? () => act('spawn', C.spawn(s, g)) : null;
+    const g = genOf(c); if (g < 0) return null;
+    return s.cells[g].n > 0 ? () => act('spawn', C.spawn(s, g)) : () => act('refill', C.refill(s, g));
   }
   const end = minutes * 60; const born = {}; log.orders = [];
   while (t < end) {
     for (const o of s.orders) if (!(o.id in born)) born[o.id] = t;
     for (const m of marks) if (t >= m * 60 && !log.at[m]) log.at[m] = { level: s.level, built: s.built.length, coins: s.coins };
+    // the first lesson: the first part that fits a machine goes into it (the game asks for this before the first sale)
+    if (!s.stats.upgrades) { const g = s.cells.findIndex(x => x?.k === 'gen'), i = s.cells.findIndex(x => C.fitsMachine(s, x, g)); if (i >= 0 && act('invest', C.drop(s, i, g))) continue; }
     const ready = s.orders.find(o => C.orderCells(s, o));
     if (ready && act('deliver', C.deliver(s, ready.id))) { log.orders.push({ wait: +((t - born[ready.id]) / 60).toFixed(2), needs: ready.needs.map(n => n.c + n.t).join('+'), special: ready.special || '', at: +(t / 60).toFixed(1) }); continue; }
     if (C.nextProject(s) && s.coins >= C.stepCost(s) && act('build', C.build(s))) continue;
-    // producer upgrades: an investment when the money is there beyond the next building step
-    if (upgrades) { const g = s.cells.findIndex((x, i) => x?.k === 'gen' && C.upgradeCost(s, i) && s.coins >= C.upgradeCost(s, i) + upgrades * C.stepCost(s)); if (g >= 0 && act('build', C.upgrade(s, g))) continue; }
+    // invest: a part that fits a machine's next ability, and no truck is waiting for it, goes into the machine
+    if (upgrades) { const use = orderUse(); let done = false; for (const g of s.cells.map((x, i) => (x?.k === 'gen' ? i : -1)).filter(i => i >= 0)) { const i = s.cells.findIndex((x, k) => !use.has(k) && C.fitsMachine(s, x, g)); if (i >= 0 && act('invest', C.drop(s, i, g))) { done = true; break; } } if (done) continue; }
     // a long order: swap the truck (free) for a quicker job
     if (swapAfter != null) { const old = s.orders.find(o => t - born[o.id] > swapAfter * 60); if (old) { log.orders.push({ wait: +((t - born[old.id]) / 60).toFixed(2), needs: old.needs.map(n => n.c + n.t).join('+'), special: old.special || '', at: +(t / 60).toFixed(1), swapped: 1 }); if (act('swap', C.swapOrder(s, old.id))) continue; } }
     const gift = s.cells.findIndex(x => x?.k === 'gift'); if (gift >= 0 && act('open', C.open(s, gift))) continue;
@@ -74,6 +77,8 @@ export function simulate({ minutes = 35, cost = COST, spawnMode = 'pair', seed =
     needs.sort((a, b) => C.value(a.t) - C.value(b.t));
     // a player splits their effort: about one decision in three goes to the robot on the Workbench
     if (bi >= 0) { const bp = C.blueprint(s), load = s.cells[bi].load, bn = bp.needs.filter((n, k) => !load[k]); if (++turn % 3 === 0) needs.unshift(...bn); else needs.push(...bn); }
+    // machine abilities are goals too: about one decision in three works toward the next one
+    if (upgrades) { const un = s.cells.map((x, i) => C.upgradeNeed(s, i)).filter(Boolean); if (++uturn % 3 === 0) needs.unshift(...un); else needs.push(...un); }
     let done = false;
     for (const n of needs) { const f = work(n.c, n.t); if (f && f()) { done = true; break; } }
     if (done) continue;
