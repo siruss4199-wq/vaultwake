@@ -21,19 +21,22 @@ let state = load();
 let prefs = JSON.parse(localStorage.getItem('pf6-prefs') || '{"muted":false}');
 setMuted(prefs.muted); setHaptics(true);
 function load() {
-  if (params.has('reset')) { localStorage.removeItem(C.SAVE_KEY); localStorage.removeItem('pf7-telemetry'); }
+  if (params.has('reset')) { localStorage.removeItem(C.SAVE_KEY); localStorage.removeItem('pf7-telemetry'); localStorage.removeItem('pf8-telemetry'); }
   // ?spawn=pair|single|burst picks the producer experiment (pair is the default)
   const mode = C.SPAWN_MODES.includes(params.get('spawn')) ? params.get('spawn') : null;
-  const s = C.validate(localStorage.getItem(C.SAVE_KEY)) || C.createState({ spawnMode: mode || 'pair', seed: +params.get('seed') || 1 + Math.floor(Math.random() * 2e9) });
+  // ?exp=assembly|tools|focus|none picks the engagement experiment for a NEW factory (assembly is the default)
+  const exp = C.EXPS.includes(params.get('exp')) ? params.get('exp') : null;
+  const saved = C.validate(localStorage.getItem(C.SAVE_KEY)) || (params.has('reset') ? null : C.validate(localStorage.getItem(C.OLD_SAVE_KEY)));
+  const s = saved && (!exp || saved.exp === exp) ? saved : C.createState({ spawnMode: mode || 'pair', exp: exp || 'assembly', seed: +params.get('seed') || 1 + Math.floor(Math.random() * 2e9) });
   if (mode) s.spawnMode = mode;
   return s;
 }
-const tel = createTelemetry('pf7-telemetry', C.VERSION, { spawnMode: state.spawnMode });
+const tel = createTelemetry('pf8-telemetry', C.VERSION, { spawnMode: state.spawnMode, exp: state.exp });
 function save() { try { localStorage.setItem(C.SAVE_KEY, JSON.stringify(state)); } catch { /* storage full: play on */ } tel.save(); }
 function apply(r) { state = r.state; save(); }
-const artOf = x => !x ? '' : x.k === 'gen' ? ART('gen-' + x.g + (x.lv >= 2 ? '2' : '')) : x.k === 'mach' ? ART(state.powered ? 'mach-press2' : 'mach-press')
+const artOf = x => !x ? '' : x.k === 'gen' ? ART('gen-' + x.g + (x.lv >= 2 ? '2' : '')) : x.k === 'mach' ? ART(state.powered ? 'mach-press2' : 'mach-press') : x.k === 'bench' ? ART('mach-bench') : x.k === 'tool' ? ART('mach-' + x.tool)
   : x.k === 'box' ? ART(x.hp > 1 ? 'mach-ironbox' : 'world-mystery') : x.k === 'gift' ? ART('mach-gift') : ART(x.c + x.t);
-const nameOf = x => x.k === 'gen' ? 'Producer' : x.k === 'mach' ? 'Toy Press' : x.k === 'box' ? 'Mystery box' : x.k === 'gift' ? (x.g ? 'Golden gift' : 'Gift') : (x.g ? 'Golden ' : '') + C.itemName(x.c, x.t);
+const nameOf = x => x.k === 'gen' ? 'Producer' : x.k === 'mach' ? 'Toy Press' : x.k === 'bench' ? 'Workbench: ' + C.blueprint(state).name : x.k === 'tool' ? C.TOOLS[x.tool].split(':')[0] : x.k === 'box' ? 'Mystery box' : x.k === 'gift' ? (x.g ? 'Golden gift' : 'Gift') : (x.g ? 'Golden ' : '') + C.itemName(x.c, x.t);
 
 // ---------------------------------------------------------------- layout
 const grid = $('grid'), app = $('app'), fx = $('fx'), stage = $('stage');
@@ -55,8 +58,8 @@ function layout() {
   const stageW = Math.min(W * 1.24, (worldH - 4) * ASPECT), stageH = stageW / ASPECT;
   stage.style.width = stageW + 'px'; stage.style.height = stageH + 'px';
   stage.style.top = worldH - stageH - 2 + 'px';
-  for (const [slot, v] of vehicles) v.querySelector('.bubble').style.setProperty('--bi', bubbleSize(slot) + 'px');
-  dodgeSign();
+  for (const [slot, v] of vehicles) v.querySelector('.bubble').style.setProperty('--bi', bubbleSize(slot, state.orders.find(o => o.slot === slot)?.needs.length) + 'px');
+  declutter(); dodgeSign();
 }
 
 // ---------------------------------------------------------------- board rendering
@@ -69,7 +72,9 @@ function setArt(i, key, cls) {
 }
 function renderCell(i, cls) {
   const x = state.cells[i], d = cells[i];
-  for (const k of ['gen', 'box', 'mach', 'gift', 'iron', 'gold', 'spent']) d.classList.remove(k);
+  for (const k of ['gen', 'box', 'mach', 'gift', 'iron', 'gold', 'spent', 'bench', 'tool', 't5', 't6', 't7']) d.classList.remove(k);
+  // high levels are alive: they breathe, shine and (at the top) sparkle
+  if (x?.k === 'item' && x.t >= 5) d.classList.add('t' + x.t);
   if (x) { d.classList.add(x.k); if (x.k === 'box' && x.hp > 1) d.classList.add('iron'); if (x.g && (x.k === 'item' || x.k === 'gift')) d.classList.add('gold'); }
   // burst producers show their charge: empty pips refill as you merge
   let pips = d.querySelector('.pips');
@@ -83,7 +88,16 @@ function renderCell(i, cls) {
   if (x?.k === 'mach') {
     if (!slots) { slots = document.createElement('div'); slots.className = 'slots'; d.appendChild(slots); }
     slots.innerHTML = C.PRESS_INPUTS.map(c => `<i class="${x.load[c] ? 'on' : ''}"><img src="${ART(c + (x.load[c] || 1))}" alt=""></i>`).join('');
+  } else if (x?.k === 'bench') {
+    // the Workbench shows its blueprint: the parts it still wants, ticked when slotted
+    if (!slots) { slots = document.createElement('div'); slots.className = 'slots'; d.appendChild(slots); }
+    const bp = C.blueprint(state);
+    slots.innerHTML = bp.needs.map((n, k) => `<i class="${x.load[k] ? 'on' : ''}${bp.gold && k === 0 ? ' gneed' : ''}"><img src="${ART(n.c + n.t)}" alt=""></i>`).join('');
+    slots.classList.toggle('n4', bp.needs.length > 3);
+    let face = d.querySelector('.bpFace'); if (!face) { face = document.createElement('img'); face.className = 'bpFace'; face.alt = ''; d.appendChild(face); }
+    face.src = ART('bot-' + bp.id); face.classList.toggle('gold', bp.gold); face.classList.toggle('built', bp.gold || state.robots.some(r => r.id === bp.id));
   } else if (slots) slots.remove();
+  if (x?.k !== 'bench') d.querySelector('.bpFace')?.remove();
   if (x) d.setAttribute('aria-label', nameOf(x)); else d.removeAttribute('aria-label');
 }
 function renderBoard() { for (let i = 0; i < C.N; i++) renderCell(i); markWants(); }
@@ -91,6 +105,9 @@ function markWants() {
   const want = new Set();
   for (const o of state.orders) { const cs = C.orderCells(state, o); if (cs) cs.forEach(i => want.add(i)); }
   cells.forEach((d, i) => d.classList.toggle('want', want.has(i)));
+  // parts the Workbench can take get a small robot badge (unless a truck is waiting for them)
+  const bi = C.bench(state);
+  cells.forEach((d, i) => d.classList.toggle('bwant', bi >= 0 && !want.has(i) && C.benchSlot(state, state.cells[i]) >= 0));
   for (const o of state.orders) { const v = vehicles.get(o.slot); if (v && v.dataset.order === String(o.id)) updateBubble(v.querySelector('.bubble'), o); }
   renderSign();
 }
@@ -129,7 +146,7 @@ function renderIsland() {
   layer('base', true);
   const next = C.nextProject(state);
   for (const p of C.PROJECTS) { layer('bld-' + p.id, state.built.includes(p.id)); layer('plot-' + p.id, next?.id === p.id && !state.framed); layer('frame-' + p.id, next?.id === p.id && state.framed); }
-  renderLife();
+  renderLife(); renderBots();
   renderSign();
 }
 // Build sign floating over the next lot: what it is, what it costs, how close you are.
@@ -170,6 +187,8 @@ function dodgeSign() {
   let r = signEl.getBoundingClientRect(); const a = appRect(); if (!r.width) return;
   // never above the top of the screen
   if (r.top < a.top + 2) { signEl.style.marginTop = a.top + 2 - r.top + 'px'; r = signEl.getBoundingClientRect(); }
+  // never on the level or coin pill: drop just below them
+  for (const h of [$('lvl'), $('coinPill')].map(e => e.getBoundingClientRect())) if (r.left < h.right && r.right > h.left && r.top < h.bottom + 2) { signEl.style.marginTop = (parseFloat(signEl.style.marginTop) || 0) + h.bottom + 3 - r.top + 'px'; r = signEl.getBoundingClientRect(); }
   const hits = [...document.querySelectorAll('.bubble')].map(b => b.getBoundingClientRect()).filter(b => b.right > r.left - 4 && b.left < r.right + 4 && b.bottom > r.top - 4 && b.top < r.bottom + 4);
   if (!hits.length) return;
   const left = Math.min(...hits.map(b => b.left)), right = Math.max(...hits.map(b => b.right));
@@ -193,6 +212,23 @@ function renderLife() {
     else el.className = 'chimney', pos(el, ANCHORS[k]);
   }
 }
+// Robots you assembled live on the island: they stroll the pavement in front of the factory.
+const walkAt = u => { const [x, y] = roadAt(u); return [x + 1.5, y - 7]; };
+function renderBots() {
+  let host = $('bots'); if (!host) { host = document.createElement('div'); host.id = 'bots'; host.className = 'botLayer'; stage.insertBefore(host, $('lot')); }
+  for (const el of [...host.children]) { const r = state.robots.find(x => x.id === el.dataset.id); if (!r || !!r.g !== el.classList.contains('gold')) el.remove(); }
+  state.robots.forEach((r, k) => {
+    if (host.querySelector(`[data-id="${r.id}"]`)) return;
+    const el = document.createElement('div'); el.className = 'bot' + (r.g ? ' gold' : ''); el.dataset.id = r.id;
+    el.innerHTML = `<img src="${ART('bot-' + r.id)}" alt="${C.BLUEPRINTS.find(b => b.id === r.id)?.name || ''}">`;
+    host.appendChild(el);
+    const u0 = 0.16 + k * 0.105, u1 = u0 + 0.12 + (k % 2) * 0.05, A = walkAt(u0), B = walkAt(u1);
+    if (reduced) { pos(el, A); return; }
+    const kf = (x, y, sx) => ({ left: x + '%', top: y + '%', transform: `translate(-50%,-90%) scaleX(${sx})` });
+    el.animate([kf(...A, 1), kf(...B, 1), { ...kf(...B, -1), offset: 0.5 }, kf(...A, -1), { ...kf(...A, 1), offset: 1 }].map((f, n) => n === 1 ? { ...f, offset: 0.47 } : n === 3 ? { ...f, offset: 0.97 } : f), { duration: 9000 + k * 1700, iterations: Infinity, delay: -k * 2300 });
+  });
+}
+const botEl = id => $('bots')?.querySelector(`[data-id="${id}"]`);
 const GEAR_SVG = '<svg viewBox="-12 -12 24 24"><path fill="#ffd34d" stroke="#8a5a12" stroke-width="1" d="' + Array.from({ length: 10 }, (_, k) => { const a = k / 10 * Math.PI * 2, b = a + 0.32; const P = (r, t) => `${(Math.cos(t) * r).toFixed(2)} ${(Math.sin(t) * r).toFixed(2)}`; return `${k ? 'L' : 'M'}${P(8, a)} L${P(11, a + 0.08)} L${P(11, b - 0.08)} L${P(8, b)} L${P(8, a + 0.628)}`; }).join(' ') + 'Z"/><circle r="3" fill="#8a5a12"/></svg>';
 // Buildings react to what the player does: they hop, puff and show what they made.
 function react(id, icon) {
@@ -226,7 +262,29 @@ for (let k = 0; k < 3; k++) { const c = document.createElement('div'); c.classNa
 const SLOT = { van: { u: 0.12, art: 'veh-van', w: 13, bi: 0.86 }, truck: { u: 0.38, art: 'veh-truck', w: 19, bi: 1 }, pickup: { u: 0.8, art: 'veh-van', w: 13, bi: 0.86, tint: true } };
 const roadAt = u => { const [ax, ay] = ANCHORS.roadL, [bx, by] = ANCHORS.roadR; return [ax + (bx - ax) * u, ay + (by - ay) * u]; };
 const vehicles = new Map();
-const bubbleSize = slot => Math.round(36 * SLOT[slot].bi * Math.min(1.15, app.clientWidth / 390));
+const bubbleSize = (slot, n = 1) => Math.round(36 * SLOT[slot].bi * Math.min(1.15, app.clientWidth / 390) * (n >= 3 && app.clientWidth < 380 ? 0.8 : n >= 2 && app.clientWidth < 340 ? 0.9 : 1));
+// Narrow phones: bubbles must not sit on each other or on the level and coin pills.
+function declutter() {
+  const bs = [...vehicles.values()].map(v => v.querySelector('.bubble')).filter(Boolean);
+  bs.forEach(b => { b.style.marginLeft = '0px'; b.style.marginBottom = '0px'; });
+  const a = appRect(), huds = [$('lvl'), $('coinPill')].map(e => e.getBoundingClientRect());
+  for (const b of bs) {
+    const r = b.getBoundingClientRect();
+    for (const h of huds) if (r.left < h.right + 2 && r.right > h.left - 2 && r.top < h.bottom + 2) { const dy = Math.min(r.height * 0.45, h.bottom + 2 - r.top); b.style.marginBottom = -dy + 'px'; }
+  }
+  const rs = () => bs.map(b => ({ b, r: b.getBoundingClientRect() })).sort((x, y) => x.r.left - y.r.left);
+  for (let pass = 0; pass < 3; pass++) {
+    const L = rs();
+    for (let k = 1; k < L.length; k++) {
+      const p = L[k - 1], q = L[k], over = p.r.right + 4 - q.r.left;
+      if (over > 0 && p.r.bottom > q.r.top && q.r.bottom > p.r.top) {
+        const room = a.right - 4 - q.r.right, push = Math.min(over, Math.max(0, room));
+        q.b.style.marginLeft = (parseFloat(q.b.style.marginLeft) || 0) + push + 'px';
+        if (over - push > 0) p.b.style.marginLeft = (parseFloat(p.b.style.marginLeft) || 0) - Math.min(over - push, Math.max(0, p.r.left - a.left - 4)) + 'px';
+      }
+    }
+  }
+}
 function roadVec(dist) { const [ax, ay] = ANCHORS.roadL, [bx, by] = ANCHORS.roadR; const r = stage.getBoundingClientRect(); const dx = (bx - ax) * r.width / 100, dy = (by - ay) * r.height / 100, l = Math.hypot(dx, dy); return [dx / l * dist, dy / l * dist]; }
 function makeVehicle(o, enter) {
   const s = SLOT[o.slot];
@@ -234,7 +292,7 @@ function makeVehicle(o, enter) {
   pos(v, roadAt(s.u)); v.style.width = s.w + '%';
   v.innerHTML = `<img class="v" src="${ART(s.art)}" alt="" draggable="false">`;
   const b = document.createElement('button'); b.type = 'button'; b.className = 'bubble'; b.dataset.slot = o.slot;
-  b.style.setProperty('--bi', bubbleSize(o.slot) + 'px');
+  b.style.setProperty('--bi', bubbleSize(o.slot, o.needs.length) + 'px');
   v.appendChild(b); $('lot').appendChild(v); vehicles.set(o.slot, v);
   updateBubble(b, o, true);
   b.onclick = () => tryDeliver(o.slot);
@@ -258,7 +316,7 @@ async function syncVehicles(enter = true) {
   for (const [slot, v] of vehicles) { const o = state.orders.find(x => x.slot === slot); if (!o || v.dataset.order !== String(o.id)) jobs.push(leave(slot)); }
   await Promise.all(jobs);
   for (const o of state.orders) if (!vehicles.has(o.slot)) makeVehicle(o, enter);
-  markWants(); setTimeout(dodgeSign, enter ? 1300 : 0);
+  markWants(); setTimeout(() => { declutter(); dodgeSign(); }, enter ? 1300 : 0);
 }
 function updateBubble(b, o, build) {
   if (build) {
@@ -361,13 +419,56 @@ function bigMerge(e) {
   if (e.t >= 6) confetti(at.x, at.y, 30);
 }
 // Gift crates arrive from the sky with a reason: a level, the frame crew, a collection milestone, a special order.
-const GIFT_WHY = { level: 'Level gift', frame: 'Crew gift', collection: n => `${n} found!`, special: 'Bonus gift' };
+const GIFT_WHY = { level: 'Level gift', frame: 'Crew gift', collection: n => `${n} found!`, special: 'Bonus gift', robot: 'Robot gift' };
 async function giftDrop(e) {
   const to = cellPt(e.at), why = GIFT_WHY[e.why];
   await flyImg(ART('mach-gift'), { x: to.x, y: -40 }, to, { size: to.w * 1.2, dur: 600, arc: 0 });
   renderCell(e.at, 'land'); sfx('click'); chips(e.at, e.why === 'special' ? '#ffd34d' : '#4cbf5a');
   if (why) plus(typeof why === 'function' ? why(e.count) : why, to, 'gift');
   tel.log('gift', { why: e.why });
+}
+
+// A robot is assembled: its own card (who it is, what it now does for you), then it walks onto the island.
+function robotCard(e) {
+  return new Promise(res => {
+    sfx('finale'); buzz('milestone'); tel.moment('assembled', { id: e.id, g: e.g ? 1 : 0, edition: e.edition ? 1 : 0 });
+    const d = document.createElement('div'); d.className = 'disc robotCard' + (e.g ? ' golden' : '');
+    const n = state.robots.length, total = C.BLUEPRINTS.length;
+    d.innerHTML = `<div class="card"><div class="rays"></div><span class="tag">${e.g ? 'GOLDEN ROBOT!' : 'ROBOT BUILT!'}</span><img class="hero" src="${ART('bot-' + e.id)}" alt=""><b>${e.g ? 'Golden ' : ''}${e.name}</b>` +
+      `<span class="perk">${e.first || !e.edition ? e.perk : 'Golden edition: shines on the island'}</span><span class="bonus"><img src="${ART('world-coin')}" alt="">+${e.coins}</span>` +
+      `<div class="tiers bots">${C.BLUEPRINTS.map(b => { const r = state.robots.find(x => x.id === b.id); return `<i class="${r ? '' : 'q'}${r?.g ? ' g' : ''}${b.id === e.id ? ' cur' : ''}"><img src="${ART('bot-' + b.id)}" alt=""></i>`; }).join('')}</div><span class="sub">${n}/${total} robots</span></div>`;
+    app.appendChild(d); confetti(appRect().width / 2, appRect().height * 0.4, 50);
+    const close = () => { if (!d.isConnected) return; d.remove(); countCoins(); renderHud(true); res(); };
+    d.addEventListener('pointerdown', ev => { ev.stopPropagation(); close(); });
+    setTimeout(close, 3400);
+  });
+}
+// Tap the Workbench: the blueprint in one small card (robot, parts, what it will do).
+function openBlueprint() {
+  const bi = C.bench(state); if (bi < 0) return;
+  sfx('select'); tel.count('blueprint');
+  const bp = C.blueprint(state), load = state.cells[bi].load, built = state.robots.find(r => r.id === bp.id);
+  const d = document.createElement('div'); d.className = 'bookSheet bpSheet';
+  d.innerHTML = `<div class="sheet"><header><b>${bp.gold ? 'Golden ' : ''}${bp.name}</b><span>${state.robots.length}/${C.BLUEPRINTS.length}</span></header>` +
+    `<div class="bpHero${built && !bp.gold ? '' : ' q'}${bp.gold ? ' gold' : ''}"><img src="${ART('bot-' + bp.id)}" alt=""></div>` +
+    `<p class="perk">${bp.gold ? 'Needs one golden part' : bp.perk}</p>` +
+    `<div class="bpNeeds">${bp.needs.map((n, k) => `<i class="${load[k] ? 'on' : ''}${bp.gold && k === 0 ? ' gneed' : ''}"><img src="${ART(n.c + n.t)}" alt=""><small>${C.itemName(n.c, n.t)}</small></i>`).join('')}</div>` +
+    `<p class="tip">Drag the parts onto the Workbench. <b>★ Golden parts</b> fit up to 2 levels early.</p><footer>Tap to close</footer></div>`;
+  app.appendChild(d); d.addEventListener('pointerdown', () => d.remove());
+}
+async function toolDrop(e) {
+  const to = cellPt(e.at);
+  await flyImg(ART('mach-' + e.tool), { x: to.x, y: -40 }, to, { size: to.w * 1.2, dur: 600, arc: 0, spin: 360 });
+  renderCell(e.at, 'land'); sfx('bonus'); chips(e.at, '#c58bff'); plus(e.tool === 'wrench' ? 'Wild Wrench!' : 'Surprise!', to, 'gift');
+  if (!state.stats.toolTip) { state.stats.toolTip = 1; setTimeout(() => toast(`<img src="${ART('mach-' + e.tool)}" alt=""><span><small>NEW TOOL</small>${C.TOOLS[e.tool].split(': ')[1]}</span>`, 3200), 500); }
+}
+// Focus experiment: the Machine Shop asks which line to run.
+function askFocus() {
+  if (document.querySelector('.choice')) return;
+  const d = document.createElement('div'); d.className = 'choice';
+  d.innerHTML = `<div class="sheet"><header><b>Machine Shop</b><span>Pick your line</span></header>` + Object.entries(C.FOCUS).map(([k, f]) => `<button type="button" data-k="${k}"><img src="${ART(k === 'toys' ? 'toy5' : 'gen-toolbox2')}" alt=""><b>${f.name}</b><small>${f.does}</small></button>`).join('') + `</div>`;
+  app.appendChild(d);
+  d.addEventListener('click', ev => { const k = ev.target.closest('button')?.dataset.k; if (!k) return; const r = C.choose(state, k); if (!r.ok) return; d.remove(); apply(r); tel.moment('chosen', { pick: k }); banner({ id: 'machine', name: C.FOCUS[k].name, does: C.FOCUS[k].does }); play(r.events).then(() => { syncVehicles(); idle(); }); });
 }
 
 // ---------------------------------------------------------------- event playback
@@ -439,9 +540,43 @@ async function play(events, { viaDrag = false } = {}) {
         tel.moment('opened', { c: e.c, t: e.t, g: e.g ? 1 : 0 }); break;
       }
       case 'moved': case 'swapped': renderCell(e.from); renderCell(e.to, 'land'); sfx('click'); break;
+      case 'slotted': {
+        const from = cellPt(e.from), to = cellPt(e.at); setArt(e.from, null); cells[e.from].classList.remove('gold');
+        await flyImg(ART(e.c + e.t), from, to, { size: from.w, dur: viaDrag ? 140 : 300, arc: -from.w * 0.7, scaleTo: 0.4 });
+        renderCell(e.at, 'squash'); burst(e.at, 3, e.g ? 'gold' : e.c, 0.7); sfx('feed'); buzz('tap'); tel.first('slot'); tel.count('slot');
+        plus(`${e.n}/${e.of}`, to, e.g ? 'gift goldTxt' : 'gift');
+        break;
+      }
+      case 'assembled': {
+        await wait(250); const at = cellPt(e.at); burst(e.at, 7, e.g ? 'gold' : 'toy', 1.6); shakeScreen(5); sfx('bigmerge', { tier: 7 });
+        renderCell(e.at, 'born');
+        await robotCard(e);
+        renderBots(); const el = botEl(e.id);
+        if (el && !reduced) { const r = el.getBoundingClientRect(), a = appRect(); await flyImg(ART('bot-' + e.id), at, { x: r.left - a.left + r.width / 2, y: r.top - a.top + r.height / 2 }, { size: at.w * 1.6, dur: 800, arc: -140, scaleTo: 0.5 }); el.animate([{ scale: '1.6' }, { scale: '1' }], { duration: 400 }); }
+        break;
+      }
+      case 'levelUp': levelUp(e.level); break;
+      case 'tool': await toolDrop(e); break;
+      case 'capsule': cells[e.at].classList.add('opening'); sfx('gift'); await wait(240); cells[e.at].classList.remove('opening'); renderCell(e.at); chips(e.at, '#e8443a'); tel.moment('capsule'); break;
+      case 'wrenched': {
+        const from = cellPt(e.from), to = cellPt(e.to); setArt(e.from, null); renderCell(e.from);
+        await flyImg(ART('mach-wrench'), from, to, { size: from.w, dur: 300, arc: -from.w, spin: 300 });
+        setArt(e.to, ART(e.c + e.t), 'born'); renderCell(e.to); burst(e.to, e.t + 1, e.g ? 'gold' : e.c); sfx('upgrade'); plus('Level up!', to, 'gift'); tel.moment('wrench', { c: e.c, t: e.t }); break;
+      }
+      case 'upgraded': renderCell(e.at, 'born'); burst(e.at, 4, 'gear'); sfx('upgrade'); await wait(160); break;
+      case 'fetched': {
+        // the Clockwork Pup runs off the island with a part in its mouth
+        const el = botEl('pup'), to = cellPt(e.to), a = appRect(); setArt(e.to, null);
+        const from = el ? (r => ({ x: r.left - a.left + r.width / 2, y: r.top - a.top + r.height / 2 }))(el.getBoundingClientRect()) : { x: to.x, y: -30 };
+        if (el && !reduced) el.animate([{ scale: '1' }, { scale: '1.4', translate: '0 -6px' }, { scale: '1' }], { duration: 420 });
+        await flyImg(ART(e.c + e.t), from, to, { size: to.w, dur: 620, arc: -90 });
+        setArt(e.to, ART(e.c + e.t), 'land'); renderCell(e.to); burst(e.to, 2, e.c, 0.6); plus('Fetch!', to, 'gift'); sfx('bonus'); tel.count('fetch'); break;
+      }
+      case 'choose': askFocus(); break;
     }
   }
   renderBoard();
+  if (events.some(e => e.type === 'newOrder')) syncVehicles();
 }
 function comboFx(i) {
   const n = combo + 1;
@@ -470,6 +605,7 @@ function doDrop(from, to, viaDrag) {
   if (!r.ok) {
     if (r.reason === 'boxed' || r.reason === 'max') { sfx('error'); shake(to); }
     if (r.reason === 'wrong') { sfx('error'); shake(to); pressTip(); }
+    if (r.reason === 'wrong_bench') { sfx('error'); shake(to); toast(`<img src="${ART('mach-bench')}" alt=""><span><small>WORKBENCH</small>Tap it to see the parts it needs</span>`); }
     if (r.reason === 'loaded') { sfx('error'); shake(to); toast(`<img src="${ART(state.powered ? 'mach-press2' : 'mach-press')}" alt=""><span>Now add the other part</span>`); }
     renderCell(from); return false;
   }
@@ -505,15 +641,17 @@ async function tryDeliver(slot) {
   apply(r); renderBoard();
   sfx(vip ? 'vip' : 'ship'); buzz('big'); tel.first('deliver'); tel.count('deliver');
   if (vip) { tel.moment('special', { id: o.special }); confetti(target.x, target.y, 34); plus(`${o.name} shipped!`, { x: target.x, y: target.y - 30 }, 'big vipText'); }
-  plus(`+${o.reward}` + (ev.bonus ? ` <b class="goldTxt">+${ev.bonus}</b>` : ''), target);
+  plus(`+${o.reward}` + (ev.bonus ? ` <b class="goldTxt">+${ev.bonus}</b>` : '') + (ev.perk ? ` <b class="perkTxt">+${ev.perk}</b>` : ''), target);
   if (ev.bonus) { sfx('gold'); tel.log('goldDelivered', { bonus: ev.bonus }); }
-  coinRain(target, Math.min(12, 3 + Math.floor((o.reward + ev.bonus) / 8)));
+  coinRain(target, Math.min(12, 3 + Math.floor((o.reward + ev.bonus + (ev.perk || 0)) / 8)));
   react('warehouse', ART('crate3'));
   await leave(slot);
   for (const e of r.events) {
     if (e.type === 'levelUp') levelUp(e.level);
     if (e.type === 'gift') { await wait(500); await giftDrop(e); }
+    if (e.type === 'tool') { await wait(400); await toolDrop(e); }
   }
+  const fetched = r.events.filter(e => e.type === 'fetched'); if (fetched.length) play(fetched);
   renderHud(true);
   setTimeout(() => { syncVehicles(); delivering = false; idle(); }, 200);
 }
@@ -561,6 +699,8 @@ async function doBuild() {
   building = false;
   if (p.id === 'toyshop') setTimeout(pressTip, 400);
   if (p.id === 'rocket') finale();
+  if (r.events.some(e => e.type === 'choose')) setTimeout(askFocus, 600);
+  if (p.id === 'robot' && C.bench(state) >= 0) setTimeout(() => toast(`<img src="${ART('mach-bench')}" alt=""><span><small>WORKBENCH</small>Build robots from big parts. Tap it!</span>`, 3200), 800);
   renderIsland(); idle();
 }
 // Step one of a building: the crew pours a slab and raises scaffolding, then leaves a gift.
@@ -607,13 +747,15 @@ function openBook() {
   const d = document.createElement('div'); d.className = 'bookSheet';
   d.innerHTML = `<div class="sheet"><header><b>Collection</b><span>${have}/${total}</span></header>` +
     `<p class="goal">${have < total ? `<img src="${ART('mach-gift')}" alt="">Gift at ${next} found` : 'Every part found!'}<span class="gcount">★ ${golds} golden</span></p>` +
+    (state.exp === 'assembly' ? `<div class="row bots">${C.BLUEPRINTS.map(b => { const r = state.robots.find(x => x.id === b.id); return `<i class="${r ? '' : 'q'}${r?.g ? ' g' : ''}" title="${r ? b.name : '?'}"><img src="${ART('bot-' + b.id)}" alt="${r ? b.name : 'Unknown robot'}"></i>`; }).join('')}<i class="lbl">${state.robots.length}/${C.BLUEPRINTS.length}</i></div>` : '') +
     C.CHAIN_ORDER.map(c => `<div class="row">${Array.from({ length: C.MAX_TIER }, (_, k) => { const id = c + (k + 1), s = state.seen[id], g = state.gold[id]; return `<i class="${s ? '' : 'q'}${g ? ' g' : ''}" title="${s ? C.itemName(c, k + 1) : '?'}"><img src="${ART(id)}" alt="${s ? (g ? 'Golden ' : '') + C.itemName(c, k + 1) : 'Unknown'}"></i>`; }).join('')}</div>`).join('') +
-    (params.has('playtest') ? `<div class="pt"><button type="button" data-a="copy">Copy playtest data</button><button type="button" data-a="save">Save file</button></div><div class="pt modes">Producer: ${C.SPAWN_MODES.map(m => `<button type="button" data-a="mode-${m}" class="${m === state.spawnMode ? 'on' : ''}">${m}</button>`).join('')}</div>` : '') + `<footer>Tap to close</footer></div>`;
+    (params.has('playtest') ? `<div class="pt"><button type="button" data-a="copy">Copy playtest data</button><button type="button" data-a="save">Save file</button></div><div class="pt modes">Producer: ${C.SPAWN_MODES.map(m => `<button type="button" data-a="mode-${m}" class="${m === state.spawnMode ? 'on' : ''}">${m}</button>`).join('')}</div><div class="pt modes">New game: ${C.EXPS.map(m => `<button type="button" data-a="exp-${m}" class="${m === state.exp ? 'on' : ''}">${m}</button>`).join('')}</div>` : '') + `<footer>Tap to close</footer></div>`;
   app.appendChild(d);
   d.addEventListener('pointerdown', e => { const a = e.target.closest?.('button')?.dataset.a; if (a) { e.stopPropagation(); exportPlaytest(a); return; } d.remove(); });
 }
 // Playtest export (only with ?playtest): the observer copies or saves the local log by hand.
 function exportPlaytest(how) {
+  if (how.startsWith('exp-')) { if (confirm(`Start a new factory with the "${how.slice(4)}" experiment?`)) { localStorage.removeItem(C.SAVE_KEY); const u = new URL(location.href); u.searchParams.set('exp', how.slice(4)); u.searchParams.delete('reset'); location.href = u.href; } return; }
   if (how.startsWith('mode-')) { state = { ...state, spawnMode: how.slice(5) }; save(); tel.log('spawnMode', { mode: state.spawnMode }); renderBoard(); document.querySelector('.bookSheet')?.remove(); openBook(); return; }
   const json = tel.export(state);
   if (how === 'copy') navigator.clipboard?.writeText(json).then(() => toast('<span style="padding-left:8px">Copied playtest data</span>'), () => toast('<span style="padding-left:8px">Copy failed: use Save file</span>'));
@@ -633,12 +775,13 @@ grid.addEventListener('pointerdown', e => {
 addEventListener('pointermove', e => {
   if (!press || e.pointerId !== press.id) return;
   const dx = e.clientX - press.x0, dy = e.clientY - press.y0;
-  if (!drag && press.item && press.item.k !== 'box' && press.item.k !== 'gift' && Math.hypot(dx, dy) > 7) startDrag(e);
+  if (!drag && press.item && press.item.k !== 'box' && press.item.k !== 'gift' && press.item.k !== 'bench' && Math.hypot(dx, dy) > 7) startDrag(e);
   if (drag) moveDrag(e);
 });
 addEventListener('pointerup', e => { if (!press || e.pointerId !== press.id) return; if (drag) endDrag(e); else tap(press.i); press = null; });
 addEventListener('pointercancel', () => { if (drag) cancelDrag(); press = null; });
-const canFeed = (a, b) => a?.k === 'item' && b?.k === 'mach' && C.PRESS_INPUTS.includes(a.c) && !b.load[a.c];
+const canFeed = (a, b) => (a?.k === 'item' && b?.k === 'mach' && C.PRESS_INPUTS.includes(a.c) && !b.load[a.c])
+  || (a?.k === 'item' && b?.k === 'bench' && C.benchSlot(state, a) >= 0) || (a?.tool === 'wrench' && b?.k === 'item' && b.t < C.MAX_TIER);
 function startDrag(e) {
   const i = press.i, d = cells[i];
   clearSel(); clearHint();
@@ -688,6 +831,9 @@ function tap(i) {
   const x = state.cells[i];
   if (x?.k === 'gen') { clearSel(); return doSpawn(i); }
   if (x?.k === 'gift') { clearSel(); return doOpen(i); }
+  if (x?.k === 'tool' && x.tool === 'capsule') { clearSel(); const r = C.useTool(state, i); if (r.ok) { apply(r); play(r.events).then(idle); } return; }
+  if (x?.k === 'bench' && selected >= 0 && canFeed(state.cells[selected], x)) { const from = selected; clearSel(); doDrop(from, i, false); return; }
+  if (x?.k === 'bench') { clearSel(); renderCell(i, 'squash'); return openBlueprint(); }
   if (x?.k === 'box') { sfx('error'); shake(i); toast(`<img src="${ART(x.hp > 1 ? 'mach-ironbox' : 'world-mystery')}" alt=""><span>${x.hp > 1 ? 'Merge next to it twice' : 'Merge next to it to open'}</span>`); return; }
   // tap-tap: merge, feed or move, for players who do not drag
   if (selected >= 0 && selected !== i) {
@@ -699,7 +845,8 @@ function tap(i) {
   if (x) {
     selected = i; cells[i].classList.add('sel'); sfx('select');
     state.cells.forEach((y, k) => { if (k !== i && (C.canMerge(x, y) || canFeed(x, y))) cells[k].classList.add('pair'); });
-    toast(`<img src="${ART(x.c + x.t)}" alt=""><span><small>LEVEL ${x.t}</small>${C.itemName(x.c, x.t)}</span>`);
+    if (x.k === 'tool') toast(`<img src="${artOf(x)}" alt=""><span><small>${C.TOOLS[x.tool].split(':')[0].toUpperCase()}</small>${C.TOOLS[x.tool].split(': ')[1]}</span>`, 2600);
+    else toast(`<img src="${ART(x.c + x.t)}" alt=""><span><small>LEVEL ${x.t}${x.g ? ' · GOLDEN' : ''}</small>${C.itemName(x.c, x.t)}${C.benchSlot(state, x) >= 0 ? ' · fits the Workbench' : ''}</span>`);
   }
 }
 
@@ -720,6 +867,9 @@ function showHint() {
     const src = need && state.cells.findIndex(x => x?.k === 'item' && x.c === need);
     if (need && src >= 0) { hinted = [src, pi]; hinted.forEach(i => cells[i].classList.add('hint')); return pointHand(cellPt(src), cellPt(pi)); }
   }
+  // the Workbench is new: show a fitting part going in
+  const bi = C.bench(state);
+  if (bi >= 0 && state.stats.slotted < 2) { const src = state.cells.findIndex(x => C.benchSlot(state, x) >= 0); if (src >= 0) { hinted = [src, bi]; hinted.forEach(i => cells[i].classList.add('hint')); return pointHand(cellPt(src), cellPt(bi)); } }
   const pair = C.hintPair(state);
   if (!pair) return;
   hinted = pair; pair.forEach(i => cells[i].classList.add('hint'));
@@ -746,10 +896,11 @@ addEventListener('resize', layout);
 
 // ---------------------------------------------------------------- boot
 layout(); renderIsland(); renderBoard(); renderHud(); syncVehicles(false); idle();
-tel.log('boot', { spawnMode: state.spawnMode, level: state.level, built: state.built.length });
+if (state.choice) setTimeout(askFocus, 800);
+tel.log('boot', { spawnMode: state.spawnMode, exp: state.exp, level: state.level, built: state.built.length, robots: state.robots.length });
 if (debug) window.__pf5 = {
   get state() { return state; }, C, drop: (a, b) => doDrop(a, b, false), spawn: doSpawn, deliver: tryDeliver, tap, build: doBuild, book: openBook,
   // test helper: set coins / place an item, then redraw
   set(patch) { state = { ...state, ...patch }; save(); renderBoard(); renderHud(); renderIsland(); },
-  telemetry: () => JSON.parse(tel.export(state))
+  telemetry: () => JSON.parse(tel.export(state)), blueprint: openBlueprint
 };

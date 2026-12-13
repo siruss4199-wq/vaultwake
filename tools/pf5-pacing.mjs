@@ -10,20 +10,21 @@ export const COST = { merge: 2.8, spawn: 1.2, feed: 3.0, deliver: 3.5, build: 6,
 
 // A "moment" is anything with its own celebration: a discovery, an opened gift,
 // a frame or building, a special delivery, a level-up, a golden find, a tier 5+ merge.
-const MOMENT = new Set(['discovered', 'opened', 'framed', 'built', 'levelUp', 'goldFound']); // light golden finds included
-export function simulate({ minutes = 35, cost = COST, spawnMode = 'pair', seed = 12345 } = {}) {
-  let s = C.createState({ spawnMode, seed });
+const MOMENT = new Set(['discovered', 'opened', 'framed', 'built', 'levelUp', 'goldFound', 'assembled', 'chosen', 'wrenched', 'capsule']); // light golden finds included
+export function simulate({ minutes = 35, cost = COST, spawnMode = 'pair', seed = 12345, exp = 'assembly' } = {}) {
+  let s = C.createState({ spawnMode, seed, exp });
   let t = 0; const log = { builds: {}, frames: {}, levels: {}, at: {}, counts: {}, spawnStreak: 0, stuck: 0, perMin: [], moments: [], ev: {} };
-  let streak = 0;
+  let streak = 0, turn = 0;
   const marks = [1, 5, 10, 20, 30];
   const act = (kind, r) => {
     if (!r.ok) return false;
     s = r.state; t += cost[kind]; log.counts[kind] = (log.counts[kind] || 0) + 1;
     const m = Math.floor(t / 60); (log.perMin[m] ||= {})[kind] = (log.perMin[m][kind] || 0) + 1;
     streak = kind === 'spawn' ? streak + 1 : 0; log.spawnStreak = Math.max(log.spawnStreak, streak);
-    for (const e of r.events) { log.ev[e.type] = (log.ev[e.type] || 0) + 1; if (MOMENT.has(e.type) || (e.type === 'merged' && e.t >= 5) || (e.type === 'delivered' && e.order.special)) log.moments.push(t / 60); if (e.type === 'framed') log.frames[e.id] = +(t / 60).toFixed(1); if (e.type === 'discovered') t += cost.discover; if (e.type === 'levelUp') t += cost.level; if (e.type === 'built') log.builds[e.id] = +(t / 60).toFixed(1); if (e.type === 'levelUp') log.levels[e.level] = +(t / 60).toFixed(1); }
+    for (const e of r.events) { log.ev[e.type] = (log.ev[e.type] || 0) + 1; if (MOMENT.has(e.type) || (e.type === 'merged' && e.t >= 5) || (e.type === 'delivered' && e.order.special)) log.moments.push(t / 60); if (e.type === 'assembled') (log.robots ||= []).push([e.id + (e.g ? '*' : ''), +(t / 60).toFixed(1)]); if (e.type === 'framed') log.frames[e.id] = +(t / 60).toFixed(1); if (e.type === 'discovered') t += cost.discover; if (e.type === 'levelUp') t += cost.level; if (e.type === 'built') log.builds[e.id] = +(t / 60).toFixed(1); if (e.type === 'levelUp') log.levels[e.level] = +(t / 60).toFixed(1); }
     return true;
   };
+  const orderUse = () => { const r = new Set(); for (const o of s.orders) (C.orderCells(s, o) || []).forEach(i => r.add(i)); return r; };
   const items = (c, k) => s.cells.map((x, i) => (x?.k === 'item' && x.c === c && x.t === k ? i : -1)).filter(i => i >= 0);
   const genOf = c => s.cells.findIndex(x => x?.k === 'gen' && C.GENS[x.g] === c);
   const reserved = () => { const r = new Set(); for (const o of s.orders) for (const n of o.needs) s.cells.forEach((x, i) => { if (x?.k === 'item' && x.c === n.c && x.t <= n.t) r.add(i); }); return r; };
@@ -32,7 +33,7 @@ export function simulate({ minutes = 35, cost = COST, spawnMode = 'pair', seed =
     const have = items(c, k);
     if (c === 'toy') {
       const p = C.press(s); if (p < 0) return null;
-      const pw = s.powered ? 1 : 0, direct = k - pw;
+      const pw = (s.powered ? 1 : 0) + (s.focus === 'toys' ? 1 : 0), direct = k - pw;
       if (k > 1 && items('toy', k - 1).length >= 2) { const [a, b] = items('toy', k - 1); return () => act('merge', C.drop(s, a, b)); }
       if (direct >= 1 && direct <= 3) {
         const m = s.cells[p];
@@ -43,17 +44,28 @@ export function simulate({ minutes = 35, cost = COST, spawnMode = 'pair', seed =
     if (k > 1) { const lo = items(c, k - 1); if (lo.length >= 2) return () => act('merge', C.drop(s, lo[0], lo[1])); return work(c, k - 1, depth + 1); }
     const g = genOf(c); return g >= 0 && (!s.cells[g].spent || !C.hintPair(s)) ? () => act('spawn', C.spawn(s, g)) : null;
   }
-  const end = minutes * 60;
+  const end = minutes * 60; const born = {}; log.orders = [];
   while (t < end) {
+    for (const o of s.orders) if (!(o.id in born)) born[o.id] = t;
     for (const m of marks) if (t >= m * 60 && !log.at[m]) log.at[m] = { level: s.level, built: s.built.length, coins: s.coins };
     const ready = s.orders.find(o => C.orderCells(s, o));
-    if (ready && act('deliver', C.deliver(s, ready.id))) continue;
+    if (ready && act('deliver', C.deliver(s, ready.id))) { log.orders.push({ wait: +((t - born[ready.id]) / 60).toFixed(2), needs: ready.needs.map(n => n.c + n.t).join('+'), special: ready.special || '', at: +(t / 60).toFixed(1) }); continue; }
     if (C.nextProject(s) && s.coins >= C.stepCost(s) && act('build', C.build(s))) continue;
     const gift = s.cells.findIndex(x => x?.k === 'gift'); if (gift >= 0 && act('open', C.open(s, gift))) continue;
+    if (s.choice && act('build', C.choose(s, seed % 2 ? 'toys' : 'parts'))) continue;
+    const cap = s.cells.findIndex(x => x?.tool === 'capsule'); if (cap >= 0 && act('open', C.useTool(s, cap))) continue;
+    // Workbench: slot a fitting part the trucks do not need right now
+    const bi = C.bench(s);
+    if (bi >= 0) { const res = orderUse(); const i = s.cells.findIndex((x, k) => !res.has(k) && C.benchSlot(s, x) >= 0); if (i >= 0 && act('feed', C.drop(s, i, bi))) continue; }
+    // Wild Wrench: lift a part one level short of what an order wants
+    const wr = s.cells.findIndex(x => x?.tool === 'wrench');
+    if (wr >= 0) { const want = s.orders.flatMap(o => o.needs); const i = s.cells.findIndex(x => x?.k === 'item' && want.some(n => n.c === x.c && n.t === x.t + 1)); if (i >= 0 && act('merge', C.drop(s, wr, i))) continue; }
     // what is still missing, counting duplicates (an order can want two of the same)
     const needs = [];
     for (const o of s.orders) { const used = new Set(); for (const n of o.needs) { const i = s.cells.findIndex((x, k) => !used.has(k) && x?.k === 'item' && x.c === n.c && x.t === n.t); if (i >= 0) used.add(i); else needs.push(n); } }
     needs.sort((a, b) => C.value(a.t) - C.value(b.t));
+    // a player splits their effort: about one decision in three goes to the robot on the Workbench
+    if (bi >= 0) { const bp = C.blueprint(s), load = s.cells[bi].load, bn = bp.needs.filter((n, k) => !load[k]); if (++turn % 3 === 0) needs.unshift(...bn); else needs.push(...bn); }
     let done = false;
     for (const n of needs) { const f = work(n.c, n.t); if (f && f()) { done = true; break; } }
     if (done) continue;
@@ -67,15 +79,19 @@ export function simulate({ minutes = 35, cost = COST, spawnMode = 'pair', seed =
   // longest stretch without a celebration, inside the first 30 minutes
   const ms = [0, ...log.moments.filter(x => x <= 30), Math.min(30, minutes)]; log.longestQuiet = +Math.max(...ms.slice(1).map((x, i) => x - ms[i])).toFixed(2);
   log.momentsPerMin = +(log.moments.filter(x => x <= 30).length / Math.min(30, minutes)).toFixed(2);
+  // late game (from minute 20): how often something new happens, and how much of it is tapping
+  if (minutes > 20) { const lm = [20, ...log.moments.filter(x => x > 20), minutes]; log.lateQuiet = +Math.max(...lm.slice(1).map((x, i) => x - lm[i])).toFixed(2); log.lateMomentsPerMin = +((lm.length - 2) / (minutes - 20)).toFixed(2);
+    const late = log.perMin.slice(20); const sum = k => late.reduce((n, m) => n + (m?.[k] || 0), 0); log.lateTapsPerMin = +(sum('spawn') / (minutes - 20)).toFixed(2); log.lateTapShare = +(sum('spawn') / Math.max(1, late.reduce((n, m) => n + Object.values(m || {}).reduce((a, b) => a + b, 0), 0))).toFixed(2); }
+  log.openOrders = s.orders.map(o => ({ age: +((t - born[o.id]) / 60).toFixed(2), needs: o.needs.map(n => n.c + n.t).join('+'), special: o.special || '' }));
   log.final = { minutes, level: s.level, built: [...s.built], coins: s.coins, stats: s.stats, seen: Object.keys(s.seen).length };
   return log;
 }
 
 // Compare the spawn experiments over several seeds (same bot, same costs).
-export function compare(minutes = 30, seeds = [12345, 777, 4242, 99, 31337]) {
+export function compare(minutes = 30, seeds = [12345, 777, 4242, 99, 31337], exp = 'assembly') {
   const rows = {};
   for (const mode of C.SPAWN_MODES) {
-    const rs = seeds.map(seed => simulate({ minutes, spawnMode: mode, seed }));
+    const rs = seeds.map(seed => simulate({ minutes, spawnMode: mode, seed, exp }));
     const avg = f => +(rs.reduce((n, r) => n + f(r), 0) / rs.length).toFixed(2);
     rows[mode] = {
       tapsPerMin: avg(r => r.final.stats.taps / minutes), manualMergesPerMin: avg(r => r.final.stats.manual / minutes), robotMergesPerMin: avg(r => r.final.stats.robot / minutes),
@@ -87,9 +103,26 @@ export function compare(minutes = 30, seeds = [12345, 777, 4242, 99, 31337]) {
   return rows;
 }
 
+// Compare the engagement experiments (pair producers, same bot). A model, not players.
+export function compareExp(minutes = 45, seeds = [12345, 777, 4242, 99, 31337, 8, 2024, 55]) {
+  const rows = {};
+  for (const exp of C.EXPS) {
+    const rs = seeds.map(seed => simulate({ minutes, seed, exp }));
+    const avg = f => +(rs.reduce((n, r) => n + f(r), 0) / rs.length).toFixed(2);
+    const waits = rs.flatMap(r => r.orders.map(o => o.wait));
+    rows[exp] = {
+      rocket: avg(r => r.builds.rocket || 99), level: avg(r => r.final.level), momentsPerMin: avg(r => r.momentsPerMin), lateMomentsPerMin: avg(r => r.lateMomentsPerMin), lateQuiet: avg(r => r.lateQuiet),
+      lateTapsPerMin: avg(r => r.lateTapsPerMin), lateTapShare: avg(r => r.lateTapShare), orderWaitP90: +waits.sort((a, b) => a - b)[Math.floor(waits.length * 0.9)].toFixed(2), orderWaitMax: +Math.max(...waits).toFixed(1),
+      robots: avg(r => (r.robots || []).length), goldUsed: avg(r => r.final.stats.slotted ? (r.robots || []).filter(x => x[0].endsWith('*')).length : 0), coins: avg(r => r.final.coins)
+    };
+  }
+  return rows;
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
+  if (process.argv[2] === 'exp') { console.table(compareExp(+(process.argv[3] || 45))); process.exit(0); }
   if (process.argv[2] === 'compare') { console.table(compare(+(process.argv[3] || 30))); process.exit(0); }
-  const r = simulate({ minutes: +(process.argv[2] || 35), spawnMode: process.argv[3] || 'pair' });
-  console.log(JSON.stringify({ builds: r.builds, frames: r.frames, longestQuiet: r.longestQuiet, momentsPerMin: r.momentsPerMin, levels: r.levels, at: r.at, counts: r.counts, spawnStreak: r.spawnStreak, stuck: r.stuck, final: r.final }, null, 1));
+  const r = simulate({ minutes: +(process.argv[2] || 35), spawnMode: process.argv[3] || 'pair', exp: process.argv[4] || 'assembly' });
+  console.log(JSON.stringify({ robots: r.robots, lateQuiet: r.lateQuiet, lateMomentsPerMin: r.lateMomentsPerMin, lateTapsPerMin: r.lateTapsPerMin, builds: r.builds, frames: r.frames, longestQuiet: r.longestQuiet, momentsPerMin: r.momentsPerMin, levels: r.levels, at: r.at, counts: r.counts, spawnStreak: r.spawnStreak, stuck: r.stuck, final: r.final }, null, 1));
   console.log('per minute (spawn/merge/feed/deliver):', r.perMin.map((m, i) => `${i}:${m?.spawn || 0}/${m?.merge || 0}/${m?.feed || 0}/${m?.deliver || 0}`).join(' '));
 }

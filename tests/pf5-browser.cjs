@@ -70,8 +70,34 @@ async function play(browser, name, opts, mode, url) {
   await p.waitForFunction(() => __pf5.state.stats.toys === 1, null, { timeout: 5000 });
   assert.ok((await S(p)).cells.some(x => x?.k === 'item' && x.c === 'toy'), 'a toy came out of the press');
   await p.evaluate(() => document.querySelectorAll('.disc').forEach(d => d.dispatchEvent(new Event('pointerdown'))));
-  // collection book opens and closes
-  await p.locator('#book').click(); await p.waitForSelector('.bookSheet'); assert.ok(await p.locator('.bookSheet .row').count() === 4);
+  // v0.8 Workbench: Power + Robot Line are up; two parts on the bench assemble the Clockwork Pup, who walks onto the island
+  await p.evaluate(() => { const C = __pf5.C; let s = __pf5.state; s = { ...s, coins: 1e6 }; for (let k = 0; k < 4; k++) s = C.build(s).state;
+    s.cells = s.cells.map(x => (x?.k === 'gift' ? null : x)); s.coins = 0; const put = x => { const i = s.cells.findIndex((y, k) => !y && k > 20); s.cells[i] = x; };
+    put({ k: 'item', c: 'gear', t: 4 }); put({ k: 'item', c: 'toy', t: 3 }); __pf5.set(s); });
+  await p.waitForFunction(() => document.querySelector('.cell.bench .slots i') && document.querySelectorAll('.cell.bwant').length === 2, null, { timeout: 5000 });
+  for (const want of [['gear', 4], ['toy', 3]]) {
+    const st2 = await S(p), bi = st2.cells.findIndex(x => x?.k === 'bench'), from = st2.cells.findIndex(x => x?.k === 'item' && x.c === want[0] && x.t === want[1]);
+    if (mode === 'drag') { const a = await center(p, from), b = await center(p, bi); await p.mouse.move(a.x, a.y); await p.mouse.down(); for (let k = 1; k <= 6; k++) await p.mouse.move(a.x + (b.x - a.x) * k / 6, a.y + (b.y - a.y) * k / 6); await p.mouse.up(); }
+    else { await p.locator(`.cell[data-i="${from}"]`).tap(); await p.locator(`.cell[data-i="${bi}"]`).tap(); }
+    await p.waitForTimeout(500);
+  }
+  await p.waitForFunction(() => __pf5.state.robots.length === 1 && document.querySelector('.robotCard'), null, { timeout: 5000 });
+  const card = await p.locator('.robotCard .card').boundingBox(); assert.ok(card.x >= 0 && card.x + card.width <= vp.width + 1 && card.y >= 0, `${name}: robot card on screen`);
+  await p.locator('.robotCard').dispatchEvent('pointerdown');
+  await p.waitForFunction(() => document.querySelector('.bot[data-id="pup"]'), null, { timeout: 5000 });
+  // the blueprint card opens on a tap of the Workbench and closes again
+  const bench = (await S(p)).cells.findIndex(x => x?.k === 'bench');
+  if (mode === 'drag') await p.locator(`.cell[data-i="${bench}"]`).click(); else await p.locator(`.cell[data-i="${bench}"]`).tap();
+  await p.waitForSelector('.bpSheet'); assert.match(await p.locator('.bpSheet header b').textContent(), /Sorter Bot/);
+  await p.locator('.bpSheet').dispatchEvent('pointerdown');
+  // order bubbles never sit on each other (narrow phones included)
+  await p.waitForTimeout(1500);
+  const bs = []; for (const b of await p.locator('.bubble').all()) bs.push(await b.boundingBox());
+  for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) { const A = bs[i], B = bs[j]; assert.ok(A.x + A.width <= B.x + 2 || B.x + B.width <= A.x + 2 || A.y + A.height <= B.y + 2 || B.y + B.height <= A.y + 2, `${name}: bubbles ${i} and ${j} overlap`); }
+  const pill = await p.locator('#coinPill').boundingBox(), lv = await p.locator('#lvl').boundingBox(), sg = await p.locator('.site').boundingBox();
+  for (const h of [pill, lv]) assert.ok(sg.x + sg.width <= h.x || h.x + h.width <= sg.x || sg.y >= h.y + h.height - 1, `${name}: build sign clear of the HUD`);
+  // collection book opens and closes (robots row + four part lines)
+  await p.locator('#book').click(); await p.waitForSelector('.bookSheet'); assert.ok(await p.locator('.bookSheet .row:not(.bots)').count() === 4); assert.ok(await p.locator('.bookSheet .row.bots i:not(.q):not(.lbl)').count() === 1);
   await p.waitForTimeout(450); // let the sheet's pop-in finish
   const sheet = await p.locator('.bookSheet .sheet').boundingBox(), lastCell = await p.locator('.bookSheet .row i').last().boundingBox();
   assert.ok(lastCell.x + lastCell.width <= sheet.x + sheet.width + 1, `${name}: collection fits its sheet`);
@@ -79,7 +105,7 @@ async function play(browser, name, opts, mode, url) {
     // the observer's export: the JSON holds a readable summary and the spawn experiment
     const data = await p.evaluate(() => __pf5.telemetry());
     assert.equal(data.summary.reached.spawnMode, 'pair'); assert.ok(data.summary.counts.tap >= 1 && data.summary.counts.merge >= 1);
-    assert.equal(await p.locator('.bookSheet .pt button').count(), 5, 'export + producer experiment buttons');
+    assert.equal(await p.locator('.bookSheet .pt button').count(), 9, 'export + producer + engagement experiment buttons'); assert.equal(data.summary.reached.exp, 'assembly'); assert.deepEqual(data.summary.reached.robots, ['pup']);
   }
   await p.locator('.bookSheet').dispatchEvent('pointerdown'); assert.equal(await p.locator('.bookSheet').count(), 0);
   await p.waitForTimeout(400);
@@ -87,6 +113,7 @@ async function play(browser, name, opts, mode, url) {
   await p.goto(url.replace('&reset', '')); await p.waitForSelector('.cell .pc');
   assert.equal(JSON.stringify((await S(p)).cells), snap, 'board survives reload');
   assert.equal(await p.locator('.layer[data-layer="bld-toyshop"]').count(), 1, 'the building is still there after reload');
+  assert.equal(await p.locator('.bot[data-id="pup"]').count(), 1, 'the robot is still on the island after reload');
   await p.screenshot({ path: `${OUT}/pf5-${name}.png` });
   assert.deepEqual(errors, []);
   await ctx.close();

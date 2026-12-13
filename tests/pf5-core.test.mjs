@@ -211,9 +211,12 @@ test('combo tip is small and capped', () => {
   assert.equal(C.tip(s, 9).state.coins, 3);
 });
 
-test('a long random session with every action never corrupts the board', () => {
-  let s = fresh(); let seed = 7; const r = n => ((seed = (seed * 16807) % 2147483647) % n);
+for (const exp of C.EXPS) test(`a long random session with every action never corrupts the board (${exp})`, () => {
+  let s = C.createState({ exp }); let seed = 7; const r = n => ((seed = (seed * 16807) % 2147483647) % n);
   for (let i = 0; i < 6000; i++) {
+    if (s.choice) s = C.choose(s, r(2) ? 'toys' : 'parts').state;
+    if (C.bench(s) >= 0 && r(3) === 0) { const k = s.cells.findIndex(x => C.benchSlot(s, x) >= 0); if (k >= 0) s = C.drop(s, k, C.bench(s)).state; }
+    const tl = s.cells.findIndex(x => x?.k === 'tool'); if (tl >= 0 && r(2)) { const u = s.cells[tl].tool === 'capsule' ? C.useTool(s, tl) : C.drop(s, tl, r(63)); if (u.ok) s = u.state; }
     const k = r(14);
     const gen = s.cells.map((x, j) => (x?.k === 'gen' ? j : -1)).filter(j => j >= 0);
     const x = k < 6 ? C.drop(s, r(63), r(63)) : k < 8 ? C.spawn(s, gen[r(gen.length)]) : k < 9 ? C.deliver(s, s.orders[r(s.orders.length)].id)
@@ -222,6 +225,7 @@ test('a long random session with every action never corrupts the board', () => {
     if (x.ok) s = x.state;
     const p = C.hintPair(s); if (p && r(2)) s = C.drop(s, p[0], p[1]).state;
     assert.ok(s.orders.length === C.slotsFor(s).length, 'one order per vehicle');
+    for (const o of s.orders) for (const n of o.needs) assert.ok(C.reachable(s, n), `order ${n.c}${n.t} can still be made`);
   }
   assert.ok(C.validate(JSON.stringify(s)));
   assert.equal(s.built.length, C.PROJECTS.length);
@@ -240,4 +244,111 @@ test('pacing model: the factory grows across the first 30 minutes without stalls
   assert.ok(r.builds.rocket && r.builds.rocket <= 34, `factory finished in about half an hour (${r.builds.rocket})`);
   assert.ok(r.builds.machine >= 9, 'not everything arrives at once');
   assert.ok(r.spawnStreak <= 6, `no long runs of tapping only (${r.spawnStreak})`);
+});
+
+// ---------------------------------------------------------------- v0.8
+test('orders stay reachable: never above level 5 (toys 5), never far above your best part', () => {
+  for (const exp of C.EXPS) for (const ids of [['toyshop'], ['toyshop', 'power', 'robot'], C.PROJECTS.map(p => p.id)]) {
+    const s = withBuilt(ids); s.level = 30; s.stats.toyOrders = 5;
+    for (let k = 0; k < 300; k++) {
+      const o = C.nextOrder(s, 'truck');
+      for (const n of o.needs) {
+        assert.ok(n.t <= (n.c === 'toy' ? C.TOY_MAX : C.ORDER_MAX), `${exp} ${n.c}${n.t} too big`);
+        assert.ok(n.t <= Math.max(n.c === 'toy' ? C.minToy(s) : 2, C.best(s, n.c) + 1), `${exp} ${n.c}${n.t} beyond reach (best ${C.best(s, n.c)})`);
+        assert.ok(C.reachable(s, n));
+      }
+    }
+  }
+});
+
+test('Workbench: the Robot Line places it (assembly only); parts slot in; a robot is assembled with a perk', () => {
+  for (const exp of ['tools', 'focus', 'none']) { let s = C.createState({ exp }); s.coins = 1e6; for (let k = 0; k < 6; k++) s = C.build(s).state; assert.equal(C.bench(s), -1, exp); }
+  let s = withBuilt(['toyshop', 'power', 'robot']); const bi = C.bench(s); assert.ok(bi >= 0);
+  assert.equal(C.blueprint(s).id, 'pup');
+  s.cells[0] = item('crate', 4); assert.equal(C.drop(s, 0, bi).reason, 'wrong_bench', 'a part the blueprint does not want is refused');
+  assert.equal(C.drop(s, bi, 1).reason, 'empty', 'the Workbench stays put');
+  s.cells[0] = item('gear', 4); s.cells[1] = item('toy', 3);
+  let r = C.drop(s, 0, bi); assert.ok(r.ok); assert.equal(r.events[0].type, 'slotted'); assert.equal(r.events[0].n, 1);
+  r = C.drop(r.state, 1, bi); const e = r.events.find(x => x.type === 'assembled');
+  assert.ok(e && e.id === 'pup' && !e.g && e.coins > 0 && e.first);
+  assert.deepEqual(r.state.robots, [{ id: 'pup', g: 0 }]); assert.ok(C.hasBot(r.state, 'pup'));
+  assert.equal(C.blueprint(r.state).id, 'sorter'); assert.ok(r.state.cells[bi].load.every(x => x === null));
+  assert.ok(r.events.some(x => x.type === 'gift' && x.why === 'robot'), 'a robot gift lands');
+  assert.ok(C.validate(JSON.stringify(r.state)));
+});
+
+test('golden parts fit a robot slot up to two levels early and make the robot golden', () => {
+  let s = withBuilt(['toyshop', 'power', 'robot']); const bi = C.bench(s);
+  s.cells[0] = { k: 'item', c: 'gear', t: 2, g: 1 }; s.cells[2] = item('toy', 3);
+  assert.equal(C.benchSlot(s, s.cells[0]), 0, 'golden Bolt fills the Twin Gears slot');
+  assert.equal(C.benchSlot(s, { k: 'item', c: 'gear', t: 1, g: 1 }), -1, 'three levels early is too early');
+  assert.equal(C.benchSlot(s, item('gear', 3)), -1, 'plain parts must match exactly');
+  s = C.drop(s, 0, bi).state; const r = C.drop(s, 2, bi);
+  assert.ok(r.events.find(e => e.type === 'assembled').g); assert.deepEqual(r.state.robots, [{ id: 'pup', g: 1 }]);
+});
+
+test('robot perks take chores away: Pup fetches, Sorter merges to 3, Crane skips level 1, Courier pays 25% more', () => {
+  const s = withBuilt(C.PROJECTS.map(p => p.id)); s.cells = s.cells.map(x => (x?.k === 'item' || x?.k === 'gift' ? null : x));
+  const order = { id: 77, slot: 'truck', needs: [{ c: 'gear', t: 3 }], reward: 40, xp: 2 }; s.orders[0] = order; s.cells[0] = item('gear', 3);
+  const base = C.deliver(s, 77).state.coins - s.coins;
+  const t = structuredClone(s); t.robots = [{ id: 'courier', g: 0 }, { id: 'pup', g: 0 }];
+  const r = C.deliver(t, 77); assert.equal(r.state.coins - t.coins, Math.round(base * 1.25));
+  assert.ok(r.events.some(e => e.type === 'fetched'), 'the Pup fetches a part');
+  const u = structuredClone(s); u.robots = [{ id: 'crane', g: 0 }]; const g = u.cells.findIndex(x => x?.k === 'gen');
+  for (let k = 0; k < 40; k++) { const q = C.spawn(u, g); for (const e of q.events) if (e.type === 'spawned') assert.ok(e.t >= 2); u.cells = u.cells.map(x => (x?.k === 'item' ? null : x)); u.seed = q.state.seed; }
+  assert.equal(C.robotMax(u), 2); u.robots.push({ id: 'sorter', g: 0 }); assert.equal(C.robotMax(u), 3);
+});
+
+test('a perk that ends level 1 parts swaps out toy orders that became impossible', () => {
+  let s = withBuilt(['toyshop', 'power', 'robot']); const bi = C.bench(s);
+  s.robots = [{ id: 'pup', g: 0 }, { id: 'sorter', g: 0 }]; s.bp = 2; s.cells[bi].load = [null, null, null];
+  s.orders[0] = { id: 90, slot: 'truck', needs: [{ c: 'toy', t: 2 }], reward: 9, xp: 2 };
+  s.cells = s.cells.map(x => (x?.k === 'item' && x.c === 'toy' ? null : x));
+  s.cells[0] = item('crate', 5); s.cells[1] = item('power', 5); s.cells[2] = item('toy', 4);
+  for (const i of [0, 1]) s = C.drop(s, i, bi).state;
+  const r = C.drop(s, 2, bi); assert.ok(C.hasBot(r.state, 'crane'));
+  assert.ok(r.events.some(e => e.type === 'newOrder'), 'the Toy Blocks-era order is replaced');
+  for (const o of r.state.orders) for (const n of o.needs) assert.ok(C.reachable(r.state, n));
+});
+
+test('after six robots, golden editions ask for one golden part', () => {
+  const s = withBuilt(['toyshop', 'power', 'robot']); s.bp = 6; s.robots = C.BLUEPRINTS.map(b => ({ id: b.id, g: 0 }));
+  const bp = C.blueprint(s); assert.ok(bp.gold); assert.equal(bp.id, 'pup');
+  assert.equal(C.benchSlot(s, item('gear', 4)), -1, 'the golden slot wants gold');
+  assert.equal(C.benchSlot(s, { k: 'item', c: 'gear', t: 4, g: 1 }), 0);
+  assert.equal(C.benchSlot(s, item('toy', 3)), 1);
+});
+
+test('tools experiment: level-ups bring a Wild Wrench or a Surprise Capsule', () => {
+  let s = C.createState({ exp: 'tools' }); s.xp = C.LEVEL_XP[3]; s.cells[0] = item('gear', 2); s.orders[0].needs = [{ c: 'gear', t: 2 }];
+  const r = C.deliver(s, s.orders[0].id); assert.ok(r.events.some(e => e.type === 'tool'));
+  const w = { ...fresh(), cells: fresh().cells.slice() }; w.cells[0] = { k: 'tool', tool: 'wrench' }; w.cells[1] = item('crate', 3);
+  const q = C.drop(w, 0, 1); assert.ok(q.ok); assert.deepEqual(q.state.cells[1], item('crate', 4)); assert.equal(q.state.cells[0], null);
+  w.cells[0] = { k: 'tool', tool: 'capsule' }; const c = C.useTool(w, 0); assert.equal(c.events.filter(e => e.type === 'bonusPart').length, 3);
+  assert.ok(C.validate(JSON.stringify(q.state)));
+});
+
+test('focus experiment: the Machine Shop asks for a line; each pick changes the board', () => {
+  let s = C.createState({ exp: 'focus' }); s.coins = 1e6; for (let k = 0; k < 8; k++) s = C.build(s).state;
+  assert.equal(s.choice, 'machine'); assert.ok(s.cells.filter(x => x?.k === 'gen').every(x => x.lv === 1), 'no automatic upgrade');
+  const parts = C.choose(s, 'parts').state; assert.ok(parts.cells.filter(x => x?.k === 'gen').every(x => x.lv === 3)); assert.equal(C.minToy(parts), 3);
+  const toys = C.choose(s, 'toys').state; const p = C.press(toys); toys.cells[0] = item('gear', 2); toys.cells[1] = item('crate', 2);
+  const t = C.drop(C.drop(toys, 0, p).state, 1, p).state; assert.ok(t.cells.some(x => x?.k === 'item' && x.c === 'toy' && x.t === 4), 'Toy Line: +1 on top of power');
+  assert.equal(C.choose(t, 'toys').reason, 'no_choice');
+});
+
+test('a v0.7 save keeps playing in v0.8 (and gets its Workbench)', () => {
+  const old = withBuilt(['toyshop', 'power', 'robot']); old.cells = old.cells.map(x => (x?.k === 'bench' ? null : x));
+  Object.assign(old, { v: 3 }); for (const k of ['exp', 'robots', 'bp', 'focus', 'choice']) delete old[k];
+  const s = C.validate(JSON.stringify(old)); assert.ok(s); assert.equal(s.v, 4); assert.equal(s.exp, 'assembly'); assert.ok(C.bench(s) >= 0);
+});
+
+test('experiment model: robots add late-game moments and cut tapping (bot, not players)', () => {
+  const runs = exp => [12345, 777, 4242].map(seed => simulate({ minutes: 45, seed, exp }));
+  const avg = (rs, f) => rs.reduce((n, r) => n + f(r), 0) / rs.length;
+  const a = runs('assembly'), n = runs('none');
+  assert.ok(avg(a, r => r.lateMomentsPerMin) > avg(n, r => r.lateMomentsPerMin) * 1.2, 'more to celebrate after minute 20');
+  assert.ok(avg(a, r => r.lateTapShare) < avg(n, r => r.lateTapShare), 'less tapping late');
+  assert.ok(avg(a, r => (r.robots || []).length) >= 5, 'most robots built in 45 minutes');
+  for (const r of a) { assert.ok(r.builds.rocket <= 34, `rocket ${r.builds.rocket}`); assert.ok(r.longestQuiet <= 3); assert.equal(r.stuck, 0); }
 });

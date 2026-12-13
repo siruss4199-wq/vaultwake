@@ -7,7 +7,7 @@
 // contact shadow, transparent background. Driven by tools/art3d/render.cjs.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { chains, generators, machines } from './items.mjs';
+import { chains, generators, machines, robots } from './items.mjs';
 import * as world from './world.mjs';
 import * as F from './factory.mjs';
 
@@ -113,8 +113,9 @@ window.jobs = {
   item: (chain, tier) => renderObject(chains[chain][tier](), { elev: 26, exposure: 0.95 }),
   gen: (id) => renderObject(generators[id](), { elev: 26, exposure: 0.95 }),
   mach: (id) => renderObject(machines[id](), { elev: 26, exposure: 0.95 }),
+  bot: (id) => renderObject(robots[id](), { elev: 22, exposure: 0.95 }),
   world: (id, o) => renderObject(world[id](), Object.assign({ ortho: true, elev: 32 }, world.opts?.[id] || {}, o || {})),
-  list: () => ({ chains: Object.fromEntries(Object.entries(chains).map(([k, v]) => [k, v.length])), gens: Object.keys(generators), machs: Object.keys(machines), world: Object.keys(world).filter(k => k !== 'opts') })
+  list: () => ({ chains: Object.fromEntries(Object.entries(chains).map(([k, v]) => [k, v.length])), gens: Object.keys(generators), machs: Object.keys(machines), bots: Object.keys(robots), world: Object.keys(world).filter(k => k !== 'opts') })
 };
 window.ready = true;
 </script></body></html>

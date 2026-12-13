@@ -271,3 +271,83 @@ export const chains = { gear: gearChain, crate: crateChain, power: powerChain, t
 
 // Upgraded generators (Machine Shop): same producer on a golden pedestal.
 for (const k of ['toolbox', 'lumber', 'charger']) { const f = generators[k]; generators[k + '2'] = () => pedestal(f()); }
+
+// ---------------------------------------------------------------- v0.8: Workbench, tools, collectible robots
+// Workbench: a sturdy table with a vise, a blueprint sheet and a glowing assembly ring.
+machines.bench = () => { const top = M.wood(9, '#c98d52', '#7d4a20'); const g = group(
+    at(rbox(2.1, 0.22, 1.3, 0.06, top), 0, 1.0),
+    ...[[-0.9, -0.5], [0.9, -0.5], [-0.9, 0.5], [0.9, 0.5]].map(([x, z]) => at(rbox(0.16, 0.95, 0.16, 0.04, M.darkSteel()), x, 0.48, z)),
+    at(rbox(1.9, 0.1, 1.1, 0.03, M.darkSteel()), 0, 0.3),
+    at(rbox(1.0, 0.02, 0.7, 0.01, M.paint('#3d7fe0', 0.7)), -0.3, 1.12, 0.1, 0, 0.12),
+    ...[0, 1, 2].map(k => at(rbox(0.7, 0.015, 0.03, 0.005, M.paint('#dfeeff', 0.6)), -0.3, 1.135, -0.12 + k * 0.15, 0, 0.12)),
+    at(torus(0.3, 0.05, M.glow('#7ff3ff', 2.2)), 0.55, 1.14, 0.05, PI / 2), at(halo('#7ff3ff', 1.4, 0.5), 0.55, 1.3, 0.1),
+    at(rbox(0.35, 0.3, 0.3, 0.05, M.paint('#d6453a')), 0.75, 1.27, -0.4), at(cyl(0.04, 0.04, 0.5, M.steel()), 0.75, 1.32, -0.1, PI / 2),
+    at(gear(0.18, 0.14, 8, 0.06, M.brass(), 0.3), -0.75, 1.16, -0.4), at(hex(0.1, 0.07, M.steel(), 0.04), -0.55, 1.15, -0.45));
+  return at(g, 0, 0, 0, 0, 0.45); };
+// Wild Wrench: chrome wrench with a rainbow grip and a spark.
+machines.wrench = () => { const c = M.chrome(); const head = new THREE.Shape(); head.absarc(0, 0, 0.42, 0.55, PI * 2 - 0.55, false); head.lineTo(0.2, -0.16); head.lineTo(0.2, 0.16); head.closePath();
+  const hg = new THREE.ExtrudeGeometry(head, { depth: 0.14, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 2 }); hg.translate(0, 0, -0.07);
+  const g = group(at(sh(new THREE.Mesh(hg, c)), 0, 0, 0), at(rbox(1.5, 0.3, 0.2, 0.08, c), -0.95, 0, 0),
+    ...['#e8443a', '#f7c531', '#4cbf5a', '#3d7fe0', '#c58bff'].map((col, k) => at(rbox(0.2, 0.4, 0.3, 0.08, M.plastic(col)), -0.55 - k * 0.22, 0, 0)),
+    at(halo('#fff3a0', 1.5, 0.7), 0.1, 0, 0.2), at(sphere(0.07, M.glow('#fff3a0', 3)), 0.05, 0.42, 0.1));
+  return at(group(at(g, 0, 0, 0, 0.35, 0.2, 0.75)), 0, 0, 0, 0, 0, 0, 1.3); };
+// Surprise Capsule: a toy-machine capsule, half clear, parts visible inside.
+machines.capsule = () => { const g = group(
+    at(sphere(0.75, M.plastic('#e8443a'), 48), 0, 0.75), at(torus(0.75, 0.06, M.plastic('#fff4d6')), 0, 0.75, 0, PI / 2));
+  g.children[0].geometry = new THREE.SphereGeometry(0.75, 48, 24, 0, PI * 2, PI / 2, PI / 2); g.children[0].geometry.translate(0, 0, 0);
+  g.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.75, 48, 24, 0, PI * 2, 0, PI / 2), M.glass('#d8f4ff')), 0, 0.75));
+  g.add(at(hex(0.2, 0.12, M.steel(), 0.07), -0.2, 0.95, 0.1, 0.4), at(rbox(0.36, 0.1, 0.14, 0.03, M.wood(3)), 0.2, 0.92, -0.1, 0, 0.6), at(sphere(0.12, M.glow('#7ff3ff', 2)), 0.05, 1.05, 0.25));
+  g.add(at(cyl(0.55, 0.62, 0.12, M.darkSteel()), 0, 0.06));
+  return g; };
+
+const eyes = (x, y, z, col = '#7ff3ff', r = 0.09, gap = 0.17) => [-1, 1].map(s => at(sphere(r, M.glow(col, 3)), x + s * gap, y, z));
+export const robots = {
+  // Clockwork Pup: brass dog with a wind-up key and a spring tail
+  pup: () => { const b = M.brass(), red = M.plastic('#e8443a'); const g = group(
+      at(rbox(1.3, 0.62, 0.7, 0.2, red), 0, 0.75), at(rbox(0.7, 0.6, 0.62, 0.18, b), 0.75, 1.2), at(rbox(0.36, 0.26, 0.42, 0.1, b), 1.18, 1.08),
+      at(sphere(0.07, M.paint('#20242a', 0.2)), 1.37, 1.13, 0), ...[-1, 1].map(s => at(sphere(0.07, M.glow('#7ff3ff', 3)), 0.98, 1.33, s * 0.2)),
+      ...[-1, 1].map(s => at(rbox(0.12, 0.42, 0.26, 0.05, M.darkSteel()), 0.62, 1.48, s * 0.28, s * 0.25, 0, 0.3)),
+      ...[[-0.45, -0.25], [-0.45, 0.25], [0.45, -0.25], [0.45, 0.25]].map(([x, z]) => at(cyl(0.11, 0.11, 0.48, M.steel()), x, 0.26, z)),
+      ...[[-0.45, -0.25], [-0.45, 0.25], [0.45, -0.25], [0.45, 0.25]].map(([x, z]) => at(sphere(0.13, M.darkSteel()), x, 0.05, z)),
+      at(rbox(1.34, 0.1, 0.74, 0.04, M.gold()), 0, 0.98), at(windKey(1.1), 0, 1.25, 0, 0, 0, PI / 2),
+      ...Array.from({ length: 5 }, (_, k) => at(torus(0.09, 0.03, M.steel()), -0.72 - k * 0.06, 0.95 + k * 0.09, 0, 0, PI / 2)));
+    return at(g, 0, 0, 0, 0, -0.55); },
+  // Sorter Bot: teal body, funnel head, two arms holding bins
+  sorter: () => { const t = M.plastic('#2bb3a3'); const fun = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.22, 0.5, 32, 1, true), M.chrome()); fun.material.side = THREE.DoubleSide; sh(fun);
+    const g = group(at(rbox(1.1, 1.1, 0.8, 0.2, t), 0, 0.95), at(rbox(0.8, 0.45, 0.06, 0.08, M.paint('#20242a', 0.3)), 0, 1.05, 0.41), ...eyes(0, 1.05, 0.45, '#9dff7a', 0.08, 0.2),
+      at(fun, 0, 1.78), at(torus(0.55, 0.05, M.gold()), 0, 2.03, 0, PI / 2), at(hex(0.12, 0.08, M.steel(), 0.05), 0.1, 1.85, 0.05), at(rbox(0.25, 0.06, 0.1, 0.02, M.wood(3)), -0.15, 1.9, 0, 0, 0.5),
+      at(cyl(0.45, 0.5, 0.2, M.darkSteel()), 0, 0.3), ...[-1, 1].map(s => at(group(at(cyl(0.22, 0.22, 0.14, M.rubber()), 0, 0, 0, PI / 2), at(cyl(0.1, 0.1, 0.16, M.chrome()), 0, 0, 0, PI / 2)), 0, 0.22, s * 0.48, PI / 2)),
+      ...[-1, 1].map(s => at(rbox(0.16, 0.6, 0.16, 0.06, M.steel()), s * 0.68, 1.0, 0.1, 0.5, 0, s * 0.3)),
+      ...[-1, 1].map((s, k) => at(rbox(0.42, 0.3, 0.36, 0.05, M.plastic(k ? '#f7c531' : '#e8443a')), s * 0.88, 0.75, 0.35)));
+    return at(g, 0, 0, 0, 0, -0.3); },
+  // Crane Bot: yellow tracked base, boom and a hook carrying a crate
+  crane: () => { const y = M.paint('#f2b330', 0.35); const g = group(
+      ...[-1, 1].map(s => at(rbox(1.5, 0.36, 0.34, 0.16, M.rubber()), 0, 0.18, s * 0.42)), at(rbox(1.1, 0.4, 0.7, 0.1, y), 0, 0.55),
+      at(rbox(0.7, 0.7, 0.66, 0.12, y), -0.15, 1.05), at(rbox(0.5, 0.36, 0.05, 0.06, M.glass('#bfe9ff')), -0.1, 1.15, 0.34), ...eyes(-0.1, 1.15, 0.38, '#7ff3ff', 0.07, 0.12),
+      at(rbox(0.16, 1.6, 0.16, 0.05, y), 0.45, 1.6, 0, 0, 0, -0.55), at(rbox(0.12, 0.12, 0.12, 0.03, M.darkSteel()), 0.88, 2.25),
+      at(cyl(0.015, 0.015, 0.7, M.darkSteel()), 0.9, 1.88), at(torus(0.09, 0.03, M.steel(), PI * 1.4), 0.9, 1.48, 0, 0, 0, 2.2),
+      at(crateBox(0.45), 0.9, 1.0, 0, 0, 0.3), at(sphere(0.07, M.glow('#ff6b4a', 3)), -0.15, 1.48));
+    return at(g, 0, 0, 0, 0, -0.4); },
+  // Courier Bot: red and white with a propeller cap, carrying a parcel
+  courier: () => { const r = M.plastic('#e8443a'), w = M.plastic('#f6f2ea'); const blades = group(...[0, 1, 2].map(k => at(rbox(0.9, 0.04, 0.16, 0.02, M.plastic(['#f7c531', '#3d7fe0', '#4cbf5a'][k])), 0, 0, 0, 0, k * PI / 1.5)));
+    const g = group(at(cyl(0.5, 0.45, 0.85, w), 0, 0.75), at(cyl(0.51, 0.51, 0.18, r), 0, 0.75), at(sphere(0.45, r), 0, 1.4), at(rbox(0.6, 0.22, 0.1, 0.08, M.paint('#20242a', 0.3)), 0, 1.42, 0.38), ...eyes(0, 1.42, 0.44, '#7ff3ff', 0.07, 0.15),
+      at(cyl(0.04, 0.04, 0.3, M.steel()), 0, 1.95), at(blades, 0, 2.1), at(sphere(0.07, M.gold()), 0, 2.13),
+      at(cyl(0.3, 0.38, 0.22, M.darkSteel()), 0, 0.15), at(rbox(0.7, 0.5, 0.5, 0.06, M.tex(noiseTex('#c99a5f', 14, 4), 0.8)), 0, 0.85, 0.62), at(rbox(0.72, 0.08, 0.52, 0.02, M.plastic('#e8443a')), 0, 0.9, 0.62),
+      ...[-1, 1].map(s => at(rbox(0.14, 0.5, 0.14, 0.05, w), s * 0.42, 0.95, 0.4, 1.1, 0, 0)));
+    return at(g, 0, 0, 0, 0, -0.35); },
+  // Lucky Bot: round green bot with a clover antenna and a coin belly
+  lucky: () => { const gr = M.plastic('#4cbf5a'); const g = group(at(sphere(0.72, gr), 0, 0.85), at(cyl(0.34, 0.34, 0.08, M.gold()), 0, 0.75, 0.66, PI / 2), at(torus(0.34, 0.04, M.brass()), 0, 0.75, 0.68),
+      at(rbox(0.7, 0.24, 0.1, 0.08, M.paint('#20242a', 0.3)), 0, 1.15, 0.6, -0.2), ...eyes(0, 1.17, 0.66, '#fff3a0', 0.07, 0.16),
+      at(cyl(0.03, 0.03, 0.4, M.steel()), 0, 1.72), ...[0, 1, 2, 3].map(k => at(sphere(0.12, M.glow('#7cff8a', 1.2)), Math.cos(k * PI / 2) * 0.12, 1.98 + Math.sin(k * PI / 2) * 0.12, 0)),
+      ...[-1, 1].map(s => at(sphere(0.2, M.gold()), s * 0.75, 0.75, 0)), ...[-1, 1].map(s => at(rbox(0.3, 0.2, 0.42, 0.08, M.darkSteel()), s * 0.3, 0.12, 0.05)),
+      at(halo('#ffd34d', 2.4, 0.3), 0, 0.9, 0.4));
+    return at(g, 0, 0, 0, 0, -0.25); },
+  // Titan Mech: big blue mech with orange shoulders and a glowing core
+  titan: () => { const bl = M.paint('#2f6fc9', 0.35), or = M.paint('#f28a2e', 0.35); const g = group(
+      ...[-1, 1].map(s => at(rbox(0.42, 0.9, 0.5, 0.1, M.darkSteel()), s * 0.38, 0.45, 0)), ...[-1, 1].map(s => at(rbox(0.55, 0.2, 0.7, 0.06, M.rubber()), s * 0.38, 0.1, 0.06)),
+      at(rbox(1.4, 1.0, 0.9, 0.18, bl), 0, 1.4), at(cyl(0.22, 0.22, 0.06, M.glow('#7ff3ff', 3)), 0, 1.45, 0.46, PI / 2), at(halo('#7ff3ff', 1.6, 0.6), 0, 1.45, 0.6),
+      ...[-1, 1].map(s => at(rbox(0.6, 0.38, 0.8, 0.14, or), s * 0.92, 1.85, 0)), ...[-1, 1].map(s => at(rbox(0.32, 0.9, 0.32, 0.1, bl), s * 0.95, 1.25, 0.05)),
+      ...[-1, 1].map(s => at(rbox(0.4, 0.32, 0.4, 0.1, M.darkSteel()), s * 0.95, 0.72, 0.05)),
+      at(rbox(0.66, 0.5, 0.6, 0.12, bl), 0, 2.15), at(rbox(0.52, 0.18, 0.06, 0.06, M.glow('#ffd34d', 2.4)), 0, 2.18, 0.31), at(cyl(0.03, 0.03, 0.35, M.steel()), 0.2, 2.55), at(sphere(0.06, M.glow('#ff6b4a', 3)), 0.2, 2.73));
+    return at(g, 0, 0, 0, 0, -0.3); }
+};

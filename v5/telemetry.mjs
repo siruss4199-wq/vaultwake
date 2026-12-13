@@ -48,9 +48,9 @@ export function createTelemetry(key, version, meta = {}) {
       const at = id => d.firsts[id] ? d.firsts[id].activeS : null, c = d.counts, min = Math.max(0.1, d.activeMs / 60000);
       return {
         activeMin: +(d.activeMs / 60000).toFixed(1), sessions: d.sessions,
-        reached: state && { level: state.level, built: state.built, framed: state.framed, coins: state.coins, discovered: Object.keys(state.seen).length, golden: Object.keys(state.gold || {}).length, spawnMode: state.spawnMode },
+        reached: state && { level: state.level, built: state.built, framed: state.framed, coins: state.coins, discovered: Object.keys(state.seen).length, golden: Object.keys(state.gold || {}).length, spawnMode: state.spawnMode, exp: state.exp, robots: (state.robots || []).map(r => r.id + (r.g ? '*' : '')), focus: state.focus },
         firstsActiveS: Object.fromEntries(Object.entries(d.firsts).map(([k]) => [k, at(k)])),
-        perMinute: { taps: +((c.tap || 0) / min).toFixed(1), manualMerges: +((c.merge || 0) / min).toFixed(1), deliveries: +((c.deliver || 0) / min).toFixed(1) },
+        perMinute: { taps: +((c.tap || 0) / min).toFixed(1), manualMerges: +((c.merge || 0) / min).toFixed(1), deliveries: +((c.deliver || 0) / min).toFixed(1), slots: +((c.slot || 0) / min).toFixed(1) },
         counts: c, inputs: d.inputs,
         gapsOver20s: d.gaps, longestGapS: Math.round(d.maxGapMs / 1000),
         quietOver90s: d.quiet, longestQuietS: Math.round(d.maxQuietMs / 1000)
