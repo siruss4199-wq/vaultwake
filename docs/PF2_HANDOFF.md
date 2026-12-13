@@ -1,3 +1,15 @@
+# Pocket Foundry — Live playtest (Cloudflare, 2026-12-13)
+
+- **Тест хаяг (үргэлж хамгийн сүүлийн, CI давсан хувилбар):** https://pocket-foundry-test.siruss4199.workers.dev — одоо v0.9.0 (`ad04c9b`).
+- **Playtest горим:** https://pocket-foundry-test.siruss4199.workers.dev/?playtest
+- **v0.8.0 тогтмол хаяг:** https://v0-8-0-pocket-foundry-test.siruss4199.workers.dev
+- **Аль хувилбар ажиллаж байгааг харах:** `/version.json`
+- **Cloudflare:** Worker `pocket-foundry-test`, үнэгүй түвшин. Joltfall, Little Mass, Vaultwake хөндөгдөөгүй. Юу ч худалдаж аваагүй, CrazyGames-д нийтлээгүй.
+- **Шалгасан (жинхэнэ хаяг дээр):** iPhone 13, 320×568, desktop хулгана. Бүх зураг ачаалагдсан, аудио ажилласан (v0.9-д хөгжим эгшиглэсэн), хадгалалт дахин ачаалсны дараа үлдсэн, `?playtest` товчнууд болон экспорт ажилласан.
+- **Цаашдын deploy:** `pocket-foundry` салбарт push хийж, тест давсны дараа автоматаар явна. Ингэхийн тулд GitHub-д `CLOUDFLARE_API_TOKEN` secret нэмэх шаардлагатай. Дэлгэрэнгүй: `docs/PLAYTEST_DEPLOY.md`.
+
+---
+
 # Pocket Foundry — Handoff: Toy Factory v0.9.0 (2026-12-13)
 
 **Зорилго:** v0.8.0 (`0f3f43c`)-ээс үргэлжлүүлж, робот хамтрагчдыг тоглоомын гол онцлог болгох. Урлаг, хос генератор, merge мэдрэмж, хадгалалт, босоо удирдлага өөрчлөгдөөгүй.

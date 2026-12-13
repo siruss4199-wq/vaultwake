@@ -1,0 +1,11 @@
+// Cloudflare Worker (static assets only, free tier) for the Toy Factory live playtest.
+// Stage first: node scripts/stage-pf-site.mjs  ->  site/
+// Deploy:      npx wrangler deploy -c deploy/pocket-foundry-test.jsonc
+{
+  "name": "pocket-foundry-test",
+  "account_id": "716ce84e9d68c73b6b10867919d542ed",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": true,
+  "assets": { "directory": "../site" }
+}

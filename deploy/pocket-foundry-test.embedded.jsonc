@@ -1,0 +1,11 @@
+// Fallback of deploy/pocket-foundry-test.jsonc: the same Worker, files bundled in the script.
+{
+  "name": "pocket-foundry-test",
+  "account_id": "716ce84e9d68c73b6b10867919d542ed",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": true,
+  "main": "../site-embed/index.mjs",
+  "no_bundle": false,
+  "rules": [{ "type": "Data", "globs": ["**/*.bin"], "fallthrough": false }]
+}

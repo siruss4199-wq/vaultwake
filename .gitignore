@@ -2,3 +2,5 @@ node_modules/
 dist/
 test-artifacts/
 tools/art3d/out/
+site/
+site-embed/

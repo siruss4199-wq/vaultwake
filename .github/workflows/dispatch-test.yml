@@ -62,3 +62,41 @@ jobs:
         with:
           name: foundry-playtest
           path: test-artifacts/
+
+  # Live playtest: https://pocket-foundry-test.siruss4199.workers.dev
+  # Runs only after every check above passed, only for pushes to pocket-foundry.
+  # Needs the repository secret CLOUDFLARE_API_TOKEN (Workers Scripts: Edit); without it the job skips.
+  deploy-playtest:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/pocket-foundry'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: pocket-foundry-test-deploy
+      cancel-in-progress: false
+    environment:
+      name: pocket-foundry-test
+      url: https://pocket-foundry-test.siruss4199.workers.dev
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: 716ce84e9d68c73b6b10867919d542ed
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Stage the game
+        run: node scripts/stage-pf-site.mjs
+      - name: Deploy to Cloudflare Workers (static assets)
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::notice::CLOUDFLARE_API_TOKEN secret not set: live deploy skipped"; exit 0; fi
+          npx -y wrangler@4 deploy -c deploy/pocket-foundry-test.jsonc --message "pocket-foundry ${GITHUB_SHA::7}"
+      - name: Check the live URL serves this commit
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then exit 0; fi
+          for i in $(seq 12); do
+            got=$(curl -sf https://pocket-foundry-test.siruss4199.workers.dev/version.json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).commit))" || true)
+            [ "$got" = "$GITHUB_SHA" ] && { echo "live: $got"; exit 0; }; sleep 5
+          done
+          echo "::error::live URL does not serve $GITHUB_SHA (got '$got')"; exit 1
