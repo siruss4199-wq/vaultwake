@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 const root = resolve(import.meta.dirname, '..'), site = resolve(root, 'site'), out = resolve(root, 'site-embed');
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
 const files = []; const walk = d => { for (const n of readdirSync(d)) { const p = resolve(d, n); statSync(p).isDirectory() ? walk(p) : files.push(p); } }; walk(site);
-const TYPES = { html: 'text/html; charset=utf-8', mjs: 'text/javascript; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json', webp: 'image/webp', png: 'image/png', svg: 'image/svg+xml' };
+const TYPES = { html: 'text/html; charset=utf-8', mjs: 'text/javascript; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json', webp: 'image/webp', png: 'image/png', svg: 'image/svg+xml', woff2: 'font/woff2', txt: 'text/plain; charset=utf-8' };
 const imports = [], table = [];
 files.filter(f => !f.endsWith('_headers')).forEach((f, k) => {
   const rel = relative(site, f), bin = resolve(out, 'f', rel + '.bin'); mkdirSync(dirname(bin), { recursive: true }); copyFileSync(f, bin);
