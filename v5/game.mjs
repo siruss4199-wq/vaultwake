@@ -3,6 +3,7 @@
 // Every action applies its new state at once, then plays its events in order.
 import * as C from './core.mjs';
 import { ASPECT, ANCHORS } from './factory-anchors.mjs';
+import { FIT } from './item-fit.mjs';
 import { sfx, unlockAudio, setMuted, setMusic, musicPlaying, buzz, setHaptics } from './audio.mjs';
 import { createTelemetry } from './telemetry.mjs';
 
@@ -42,10 +43,15 @@ function save() { try { localStorage.setItem(C.SAVE_KEY, JSON.stringify(state));
 function apply(r) { state = r.state; save(); }
 const artOf = x => !x ? '' : x.k === 'gen' ? ART('gen-' + x.g + (x.lv >= 2 ? '2' : '')) : x.k === 'mach' ? ART(state.powered ? 'mach-press2' : 'mach-press') : x.k === 'bench' ? ART('mach-bench') : x.k === 'tool' ? ART('mach-' + x.tool)
   : x.k === 'box' ? ART(x.hp > 1 ? 'mach-ironbox' : 'world-mystery') : x.k === 'gift' ? ART('mach-gift') : ART(x.c + x.t);
+// every board sprite is scaled and centred so parts read at an even size (tools/item-fit.py)
+const FIT_URL = new Map(Object.entries(FIT).map(([k, v]) => [ART(k), v]));
+function fitImg(img, url) { const f = FIT_URL.get(url); img.style.scale = f ? f[0] : ''; img.style.translate = f ? `${f[1]}% ${f[2]}%` : ''; }
 const nameOf = x => x.k === 'gen' ? 'Producer' : x.k === 'mach' ? 'Toy Press' : x.k === 'bench' ? 'Workbench: ' + C.blueprint(state).name : x.k === 'tool' ? C.TOOLS[x.tool].split(':')[0] : x.k === 'box' ? 'Mystery box' : x.k === 'gift' ? (x.g ? 'Golden gift' : 'Gift') : (x.g ? 'Golden ' : '') + C.itemName(x.c, x.t);
 
 // ---------------------------------------------------------------- layout
 const grid = $('grid'), app = $('app'), fx = $('fx'), stage = $('stage');
+// the workbench the whole factory sits on (rendered with tools/art3d/backdrop.html)
+document.documentElement.style.setProperty('--bench', `url("${ART('world-bench')}")`);
 let peeking = false, peekT = null;
 const cells = [];
 for (let i = 0; i < C.N; i++) {
@@ -55,24 +61,41 @@ for (let i = 0; i < C.N; i++) {
 function layout() {
   const H = app.clientHeight, W = app.clientWidth, short = H < 700;
   app.classList.toggle('short', short);
-  const worldH = Math.round(Math.min(Math.max(H * (short ? 0.27 : 0.31), short ? 140 : 190), W * 0.78));
-  app.style.setProperty('--worldH', worldH + 'px');
+  // The board takes all the width it can; the factory gets the height that is left (never less than a readable band).
+  const gap = short ? 2 : 3, pad = short ? 4 : 6, frame = 6, side = 4;
   const dockH = document.querySelector('.dock').offsetHeight || 58;
-  const availH = H - worldH - dockH - 30, availW = W - 16 - 26;
-  const cell = Math.floor(Math.min((availW - 6 * 3) / 7, (availH - 8 * 3) / 9));
-  grid.style.setProperty('--cell', cell + 'px');
-  // the island fills the band; its far left/right tips may crop, the road stays in view
-  // peek: the island band grows over the top of the board for a closer look at the factory and its robots
+  sizeRail(W, short);
+  // the rail tucks over the island's base (below the road), so it costs little height
+  const railH = $('rail').offsetHeight || 56, tuck = Math.round(railH * 0.36), railNet = railH - tuck;
+  $('rail').style.marginTop = -tuck + 'px';
+  const minWorld = Math.round(Math.max(short ? 130 : 170, H * (short ? 0.23 : 0.24)));
+  const cellW = (W - 2 * side - 2 * frame - 2 * pad - 6 * gap) / 7;
+  const cellH = (H - minWorld - railNet - dockH - 2 * frame - 2 * pad - 8 - 8 * gap) / 9;
+  const cell = Math.floor(Math.min(cellW, cellH, 66));
+  grid.style.setProperty('--cell', cell + 'px'); grid.style.setProperty('--gap', gap + 'px'); grid.style.setProperty('--pad', pad + 'px');
+  const boardH = 9 * cell + 8 * gap + 2 * pad + 2 * frame + 8;
+  const worldH = Math.round(Math.min(Math.max(minWorld, H - boardH - railNet - dockH), W * 0.82));
+  app.style.setProperty('--worldH', worldH + 'px');
+  // peek: the island band grows over the board for a closer look at the factory and its robots
   const peekH = peeking ? Math.round(Math.max(worldH * 1.55, H * 0.52)) : worldH;
   $('world').style.height = peekH + 'px'; $('world').style.marginBottom = worldH - peekH + 'px'; app.style.setProperty('--peekH', peekH + 'px');
-  const stageW = Math.min(W * (peeking ? 1.7 : 1.24), (peekH - 4) * ASPECT), stageH = stageW / ASPECT;
+  // the island fills the band; its far tips may crop, the road and lots stay in view
+  const stageW = Math.min(W * (peeking ? 1.7 : 1.2), (peekH - 6) * ASPECT), stageH = stageW / ASPECT;
   stage.style.width = stageW + 'px'; stage.style.height = stageH + 'px';
   stage.style.top = peekH - stageH - 2 + 'px';
   // zoomed in, the stage centres on the pavement where the robots walk
   stage.style.left = peeking ? Math.min(0, Math.max(W - stageW, W / 2 - stageW * 0.47)) + 'px' : '';
   stage.style.transform = peeking ? 'none' : '';
-  for (const [slot, v] of vehicles) v.querySelector('.bubble').style.setProperty('--bi', bubbleSize(slot, state.orders.find(o => o.slot === slot)?.needs.length) + 'px');
-  declutter(); dodgeSign();
+  dodgeSign();
+}
+// Order cards share the rail evenly; their part icons shrink only when a card would not fit.
+function sizeRail(W = app.clientWidth, short = app.clientHeight < 700) {
+  const per = (W - 16 - 2 * 8) / 3, base = Math.min(36, Math.max(28, W * (short ? 0.08 : 0.085)));
+  $('rail').style.setProperty('--rb', Math.floor(base) + 'px');
+  for (const [slot, v] of vehicles) {
+    const n = state.orders.find(o => o.slot === slot)?.needs.length || 1;
+    v._b.style.setProperty('--bi', Math.floor(Math.min(base, (per - 14) / n - 2)) + 'px');
+  }
 }
 
 // ---------------------------------------------------------------- board rendering
@@ -80,12 +103,12 @@ function setArt(i, key, cls) {
   const d = cells[i]; let img = d.querySelector('.pc');
   if (!key) { if (img) img.remove(); return; }
   if (!img) { img = document.createElement('img'); img.className = 'pc'; img.alt = ''; img.draggable = false; d.appendChild(img); }
-  if (img.dataset.k !== key) { img.src = key; img.dataset.k = key; }
+  if (img.dataset.k !== key) { img.src = key; img.dataset.k = key; fitImg(img, key); }
   if (cls) { img.classList.remove('born', 'land', 'squash', 'pop'); void img.offsetWidth; img.classList.add(cls); }
 }
 function renderCell(i, cls) {
   const x = state.cells[i], d = cells[i];
-  for (const k of ['gen', 'box', 'mach', 'gift', 'iron', 'gold', 'spent', 'bench', 'tool', 't5', 't6', 't7']) d.classList.remove(k);
+  for (const k of ['item', 'gen', 'box', 'mach', 'gift', 'iron', 'gold', 'spent', 'bench', 'tool', 't5', 't6', 't7']) d.classList.remove(k);
   // high levels are alive: they breathe, shine and (at the top) sparkle
   if (x?.k === 'item' && x.t >= 5) d.classList.add('t' + x.t);
   if (x) { d.classList.add(x.k); if (x.k === 'box' && x.hp > 1) d.classList.add('iron'); if (x.g && (x.k === 'item' || x.k === 'gift')) d.classList.add('gold'); }
@@ -125,7 +148,7 @@ function markWants() {
   let take = false;
   cells.forEach((d, i) => { const f = bi >= 0 && C.benchSlot(state, state.cells[i]) >= 0; take ||= f; d.classList.toggle('bwant', f && !want.has(i)); });
   if (bi >= 0) cells[bi].classList.toggle('canTake', take); // the Workbench glows while a part on the board fits it
-  for (const o of state.orders) { const v = vehicles.get(o.slot); if (v && v.dataset.order === String(o.id)) updateBubble(v.querySelector('.bubble'), o); }
+  for (const o of state.orders) { const v = vehicles.get(o.slot); if (v && v.dataset.order === String(o.id)) updateBubble(v._b, o); }
   renderSign();
 }
 
@@ -210,7 +233,8 @@ function dodgeSign() {
   signEl.style.marginLeft = '0px'; signEl.style.marginTop = '0px';
   let r = signEl.getBoundingClientRect(); const a = appRect(); if (!r.width) return;
   // never above the top of the screen
-  if (r.top < a.top + 2) { signEl.style.marginTop = a.top + 2 - r.top + 'px'; r = signEl.getBoundingClientRect(); }
+  // (with room for its idle bob)
+  if (r.top < a.top + 6) { signEl.style.marginTop = a.top + 6 - r.top + 'px'; r = signEl.getBoundingClientRect(); }
   // never on the level or coin pill: drop just below them
   for (const h of [$('lvl'), $('coinPill')].map(e => e.getBoundingClientRect())) if (r.left < h.right && r.right > h.left && r.top < h.bottom + 2) { signEl.style.marginTop = (parseFloat(signEl.style.marginTop) || 0) + h.bottom + 3 - r.top + 'px'; r = signEl.getBoundingClientRect(); }
   const hits = [...document.querySelectorAll('.bubble')].map(b => b.getBoundingClientRect()).filter(b => b.right > r.left - 4 && b.left < r.right + 4 && b.bottom > r.top - 4 && b.top < r.bottom + 4);
@@ -343,44 +367,22 @@ for (let k = 0; k < 3; k++) { const c = document.createElement('div'); c.classNa
 const SLOT = { van: { u: 0.12, art: 'veh-van', w: 13, bi: 0.86 }, truck: { u: 0.38, art: 'veh-truck', w: 19, bi: 1 }, pickup: { u: 0.8, art: 'veh-van', w: 13, bi: 0.86, tint: true } };
 const roadAt = u => { const [ax, ay] = ANCHORS.roadL, [bx, by] = ANCHORS.roadR; return [ax + (bx - ax) * u, ay + (by - ay) * u]; };
 const vehicles = new Map();
-const bubbleSize = (slot, n = 1) => Math.round(36 * SLOT[slot].bi * Math.min(1.15, app.clientWidth / 390) * (n >= 3 && app.clientWidth < 380 ? 0.8 : n >= 2 && app.clientWidth < 340 ? 0.9 : 1));
-// Narrow phones: bubbles must not sit on each other or on the level and coin pills.
-function declutter() {
-  const bs = [...vehicles.values()].map(v => v.querySelector('.bubble')).filter(Boolean);
-  bs.forEach(b => { b.style.marginLeft = '0px'; b.style.marginBottom = '0px'; });
-  const a = appRect(), huds = [$('lvl'), $('coinPill')].map(e => e.getBoundingClientRect());
-  for (const b of bs) {
-    const r = b.getBoundingClientRect();
-    for (const h of huds) if (r.left < h.right + 2 && r.right > h.left - 2 && r.top < h.bottom + 2) { const dy = Math.min(r.height * 0.45, h.bottom + 2 - r.top); b.style.marginBottom = -dy + 'px'; }
-  }
-  const rs = () => bs.map(b => ({ b, r: b.getBoundingClientRect() })).sort((x, y) => x.r.left - y.r.left);
-  for (let pass = 0; pass < 3; pass++) {
-    const L = rs();
-    for (let k = 1; k < L.length; k++) {
-      const p = L[k - 1], q = L[k], over = p.r.right + 4 - q.r.left;
-      if (over > 0 && p.r.bottom > q.r.top && q.r.bottom > p.r.top) {
-        const room = a.right - 4 - q.r.right, push = Math.min(over, Math.max(0, room));
-        q.b.style.marginLeft = (parseFloat(q.b.style.marginLeft) || 0) + push + 'px';
-        if (over - push > 0) p.b.style.marginLeft = (parseFloat(p.b.style.marginLeft) || 0) - Math.min(over - push, Math.max(0, p.r.left - a.left - 4)) + 'px';
-      }
-    }
-  }
-}
 function roadVec(dist) { const [ax, ay] = ANCHORS.roadL, [bx, by] = ANCHORS.roadR; const r = stage.getBoundingClientRect(); const dx = (bx - ax) * r.width / 100, dy = (by - ay) * r.height / 100, l = Math.hypot(dx, dy); return [dx / l * dist, dy / l * dist]; }
 function makeVehicle(o, enter) {
   const s = SLOT[o.slot];
   const v = document.createElement('div'); v.className = 'veh' + (s.tint ? ' tint' : '') + (o.special ? ' vip' : ''); v.dataset.order = o.id; v.dataset.slot = o.slot;
   pos(v, roadAt(s.u)); v.style.width = s.w + '%';
   v.innerHTML = `<img class="v" src="${ART(s.art)}" alt="" draggable="false">`;
-  const b = document.createElement('button'); b.type = 'button'; b.className = 'bubble'; b.dataset.slot = o.slot;
-  b.style.setProperty('--bi', bubbleSize(o.slot, o.needs.length) + 'px');
-  v.appendChild(b); $('lot').appendChild(v); vehicles.set(o.slot, v);
+  // the order card rides in the rail under the island, in the same left-to-right order as the trucks
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'bubble' + (o.special ? ' vip' : ''); b.dataset.slot = o.slot;
+  v._b = b; b._v = v; $('lot').appendChild(v); vehicles.set(o.slot, v);
+  $('rail').querySelector(`.slot[data-slot="${o.slot}"]`).appendChild(b); sizeRail();
   updateBubble(b, o, true);
   b.onclick = e => { if (e.target.closest('.swapBtn')) { e.stopPropagation(); return swapTap(o.slot); } tryDeliver(o.slot); };
   if (enter && !reduced) {
     const [dx, dy] = roadVec(-stage.clientWidth * 0.7);
     v.animate([{ transform: `translate(-50%,-78%) translate(${dx}px, ${dy}px)` }, { transform: 'translate(-50%,-78%)' }], { duration: 950, easing: 'cubic-bezier(.2,.9,.3,1.05)' });
-    b.animate([{ transform: 'translateX(-50%) scale(0)' }, { transform: 'translateX(-50%) scale(0)', offset: 0.7 }, { transform: 'translateX(-50%) scale(1.15)', offset: 0.88 }, { transform: 'translateX(-50%) scale(1)' }], { duration: 1250 });
+    b.animate([{ transform: 'translateY(30%) scale(.4)', opacity: 0 }, { transform: 'translateY(30%) scale(.4)', opacity: 0, offset: 0.55 }, { transform: 'translateY(-6%) scale(1.06)', opacity: 1, offset: 0.82 }, { transform: 'none', opacity: 1 }], { duration: 1150, easing: 'ease-out' });
     setTimeout(() => sfx(o.special ? 'vip' : 'arrive'), 100);
   }
   if (o.special && enter && C.hasBot(state, 'titan')) setTimeout(() => botAct('titan', { gap: 0, say: 'Special order!' }), 700);
@@ -388,9 +390,10 @@ function makeVehicle(o, enter) {
 }
 async function leave(slot) {
   const v = vehicles.get(slot); if (!v) return; vehicles.delete(slot);
-  v.querySelector('.bubble').animate([{ transform: 'translateX(-50%) scale(1)' }, { transform: 'translateX(-50%) scale(0)' }], { duration: 200, fill: 'forwards' });
+  const b = v._b; b.disabled = true;
+  b.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-20%) scale(.6)', opacity: 0 }], { duration: 220, easing: 'ease-in', fill: 'forwards' }).onfinish = () => b.remove();
   if (!reduced) { const [dx, dy] = roadVec(stage.clientWidth * 0.8); await v.animate([{ transform: 'translate(-50%,-78%)' }, { transform: `translate(-50%,-78%) translate(${dx}px, ${dy}px)` }], { duration: 800, delay: 150, easing: 'cubic-bezier(.6,0,.9,.6)', fill: 'forwards' }).finished; }
-  v.remove();
+  v.remove(); b.remove();
 }
 // Bring the vehicles in line with the orders: stale ones drive off, new ones arrive.
 async function syncVehicles(enter = true) {
@@ -398,7 +401,7 @@ async function syncVehicles(enter = true) {
   for (const [slot, v] of vehicles) { const o = state.orders.find(x => x.slot === slot); if (!o || v.dataset.order !== String(o.id)) jobs.push(leave(slot)); }
   await Promise.all(jobs);
   for (const o of state.orders) if (!vehicles.has(o.slot)) makeVehicle(o, enter);
-  markWants(); setTimeout(() => { declutter(); dodgeSign(); }, enter ? 1300 : 0);
+  markWants(); setTimeout(dodgeSign, enter ? 1300 : 0);
 }
 function updateBubble(b, o, build) {
   if (build) {
@@ -410,7 +413,7 @@ function updateBubble(b, o, build) {
   const used = new Set();
   b.querySelectorAll('.need').forEach((el, k) => { const n = o.needs[k]; const i = state.cells.findIndex((x, j) => !used.has(j) && x?.k === 'item' && x.c === n.c && x.t === n.t); if (i >= 0) used.add(i); el.classList.toggle('have', i >= 0); });
   const ready = !!C.orderCells(state, o), was = b.classList.contains('ready');
-  b.classList.toggle('ready', ready);
+  b.classList.toggle('ready', ready); b._v?.classList.toggle('ready', ready);
   if (ready && !was && !build) sfx('select');
 }
 
@@ -420,7 +423,7 @@ function peek(on, ms = 4200) {
   clearTimeout(peekT);
   if (on === peeking) { if (on) peekT = setTimeout(() => peek(false), ms); return; }
   peeking = on; app.classList.toggle('peek', on); layout();
-  setTimeout(() => { declutter(); dodgeSign(); }, 380);
+  setTimeout(dodgeSign, 380);
   if (on) { peekT = setTimeout(() => peek(false), ms); tel.count('peek'); sfx('servo'); }
 }
 
@@ -434,7 +437,7 @@ function tickOrders() {
   if (document.hidden || performance.now() - lastInputAt > 60000) return;
   for (const o of state.orders) {
     const age = (orderAge.get(o.id) || 0) + 1; orderAge.set(o.id, age);
-    const b = vehicles.get(o.slot)?.querySelector('.bubble'); if (!b || vehicles.get(o.slot).dataset.order !== String(o.id)) continue;
+    const b = vehicles.get(o.slot)?._b; if (!b || vehicles.get(o.slot).dataset.order !== String(o.id)) continue;
     const can = age >= SWAP_AFTER && state.stats.delivered >= 2 && !C.orderCells(state, o) && !delivering && !building && !document.querySelector('.disc');
     if (can && !b.classList.contains('canSwap')) {
       b.classList.add('canSwap'); tel.log('swapOffered', { age });
@@ -445,7 +448,7 @@ function tickOrders() {
 }
 setInterval(tickOrders, 1000);
 function swapTap(slot) {
-  const o = state.orders.find(x => x.slot === slot), b = vehicles.get(slot)?.querySelector('.bubble'); if (!o || !b) return;
+  const o = state.orders.find(x => x.slot === slot), b = vehicles.get(slot)?._b; if (!o || !b) return;
   unlockAudio();
   if (armedSwap !== slot) { // first tap: say what it does; the second tap swaps
     document.querySelectorAll('.bubble.armed').forEach(x => x.classList.remove('armed'));
@@ -466,6 +469,16 @@ const appRect = () => app.getBoundingClientRect();
 function centerOf(el) { const r = el.getBoundingClientRect(), a = appRect(); return { x: r.left - a.left + r.width / 2, y: r.top - a.top + r.height / 2, w: r.width }; }
 const cellPt = i => centerOf(cells[i]);
 function add(cls, x, y, style = {}) { const d = document.createElement('div'); d.className = cls; Object.assign(d.style, { left: x + 'px', top: y + 'px' }, style); fx.appendChild(d); return d; }
+// A merge lands with weight: the parts next to it rock away and settle.
+function nudge(i, t) {
+  if (reduced) return;
+  const r0 = Math.floor(i / C.COLS), c0 = i % C.COLS, d = (t >= 5 ? 5 : 3);
+  for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+    const r = r0 + dr, c = c0 + dc; if (r < 0 || c < 0 || c >= C.COLS || r >= C.N / C.COLS) continue;
+    const im = cells[r * C.COLS + c].querySelector('.pc'); if (!im) continue;
+    im.animate([{ transform: 'none' }, { transform: `translate(${dc * d}px, ${dr * d}px) rotate(${dc * 4}deg)` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.3,.6,.4,1)' });
+  }
+}
 function burst(i, t, chain = 'gear', scale = 1) {
   if (reduced) return;
   const cellEl = cells[i], { x, y, w } = cellPt(i), big = (1 + t * 0.13) * scale;
@@ -476,9 +489,9 @@ function burst(i, t, chain = 'gear', scale = 1) {
     const r = add('ring', x, y, { width: w + 'px', height: w + 'px', borderColor: k ? '#fff' : cols[1] });
     r.animate([{ opacity: 1, transform: 'translate(-50%,-50%) scale(.5)', borderWidth: '8px' }, { opacity: 0, transform: `translate(-50%,-50%) scale(${(2.1 + k * 0.5) * big})`, borderWidth: '1px' }], { duration: 560, delay: d, easing: 'cubic-bezier(.1,.7,.3,1)', fill: 'backwards' }).onfinish = () => r.remove();
   }
-  const n = Math.round((12 + t * 2.5) * scale);
+  const n = Math.round((7 + t * 2) * scale);
   for (let k = 0; k < n; k++) {
-    const a = (k / n) * Math.PI * 2 + Math.random() * 0.4, dist = w * (0.8 + Math.random() * 0.9) * big, sz = 9 + Math.random() * 13;
+    const a = (k / n) * Math.PI * 2 + Math.random() * 0.4, dist = w * (0.7 + Math.random() * 0.7) * big, sz = 6 + Math.random() * 9 + t;
     const s = add('spark', x, y, { background: cols[k % cols.length], width: sz + 'px', height: sz + 'px' });
     s.animate([{ transform: 'translate(0,0) scale(.4) rotate(0)', opacity: 1 }, { transform: `translate(${Math.cos(a) * dist * 0.75}px, ${Math.sin(a) * dist * 0.75}px) scale(1.1) rotate(${Math.random() * 200}deg)`, opacity: 1, offset: 0.45 }, { transform: `translate(${Math.cos(a) * dist}px, ${Math.sin(a) * dist + 16}px) scale(.1) rotate(${Math.random() * 360}deg)`, opacity: 0 }], { duration: 560 + Math.random() * 320, easing: 'cubic-bezier(.1,.8,.3,1)' }).onfinish = () => s.remove();
   }
@@ -524,7 +537,7 @@ function showDisc() {
   const book = gold ? state.gold : state.seen;
   const tiers = Array.from({ length: C.MAX_TIER }, (_, k) => `<i class="${book[c + (k + 1)] ? '' : 'q'}${k + 1 === t ? ' cur' : ''}"><img src="${ART(c + (k + 1))}" alt=""></i>`).join('');
   const sub = gold ? '<span class="sub">Golden parts pay double</span>' : coins ? `<span class="bonus"><img src="${ART('world-coin')}" alt="">+${coins}</span>` : '';
-  d.innerHTML = `<div class="card"><div class="rays"></div><span class="tag">${gold ? 'GOLDEN!' : 'NEW!'}</span><img class="hero" src="${ART(c + t)}" alt=""><b>${gold ? 'Golden ' : ''}${C.itemName(c, t)}</b>${sub}<div class="tiers">${tiers}</div></div>`;
+  d.innerHTML = `<div class="card"><div class="rays"></div><span class="tag">${gold ? 'GOLDEN!' : 'NEW!'}</span><img class="hero" src="${ART(c + t)}" alt=""><i class="plinth"></i><b>${gold ? 'Golden ' : ''}${C.itemName(c, t)}</b>${sub}<div class="tiers">${tiers}</div></div>`;
   app.appendChild(d);
   const close = () => { if (!d.isConnected) return; d.remove(); if (coins) { countCoins(); renderHud(true); } discQueue.shift(); if (discQueue.length) setTimeout(showDisc, 120); };
   d.addEventListener('pointerdown', e => { e.stopPropagation(); close(); });
@@ -673,6 +686,7 @@ async function play(events, { viaDrag = false } = {}) {
         if (!viaDrag) { const from = cellPt(e.from), to = cellPt(e.to); setArt(e.from, null); await flyImg(ART(e.c + (e.t - 1)), from, to, { size: from.w * 1.05, dur: 170, arc: -from.w * 0.4 }); }
         setArt(e.from, null); setArt(e.to, ART(e.c + e.t), 'born'); renderCell(e.to);
         if (e.t >= 5) bigMerge(e); else burst(e.to, e.t, e.g ? 'gold' : e.c);
+        nudge(e.to, e.t);
         if (e.c === 'power') react('power');
         const now = performance.now(); combo = now - lastMerge < 2200 ? combo + 1 : 0; lastMerge = now;
         sfx('merge', { tier: e.t, combo: Math.min(combo, 4) }); buzz(e.t >= 4 ? 'big' : 'merge');
@@ -801,9 +815,9 @@ let delivering = false;
 async function tryDeliver(slot) {
   if (delivering) return;
   const o = state.orders.find(x => x.slot === slot); if (!o) return;
-  const v = vehicles.get(slot), b = v?.querySelector('.bubble'); if (!b) return;
+  const v = vehicles.get(slot), b = v?._b; if (!b) return;
   const r = C.deliver(state, o.id);
-  if (!r.ok) { sfx('error'); b.animate([{ transform: 'translateX(-50%) rotate(0)' }, { transform: 'translateX(-50%) rotate(-8deg)' }, { transform: 'translateX(-50%) rotate(8deg)' }, { transform: 'translateX(-50%) rotate(0)' }], { duration: 300 }); b.querySelectorAll('.need:not(.have) img').forEach(im => im.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.25)' }, { transform: 'scale(1)' }], { duration: 320 })); return; }
+  if (!r.ok) { sfx('error'); b.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(5px)' }, { transform: 'translateX(-3px)' }, { transform: 'translateX(0)' }], { duration: 300 }); b.querySelectorAll('.need:not(.have) img').forEach(im => im.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.25)' }, { transform: 'scale(1)' }], { duration: 320 })); return; }
   delivering = true; unlockAudio(); clearHint();
   const ev = r.events.find(e => e.type === 'delivered'), target = centerOf(b), vip = !!o.special;
   await Promise.all(ev.cells.map((i, k) => { const from = cellPt(i), x = state.cells[i]; setArt(i, null); cells[i].classList.remove('want'); return flyImg(ART(x.c + x.t), from, target, { size: from.w, dur: 520, arc: -80, scaleTo: 0.5, delay: k * 90 }); }));
@@ -965,7 +979,7 @@ const canFeed = (a, b) => (a?.k === 'item' && b?.k === 'mach' && C.PRESS_INPUTS.
 function startDrag(e) {
   const i = press.i, d = cells[i];
   clearSel(); clearHint();
-  const im = document.createElement('img'); im.src = artOf(state.cells[i]); im.className = 'drag'; im.alt = '';
+  const url = artOf(state.cells[i]), im = document.createElement('img'); im.src = url; im.className = 'drag'; im.alt = ''; fitImg(im, url);
   const w = d.getBoundingClientRect().width * 1.15; Object.assign(im.style, { width: w + 'px', height: w + 'px' }); document.body.appendChild(im);
   d.classList.add('lift'); drag = { i, im, key: null, tilt: 0 };
   sfx('select'); buzz('tap');
@@ -982,9 +996,12 @@ function moveDrag(e) {
   if (key === drag.key) return; drag.key = key;
   cells.forEach(c => c.classList.remove('can', 'swap')); $('bin').classList.remove('hot'); document.querySelectorAll('.bubble.hot').forEach(b => b.classList.remove('hot'));
   const a = state.cells[drag.i];
-  if (t.cell !== undefined && t.cell !== drag.i) { const b = state.cells[t.cell]; if (C.canMerge(a, b) || canFeed(a, b)) { cells[t.cell].classList.add('can'); buzz('tap'); sfx('select'); } else if (b?.k !== 'box' && b?.k !== 'gift') cells[t.cell].classList.add('swap'); }
+  let over = false;
+  if (t.cell !== undefined && t.cell !== drag.i) { const b = state.cells[t.cell]; if (C.canMerge(a, b) || canFeed(a, b)) { cells[t.cell].classList.add('can'); over = true; buzz('tap'); sfx('select'); } else if (b?.k !== 'box' && b?.k !== 'gift') cells[t.cell].classList.add('swap'); }
+  if (t.slot) over = true;
+  drag.im.classList.toggle('over', over);
   if (t.bin && a?.k === 'item') $('bin').classList.add('hot');
-  if (t.slot) vehicles.get(t.slot)?.querySelector('.bubble')?.classList.add('hot');
+  if (t.slot) vehicles.get(t.slot)?._b?.classList.add('hot');
 }
 function endDrag(e) {
   const t = targetAt(e.clientX, e.clientY), from = drag.i, im = drag.im;
@@ -1000,10 +1017,15 @@ function endDrag(e) {
     }
     im.remove(); doDrop(from, t.cell, true); return;
   }
-  im.remove();
-  if (t.bin) return doRecycle(from);
-  if (t.slot) { renderCell(from); return tryDeliver(t.slot); }
-  renderCell(from); sfx('click');
+  if (t.bin) { im.remove(); return doRecycle(from); }
+  if (t.slot) { im.remove(); renderCell(from); return tryDeliver(t.slot); }
+  // dropped on nothing: the part glides home instead of vanishing
+  sfx('click');
+  if (reduced) { im.remove(); renderCell(from); return; }
+  cells[from].classList.add('lift');
+  const r = cells[from].getBoundingClientRect();
+  im.animate([{ left: im.style.left, top: im.style.top }, { left: r.left + r.width / 2 + 'px', top: r.top + r.height / 2 + 'px', transform: 'translate(-50%,-50%) scale(1)' }], { duration: 160, easing: 'cubic-bezier(.3,.8,.4,1)', fill: 'forwards' })
+    .onfinish = () => { im.remove(); cells[from].classList.remove('lift'); if (!drag) renderCell(from, 'land'); };
 }
 function cancelDrag() { drag.im.remove(); cells.forEach(c => c.classList.remove('can', 'swap', 'lift', 'pair')); renderCell(drag.i); drag = null; }
 function clearSel() { if (selected >= 0) cells[selected].classList.remove('sel'); cells.forEach(c => c.classList.remove('pair')); selected = -1; }
@@ -1039,7 +1061,7 @@ function showHint() {
   const p = C.nextProject(state);
   if (p && state.coins >= C.stepCost(state) && state.built.length < 3 && signEl) return pointHand(centerOf(signEl), null);
   const ready = state.orders.find(o => C.orderCells(state, o));
-  if (ready && state.stats.delivered < 3) { const b = vehicles.get(ready.slot)?.querySelector('.bubble'); if (b) return pointHand(centerOf(b), null); }
+  if (ready && state.stats.delivered < 3) { const b = vehicles.get(ready.slot)?._b; if (b) return pointHand(centerOf(b), null); }
   // the press is new: show a part going in
   const pi = C.press(state);
   if (pi >= 0 && state.stats.toys < 2) {
@@ -1081,6 +1103,8 @@ addEventListener('resize', layout);
 
 // ---------------------------------------------------------------- boot
 layout(); renderIsland(); renderBoard(); renderHud(); syncVehicles(false); idle();
+// the first layout lands without the peek transition (the board must not slide in on load)
+requestAnimationFrame(() => requestAnimationFrame(() => app.classList.add('settled')));
 if (state.choice) setTimeout(askFocus, 800);
 tel.log('boot', { spawnMode: state.spawnMode, exp: state.exp, level: state.level, built: state.built.length, robots: state.robots.length });
 if (debug) window.__pf5 = {

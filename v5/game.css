@@ -441,3 +441,86 @@ body.reduced .cell.bench.canTake, body.reduced .cell.bench .bpFace.near { animat
 
 .app.peek .toast { top: calc(var(--peekH, 50dvh) - 34px); }
 .toast { max-width: calc(100% - 16px); }
+
+/* ================================================================ v0.9.1 visual polish
+   One workbench under everything, an order rail between the island and the board,
+   machines on steel, an even part size, calmer effects. */
+.app { background: #b07a45 var(--bench) center bottom / 100% auto no-repeat; }
+body { background: #1f262e; }
+@media (min-width: 520px) {
+  body { background: linear-gradient(rgba(25,30,36,.84), rgba(25,30,36,.92)), var(--bench) center / cover, #1f262e; }
+  .app { box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 20px 60px rgba(0,0,0,.55); }
+}
+.world::after { height: 10px; background: linear-gradient(rgba(60,35,15,0), rgba(60,35,15,.22)); }
+
+/* order rail */
+.rail { --rb: 34px; flex: none; position: relative; z-index: 3; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 11px 8px 5px; pointer-events: none; transition: opacity .25s; }
+.rail .slot { display: flex; justify-content: center; align-items: center; min-width: 0; height: calc(var(--rb) + 10px); }
+.rail .bubble { pointer-events: auto; }
+.rail .bubble { position: relative; left: auto; bottom: auto; transform: none; height: 100%; max-width: 100%; align-items: center; justify-content: center; gap: 2px; padding: 0 8px;
+  border-radius: 14px; background: #fffaf0; box-shadow: 0 3px 0 #c9a26a, 0 5px 10px rgba(50,30,10,.22); z-index: auto; }
+.rail .bubble::after { display: none; }
+.rail .bubble .need img { width: var(--bi, 36px); height: var(--bi, 36px); }
+.rail .bubble .reward img { width: 16px; height: 16px; }
+.rail .bubble .reward { top: -10px; box-shadow: 0 1px 0 rgba(0,0,0,.25); }
+.rail .bubble.ready { background: #f1ffe6; box-shadow: 0 0 0 2.5px #5fc943, 0 3px 0 #3f9a2a, 0 6px 12px rgba(40,90,10,.3); animation: readyR 1.2s ease-in-out infinite; }
+@keyframes readyR { 0%, 100% { transform: none; } 50% { transform: translateY(-2px) scale(1.04); } }
+.rail .bubble.hot { box-shadow: 0 0 0 3px #ffd34d, 0 3px 0 #c9a26a, 0 8px 14px rgba(0,0,0,.25); transform: scale(1.06); }
+.rail .bubble.vip { background: #fff6d6; box-shadow: 0 0 0 2px #f2b730, 0 3px 0 #c98a14, 0 5px 10px rgba(50,30,10,.22); padding-top: 0; }
+.rail .bubble.vip.ready { box-shadow: 0 0 0 2.5px #5fc943, 0 3px 0 #3f9a2a, 0 6px 12px rgba(40,90,10,.3); }
+.rail .bubble .ribbon { bottom: -9px; font-size: 10px; line-height: 14px; }
+.rail .bubble .swapBtn { right: -8px; bottom: -9px; }
+.app.peek .rail { opacity: 0; pointer-events: none; }
+.app.short .rail { padding: 10px 6px 4px; gap: 6px; }
+body.reduced .rail .bubble.ready { animation: none; }
+/* the truck whose order is ready gives a little hop, so card and truck read as one */
+.veh.ready img.v { animation: vehHop 1.2s ease-in-out infinite; }
+@keyframes vehHop { 0%, 55%, 100% { transform: none; } 70% { transform: translateY(-6%); } 85% { transform: translateY(-1%); } }
+body.reduced .veh.ready img.v { animation: none; }
+
+/* board: thinner frame, the cells get the room */
+.tray { padding: 4px 4px 4px; }
+.grid, .app.short .grid { gap: var(--gap, 3px); padding: var(--pad, 6px); border-radius: 16px; background: #dcc49a;
+  box-shadow: inset 0 2px 5px rgba(80,50,20,.25), 0 0 0 5px #8f5d2e, 0 0 0 6px #6e4420, 0 5px 0 5px #5b3719, 0 12px 22px 6px rgba(40,25,10,.35); }
+.cell { border-radius: 10px; box-shadow: inset 0 -2px 0 rgba(150,110,60,.14); }
+.pc { inset: -8%; width: 116%; height: 116%; }
+
+/* machines sit on steel: producers, the Toy Press and the Workbench never read as parts */
+.cell.gen, .cell.mach, .cell.bench { background: #56636f; box-shadow: inset 0 2px 0 rgba(255,255,255,.16), inset 0 -3px 0 #3a444e; }
+.cell.gen::before, .cell.mach::before { content: ""; position: absolute; left: 5px; right: 5px; bottom: 2px; height: 4px; border-radius: 2px; z-index: 1; pointer-events: none;
+  background: repeating-linear-gradient(-45deg, #f2b730 0 4px, #2d343b 4px 8px); opacity: .9; }
+.cell.mach::before { background: repeating-linear-gradient(-45deg, #ff8a5c 0 4px, #2d343b 4px 8px); }
+.cell.bench { box-shadow: inset 0 2px 0 rgba(255,255,255,.16), inset 0 -3px 0 #2a8eaa; }
+.cell.bench.canTake { box-shadow: inset 0 -3px 0 #2a8eaa, 0 0 0 2px #7fe3ff, 0 0 10px 1px rgba(57,198,232,.6); }
+.cell.gen .pc, .cell.mach .pc { filter: drop-shadow(0 2px 1px rgba(0,0,0,.3)); }
+@keyframes genBreath { 50% { transform: scale(1.035); } }
+.cell.gen.spent { background: #4a535b; }
+.pips { bottom: -4px; padding: 2px 4px; border-radius: 6px; background: #2d343b; gap: 2px; }
+.pips i { width: 6px; height: 6px; background: rgba(255,255,255,.22); }
+.pips i.on { background: #6fdc4f; box-shadow: none; }
+.cell.mach .slots { bottom: -5px; }
+.slots i { border-color: #2d343b; }
+
+/* calmer high levels: one gentle sheen, no halo stacking */
+.cell.t6 .pc { filter: none; }
+.cell.t7 .pc { filter: drop-shadow(0 0 3px rgba(255,235,150,.8)); }
+.cell.t7 { background: #fff1d6; }
+.cell.gold .pc { filter: drop-shadow(0 0 2px rgba(255,200,40,.9)) saturate(1.1); }
+
+/* drag: the origin keeps a dashed outline, the part grows over a valid target */
+.cell.lift .pc { opacity: .18; transform: scale(.86); }
+.cell.lift { outline: 2px dashed rgba(140,95,45,.5); outline-offset: -3px; }
+.drag { transition: scale .12s, filter .12s; filter: drop-shadow(0 14px 8px rgba(40,25,10,.3)); }
+.drag.over { filter: drop-shadow(0 6px 4px rgba(40,25,10,.35)) brightness(1.06); }
+.cell.can { box-shadow: 0 0 0 3px #fff, 0 0 0 5px #5fc943; background: #f0ffe2; }
+.cell.swap { box-shadow: inset 0 0 0 2px rgba(140,95,45,.45); }
+.cell.pair { box-shadow: 0 0 0 2px rgba(95,201,67,.85); }
+
+/* discovery: the part on a small plinth, quieter rays */
+.disc .rays { opacity: .55; }
+.disc .card .plinth { display: block; width: 120px; height: 18px; margin: -22px auto 8px; border-radius: 50%; background: radial-gradient(ellipse, rgba(120,80,30,.35), rgba(120,80,30,0) 70%); }
+.disc .card img.hero { animation: heroIn .55s cubic-bezier(.2,1.5,.4,1), float 2s .55s ease-in-out infinite; }
+@keyframes heroIn { from { transform: translateY(-30px) scale(.5); opacity: 0; } }
+body.reduced .disc .card img.hero { animation: none; }
+.app:not(.settled) .world, .app:not(.settled) .stage { transition: none; }
+.cell.box .pc { transform: scale(.88); }

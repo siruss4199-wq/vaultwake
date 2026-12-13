@@ -6,7 +6,7 @@
 // building -> each building changes the board (new machine, new producer,
 // automation, upgrades, more trucks, sealed crates to discover).
 export const COLS = 7, ROWS = 9, N = COLS * ROWS, MAX_TIER = 7;
-export const VERSION = '0.9.0';
+export const VERSION = '0.9.1';
 export const SAVE_KEY = 'pocket-foundry-v9';
 export const OLD_SAVE_KEYS = ['pocket-foundry-v8', 'pocket-foundry-v7']; // older saves keep playing
 // First-robot experiment: 'start' = the Workbench is on the board from the first

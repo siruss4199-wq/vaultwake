@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>backdrop render</title>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+</head><body style="margin:0;background:#888">
+<script type="module">
+// The workshop the board sits in: a warm plank workbench seen from above, with a few
+// small parts lying at the edges (same models, materials and light as the item sprites).
+// Driven by tools/art3d/render-backdrop.cjs. Original art.
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { M, at, group, rbox, box, stripeTex } from './kit.mjs';
+import { chains, generators } from './items.mjs';
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.VSMShadowMap;
+document.body.appendChild(renderer.domElement);
+const env = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+window.render = ({ w = 1080, h = 1920, exposure = 0.85 } = {}) => {
+  renderer.setSize(w, h); renderer.toneMappingExposure = exposure;
+  const scene = new THREE.Scene(); scene.environment = env; scene.environmentIntensity = 0.8; scene.background = new THREE.Color('#b98049');
+  const W = 18, H = 32; // world units, portrait
+  // planks run across, slightly different tones, with small gaps
+  const n = 16;
+  for (let k = 0; k < n; k++) {
+    const tone = ['#c48a52', '#bd834c', '#c99159', '#c0874f'][k % 4];
+    const p = rbox(W + 2, 0.4, H / n - 0.08, 0.06, M.wood(11 + k, tone, '#8a5a2c', false));
+    p.material.roughness = 0.8; at(p, 0, -0.2, -H / 2 + (k + 0.5) * H / n); p.castShadow = false; scene.add(p);
+  }
+  // hazard tape along the top edge (under the island band) and a steel kick plate at the bottom (behind the dock)
+  const tape = box(W + 2, 0.03, 0.7, M.tex(stripeTex('#f2c230', '#3a3328', 10), 0.6)); tape.material.map.repeat.set(10, 1); at(tape, 0, 0.02, -H / 2 + 1.1); scene.add(tape);
+  const plate = rbox(W + 2, 0.2, 2.2, 0.08, M.darkSteel ? M.darkSteel() : M.steel()); at(plate, 0, 0.0, H / 2 - 1.0); scene.add(plate);
+  for (let x = -W / 2 + 1; x < W / 2; x += 2.4) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 8), M.steel()); b.castShadow = true; at(b, x, 0.12, H / 2 - 1.6); scene.add(b); }
+  // a few parts lying around the edges: small, quiet, mostly outside the board
+  const props = [[chains.gear[0], -7.4, -13.4, 0.5, 1.1], [chains.gear[2], 7.2, -13.2, -0.4, 1.0], [chains.crate[0], -7.4, 11.6, 0.3, 1.0],
+    [chains.toy[0], 7.3, 11.8, -0.8, 1.0], [chains.power[0], 8.3, -1.5, 0.9, 0.8], [chains.gear[1], -8.4, 1.8, 1.2, 0.8], [chains.toy[2], -3.5, 12.9, 2.2, 0.8], [chains.gear[3], 3.8, 12.7, 0.6, 0.75]];
+  for (const [mk, x, z, ry, s] of props) { const o = mk(); o.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }); at(o, x, 0, z, 0, ry, 0, s); scene.add(o); }
+  // a screwdriver and a pencil, lying flat
+  const sd = group(at(new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 1.6, 24), M.plastic('#e8443a')), 0, 0, 0, 0, 0, Math.PI / 2), at(new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.8, 16), M.chrome()), 1.6, 0, 0, 0, 0, Math.PI / 2));
+  sd.traverse(m => { if (m.isMesh) m.castShadow = true; }); at(sd, -6.8, 0.26, -11.0, 0, 0.5); scene.add(sd);
+  const pen = group(at(new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 2.6, 6), M.paint('#f2c230', 0.5)), 0, 0, 0, 0, 0, Math.PI / 2), at(new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.4, 6), M.paint('#e8c9a0', 0.6)), 1.5, 0, 0, 0, 0, -Math.PI / 2));
+  pen.traverse(m => { if (m.isMesh) m.castShadow = true; }); at(pen, 6.6, 0.15, 10.4, 0, -0.6); scene.add(pen);
+  // light: same key direction as the sprites (upper left, front), soft
+  const key = new THREE.DirectionalLight('#fff4e2', 2.2); key.position.set(-6, 24, 10); key.castShadow = true; key.shadow.mapSize.set(4096, 4096); key.shadow.radius = 8; key.shadow.blurSamples = 20; key.shadow.bias = -0.0004;
+  Object.assign(key.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 0.1, far: 100 }); key.shadow.camera.updateProjectionMatrix(); scene.add(key);
+  const fill = new THREE.DirectionalLight('#cfe3ff', 0.4); fill.position.set(8, 6, 6); scene.add(fill);
+  const cam = new THREE.OrthographicCamera(-W / 2, W / 2, H / 2, -H / 2, 0.1, 200);
+  cam.position.set(0, 60, 6); cam.lookAt(0, 0, 0.5); cam.updateProjectionMatrix();
+  renderer.render(scene, cam);
+  return renderer.domElement.toDataURL('image/png');
+};
+window.ready = true;
+</script></body></html>
