@@ -35,7 +35,8 @@ function load() {
 const tel = createTelemetry('pf9-telemetry', C.VERSION, { spawnMode: state.spawnMode, exp: state.exp, firstBot: state.firstBot, sound: prefs.sound });
 function save() { try { localStorage.setItem(C.SAVE_KEY, JSON.stringify(state)); } catch { /* storage full: play on */ } tel.save(); }
 function apply(r) { state = r.state; save(); }
-const artOf = x => !x ? '' : x.k === 'gen' ? ART('gen-' + x.g + (x.lv >= 2 ? '2' : '')) : x.k === 'mach' ? ART(state.powered ? 'mach-press2' : 'mach-press') : x.k === 'bench' ? ART('mach-bench') : x.k === 'tool' ? ART('mach-' + x.tool)
+const an = w => (/^[aeiou]/i.test(w) ? 'an ' : 'a ') + w;
+const artOf = x => !x ? '' : x.k === 'gen' ? ART('gen-' + x.g + (x.lv >= 2 ? Math.min(4, x.lv) : '')) : x.k === 'mach' ? ART(state.powered ? 'mach-press2' : 'mach-press') : x.k === 'bench' ? ART('mach-bench') : x.k === 'tool' ? ART('mach-' + x.tool)
   : x.k === 'box' ? boxArt(x) : x.k === 'gift' ? ART('mach-gift') : ART(x.c + x.t);
 // every board sprite is scaled and centred so parts read at an even size (tools/item-fit.py)
 const FIT_URL = new Map(Object.entries(FIT).map(([k, v]) => [ART(k), v]));
@@ -44,7 +45,7 @@ function fitImg(img, url) { const f = FIT_URL.get(url); img.style.scale = f ? f[
 const BOX_ART = { gear: 'box-gear', crate: 'box-crate', power: 'box-power', toy: 'box-toy' };
 function boxArt(x) { return ART(x.hp > 1 ? 'mach-ironbox' : BOX_ART[x.c] || 'world-mystery'); }
 const GEN_NAME = { toolbox: 'Toolbox', lumber: 'Sawmill', charger: 'Charger' };
-const nameOf = x => x.k === 'gen' ? GEN_NAME[x.g] || 'Producer' : x.k === 'mach' ? 'Toy Press' : x.k === 'bench' ? 'Workbench: ' + C.blueprint(state).name : x.k === 'tool' ? C.TOOLS[x.tool].split(':')[0] : x.k === 'box' ? 'Mystery box' : x.k === 'gift' ? (x.g ? 'Golden gift' : 'Gift') : (x.g ? 'Golden ' : '') + C.itemName(x.c, x.t);
+const nameOf = x => x.k === 'gen' ? C.machineInfo(x).name || GEN_NAME[x.g] || 'Producer' : x.k === 'mach' ? 'Toy Press' : x.k === 'bench' ? 'Workbench: ' + C.blueprint(state).name : x.k === 'tool' ? C.TOOLS[x.tool].split(':')[0] : x.k === 'box' ? 'Mystery box' : x.k === 'gift' ? (x.g ? 'Golden gift' : 'Gift') : (x.g ? 'Golden ' : '') + C.itemName(x.c, x.t);
 
 // ---------------------------------------------------------------- layout
 const grid = $('grid'), app = $('app'), fx = $('fx'), stage = $('stage');
@@ -139,12 +140,13 @@ function renderCell(i, cls) {
 // A producer shows what it can do right now: pips for the pairs left in its hopper
 // (or the refill price when it is empty), the part it takes to learn its next
 // ability (glowing when you have one), stars for its level and, once it is
-// Self-Loading, the robot arm that refills it.
+// its level plate (the art itself changes at every level).
 function genTag(i) {
   const d = cells[i], x = state.cells[i], tag = d.querySelector('.hop'); if (!tag || x?.k !== 'gen') return;
-  const cap = C.HOPPER[x.lv], n = x.n, empty = n <= 0, cost = C.refillCost(state, i);
+  const cap = C.HOPPER[x.lv], n = x.n, owed = x.h > 0, empty = n <= 0 && !owed, cost = C.refillCost(state, i);
   const free = C.rescue(state, i), poor = empty && state.coins < cost && !free;
-  const html = !empty ? '<i class="on"></i>'.repeat(n) + '<i></i>'.repeat(Math.max(0, cap - n)) : free ? '<b>Free refill</b>' : `<b>↻</b><img src="${ART('world-coin')}" alt="">${cost}`;
+  // pips: the pairs left; a half pip is a pull the board could not take yet (it comes out first)
+  const html = !empty ? (owed ? '<i class="on half"></i>' : '') + '<i class="on"></i>'.repeat(n) + '<i></i>'.repeat(Math.max(0, cap - n)) : free ? '<b>Free refill</b>' : `<b>↻</b><img src="${ART('world-coin')}" alt="">${cost}`;
   if (tag.dataset.h !== html) { tag.innerHTML = html; tag.dataset.h = html; }
   tag.classList.toggle('pips', !empty); tag.classList.toggle('big', cap > 3);
   d.classList.toggle('empty', empty); d.classList.toggle('poor', poor); d.classList.toggle('free', free);
@@ -159,12 +161,12 @@ function genTag(i) {
     const key = x.g + need.lv;
     if (ready && state.stats.upgrades && !told.has(key) && !building && !delivering) { told.add(key); localStorage.setItem('pf10-told', [...told].join()); setTimeout(() => upgInfo(i), 600); }
   }
+  // the machine itself changes at every level (new art); a small plate names its level
   if (d.dataset.lv !== String(x.lv)) {
     d.dataset.lv = x.lv; d.querySelector('.lvMark')?.remove(); d.querySelector('.armMark')?.remove();
-    if (x.lv >= 2) { const m = document.createElement('span'); m.className = 'lvMark'; m.textContent = '★'.repeat(x.lv - 1); d.appendChild(m); }
-    if (x.lv >= 4) { const a = document.createElement('img'); a.className = 'armMark'; a.alt = ''; a.src = ART('mach-arm'); d.insertBefore(a, d.firstChild); }
+    const m = document.createElement('span'); m.className = 'lvMark'; m.textContent = x.lv; d.appendChild(m);
   }
-  d.setAttribute('aria-label', `${nameOf(x)}, level ${x.lv} ${C.MACHINE[x.lv].name}: ${empty ? (free ? 'free refill' : `refill for ${cost} coins`) : `${n} of ${cap} pairs left`}${need ? `. Drop a ${C.itemName(need.c, need.t)} on it: ${C.MACHINE[need.lv].name}` : ''}`);
+  d.setAttribute('aria-label', `${nameOf(x)}, level ${x.lv}: ${C.machineInfo(x).does}. ${empty ? (free ? 'Free refill' : `Refill for ${cost} coins`) : `${n} of ${cap} pairs left`}${need ? `. Drop ${an(C.itemName(need.c, need.t))} on it: ${C.MACHINES[x.g][need.lv].name}` : ''}`);
 }
 const told = new Set((localStorage.getItem('pf10-told') || '').split(',').filter(Boolean));
 function renderGens() { state.cells.forEach((x, i) => { if (x?.k === 'gen') genTag(i); }); }
@@ -283,6 +285,8 @@ function lesson() {
   }
   if (!s.stats.refills && empty >= 0 && !ready && !C.hintPair(s)) return { k: 'refill', icon: ART('world-coin'), text: `Empty: tap the ${nameOf(s.cells[empty])} to refill`, at: empty };
   if (!s.stats.delivered || !s.stats.upgrades) return g0 >= 0 && s.cells[g0].n > 0 ? { k: 'make', icon: ART('gen-toolbox'), text: s.stats.taps ? 'Tap the Toolbox again' : 'Tap the Toolbox', at: g0 } : null;
+  // power is fuel: shown once, the first time a metal or wood machine runs dry with a power part on the board
+  if (!s.stats.fueled && s.built.includes('power')) { const g = s.cells.findIndex((x, i) => x?.k === 'gen' && x.g !== 'charger' && x.n <= 0 && !(x.h > 0)); const f = g >= 0 ? C.bestFuel(s, g) : -1; if (f >= 0 && s.cells[f].t <= 3) return { k: 'fuel', icon: ART(s.cells[f].c + s.cells[f].t), text: `Power is fuel: drop it on the ${nameOf(s.cells[g])}`, from: f, at: g }; }
   const pi = C.press(s);
   if (pi >= 0 && !s.stats.toys && s.orders.some(o => o.needs.some(n => n.c === 'toy'))) return { k: 'press', icon: ART('toy1'), text: 'Nut + Plank → press' };
   return null;
@@ -798,9 +802,11 @@ function openBlueprint(fresh = false) {
   app.appendChild(d); d.addEventListener('pointerdown', () => d.remove());
 }
 async function toolDrop(e) {
-  const to = cellPt(e.at);
-  await flyImg(ART('mach-' + e.tool), { x: to.x, y: -40 }, to, { size: to.w * 1.2, dur: 600, arc: 0, spin: 360 });
-  renderCell(e.at, 'land'); sfx('bonus'); chips(e.at, '#c58bff'); plus(e.tool === 'wrench' ? 'Wild Wrench!' : 'Surprise!', to, 'gift');
+  const to = cellPt(e.at), forged = e.from !== undefined;
+  // a forged wrench comes out of the Tool Forge, red hot; other tools drop from the sky
+  if (forged) { const from = cellPt(e.from); renderCell(e.from, 'squash'); spark(from); await flyImg(ART('mach-wrench'), from, to, { size: from.w, dur: 460, arc: -from.w * 1.3, spin: 540 }); }
+  else await flyImg(ART('mach-' + e.tool), { x: to.x, y: -40 }, to, { size: to.w * 1.2, dur: 600, arc: 0, spin: 360 });
+  renderCell(e.at, 'land'); sfx('bonus'); chips(e.at, forged ? '#ff9a3c' : '#c58bff'); plus(forged ? 'Forged!' : e.tool === 'wrench' ? 'Wild Wrench!' : 'Surprise!', to, 'gift');
   if (!state.stats.toolTip) { state.stats.toolTip = 1; setTimeout(() => toast(`<img src="${ART('mach-' + e.tool)}" alt=""><span><small>NEW TOOL</small>${C.TOOLS[e.tool].split(': ')[1]}</span>`, 3200), 500); }
 }
 // Focus experiment: the Machine Shop asks which line to run.
@@ -878,7 +884,7 @@ async function play(events, { viaDrag = false } = {}) {
         // the part goes back into its machine for good: the machine learns something new
         const from = cellPt(e.from), to = cellPt(e.at); setArt(e.from, null); renderCell(e.from);
         await flyImg(ART(e.c + e.t), from, to, { size: from.w, dur: viaDrag ? 160 : 340, arc: -from.w * 0.9, scaleTo: 0.3, spin: 200 });
-        renderCell(e.at, 'born'); burst(e.at, 6, e.g ? 'gold' : e.c, 1.3); shakeScreen(2); sfx('upgrade'); sfx('bigmerge', { tier: 5 }); buzz('milestone');
+        await transformFx(e.at); burst(e.at, 8, e.g ? 'gold' : e.c, 1.4); shakeScreen(3); sfx('upgrade'); sfx('bigmerge', { tier: 5 }); buzz('milestone');
         plus(`${e.name}!`, { x: to.x, y: to.y - to.w * 0.55 }, 'big upTxt');
         const x = state.cells[e.at];
         setTimeout(() => toast(`<img src="${artOf(x)}" alt=""><span><small>${nameOf(x).toUpperCase()} · LEVEL ${e.lv}</small>${e.name}: ${e.does}</span>`, 3000), 500);
@@ -919,6 +925,26 @@ async function play(events, { viaDrag = false } = {}) {
       }
       case 'upgraded': renderCell(e.at, 'born'); burst(e.at, 4, 'gear'); sfx('upgrade'); await wait(160); break;
       case 'selfLoaded': await restockFx(e); break;
+      case 'fueled': {
+        const from = cellPt(e.from), to = cellPt(e.at); setArt(e.from, null); renderCell(e.from);
+        await flyImg(ART('power' + e.t), from, to, { size: from.w, dur: viaDrag ? 150 : 320, arc: -from.w * 0.8, scaleTo: 0.3 });
+        renderCell(e.at, 'squash'); fillFx(e.at); spark(to); sfx('feed'); buzz('tap'); genTag(e.at);
+        plus(`+${e.add} pair${e.add > 1 ? 's' : ''}`, { x: to.x, y: to.y - to.w * 0.5 }, 'gift fuelTxt'); tel.count('fuel');
+        if (!state.stats.fuelTip) { state.stats.fuelTip = 1; setTimeout(() => toast(`<img src="${ART('power2')}" alt=""><span><small>POWER IS FUEL</small>Batteries refill metal and wood machines</span>`, 3200), 500); }
+        break;
+      }
+      case 'packed': {
+        const from = cellPt(e.from), to = cellPt(e.at); setArt(e.at, null);
+        await flyImg(ART(BOX_ART[e.c]), from, to, { size: from.w, dur: 420, arc: -from.w * 1.2, spin: 0 });
+        renderCell(e.at, 'land'); chips(e.at, '#b9884c'); sfx('gift'); plus('Packed!', { x: to.x, y: to.y - to.w * 0.5 }, 'gift');
+        if (!state.stats.packTip) { state.stats.packTip = 1; setTimeout(() => toast(`<img src="${ART(BOX_ART[e.c])}" alt=""><span><small>SEALED CRATE</small>Merge next to it to open: a level ${e.t} part inside</span>`, 3200), 500); }
+        break;
+      }
+      case 'grid': {
+        const from = cellPt(e.from), to = cellPt(e.at); genTag(e.from);
+        if (!reduced) bolt(from, to); spark(to); sfx('upgrade'); plus('Power Grid +1', { x: to.x, y: to.y - to.w * 0.6 }, 'gift fuelTxt');
+        break;
+      }
       case 'fetched': {
         // the Clockwork Pup runs off the island with a part in its mouth
         const to = cellPt(e.to), a = appRect(), m = mascotEl.getBoundingClientRect(); setArt(e.to, null);
@@ -967,6 +993,7 @@ function doDrop(from, to, viaDrag) {
     if (r.reason === 'wrong_bench') { sfx('error'); shake(to); toast(`<img src="${ART('mach-bench')}" alt=""><span><small>WORKBENCH</small>Tap it to see the parts it needs</span>`); }
     if (r.reason === 'loaded') { sfx('error'); shake(to); toast(`<img src="${ART(state.powered ? 'mach-press2' : 'mach-press')}" alt=""><span>Now add the other part</span>`); }
     if (r.reason === 'wrong_part' || r.reason === 'locked' || r.reason === 'maxed') { sfx('error'); shake(to); upgInfo(to); }
+    if (r.reason === 'full_batch') { sfx('error'); shake(to); toast(`<img src="${artOf(state.cells[to])}" alt=""><span><small>BATCH IS FULL</small>Fuel it once it runs low</span>`); }
     renderCell(from); return false;
   }
   apply(r); clearHint();
@@ -977,7 +1004,7 @@ function pressTip() { toast(`<img src="${ART('gear1')}" alt=""><b class="plus">+
 function shake(i) { const d = cells[i]; d.classList.remove('full'); void d.offsetWidth; d.classList.add('full'); }
 function doSpawn(i) {
   const img = cells[i].querySelector('.pc'); if (img) { img.classList.remove('squash'); void img.offsetWidth; img.classList.add('squash'); }
-  if (state.cells[i]?.n <= 0) return doRefill(i);
+  if (state.cells[i]?.n <= 0 && !(state.cells[i]?.h > 0)) return doRefill(i);
   const r = C.spawn(state, i);
   if (!r.ok) {
     sfx('error'); buzz('error'); shake(i); tel.count('blocked_' + r.reason);
@@ -993,6 +1020,8 @@ function doRefill(i) {
   if (!r.ok) {
     sfx('error'); buzz('error'); shake(i); tel.count('blocked_refill');
     const need = C.refillCost(state, i) - state.coins;
+    const fuelAt = C.bestFuel(state, i);
+    if (fuelAt >= 0) { toast(`<img src="${ART(state.cells[fuelAt].c + state.cells[fuelAt].t)}" alt=""><span><small>${need} MORE COIN${need > 1 ? 'S' : ''}, OR FUEL IT</small>Drop ${an(C.itemName('power', state.cells[fuelAt].t))} on it: +${C.FUEL(state.cells[fuelAt].t)} pairs</span>`, 3200); hintFuel(fuelAt, i); return; }
     if (sellOff()) { tickOrders(); toast(`<span class="swapIcon">↻</span><span><small>${need} MORE COIN${need > 1 ? 'S' : ''}</small>Tap ↻ on a truck to sell a part</span>`, 3200); return; }
     toast(`<img src="${ART('world-coin')}" alt=""><span><small>${need} MORE COIN${need > 1 ? 'S' : ''} TO REFILL</small>${state.orders.some(o => C.orderCells(state, o)) ? 'Sell a ready order' : 'Sell a part to a truck'}</span>`, 2600);
     return;
@@ -1009,8 +1038,9 @@ function doRefill(i) {
 function upgInfo(i) {
   const x = state.cells[i]; if (x?.k !== 'gen') return;
   const need = C.upgradeNeed(state, i);
-  if (!need) return toast(`<img src="${artOf(x)}" alt=""><span><small>${nameOf(x).toUpperCase()} · LEVEL ${x.lv}</small>${x.lv >= 4 ? 'Fully automated' : 'The Machine Shop unlocks Self-Loading'}</span>`, 2600);
-  toast(`<img src="${ART(need.c + need.t)}" alt=""><span><small>DROP A ${C.itemName(need.c, need.t).toUpperCase()} HERE</small>Level ${need.lv} ${C.MACHINE[need.lv].name}: ${C.MACHINE[need.lv].does}</span>`, 3000);
+  if (!need) return toast(`<img src="${artOf(x)}" alt=""><span><small>${nameOf(x).toUpperCase()} · LEVEL ${x.lv}</small>${x.lv >= 4 ? C.machineInfo(x).does : 'The Machine Shop teaches it a trade'}</span>`, 2600);
+  const nx = C.MACHINES[x.g][need.lv], price = Math.round(C.worth(need.c, need.t));
+  toast(`<img src="${ART(need.c + need.t)}" alt=""><span><small>DROP ${an(C.itemName(need.c, need.t)).toUpperCase()} HERE · OR SELL IT FOR ~${price}</small>${nx.name}: ${nx.does}</span>`, 3400);
 }
 function doOpen(i) { const r = C.open(state, i); if (!r.ok) return; apply(r); play(r.events).then(idle); }
 let delivering = false;
@@ -1053,6 +1083,22 @@ async function restockFx(e) {
   plus('Self-loaded', { x: to.x, y: to.y - to.w * 0.5 }, 'gift perkTxt');
   tel.count(e.type);
 }
+// A machine learns its next level: it drops into its new body with a flash and a dust ring.
+async function transformFx(i) {
+  const d = cells[i]; d.classList.remove('transform'); void d.offsetWidth; d.classList.add('transform');
+  if (!reduced) await wait(170); renderCell(i, 'born'); genTag(i);
+  const p = cellPt(i), ring = document.createElement('i'); ring.className = 'dustRing'; ring.style.left = p.x + 'px'; ring.style.top = p.y + 'px'; ring.style.width = ring.style.height = p.w * 1.6 + 'px'; fx.appendChild(ring); setTimeout(() => ring.remove(), 700);
+  setTimeout(() => d.classList.remove('transform'), 700);
+}
+// small electric spark at a point, and a bolt between two points (Power Grid, fuel)
+function spark(p) { if (reduced) return; for (let k = 0; k < 6; k++) { const s = document.createElement('i'); s.className = 'spark'; const a = k / 6 * Math.PI * 2 + Math.random(); s.style.left = p.x + 'px'; s.style.top = p.y + 'px'; s.style.setProperty('--dx', Math.cos(a) * p.w * 0.5 + 'px'); s.style.setProperty('--dy', Math.sin(a) * p.w * 0.5 + 'px'); fx.appendChild(s); setTimeout(() => s.remove(), 500); } }
+function bolt(a, b) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'bolt'); svg.setAttribute('width', app.clientWidth); svg.setAttribute('height', app.clientHeight);
+  const n = 7, pts = []; for (let k = 0; k <= n; k++) { const t = k / n, j = k && k < n ? (Math.random() - 0.5) * 18 : 0; pts.push([a.x + (b.x - a.x) * t + j, a.y + (b.y - a.y) * t + j]); }
+  svg.innerHTML = `<polyline points="${pts.map(p => p.join(',')).join(' ')}" />`; fx.appendChild(svg); setTimeout(() => svg.remove(), 380);
+}
+// point at a power part and the machine it could refuel
+function hintFuel(f, g) { cells[f].classList.add('pair'); cells[g].classList.add('pair'); setTimeout(() => { cells[f].classList.remove('pair'); cells[g].classList.remove('pair'); }, 1800); }
 // The Clockwork Pup, the Runner: it hops over to a machine and works it for you.
 async function pupRun(at) {
   const to = cellPt(at);
@@ -1204,7 +1250,7 @@ addEventListener('pointercancel', () => { if (drag) cancelDrag(); press = null; 
 // a part can go into a machine: the press, the Workbench, or its own producer (as an upgrade)
 const canFeed = (a, b, k) => (a?.k === 'item' && b?.k === 'mach' && C.PRESS_INPUTS.includes(a.c) && !b.load[a.c])
   || (a?.k === 'item' && b?.k === 'bench' && C.benchSlot(state, a) >= 0) || (a?.tool === 'wrench' && b?.k === 'item' && b.t < C.MAX_TIER)
-  || (b?.k === 'gen' && k !== undefined && C.fitsMachine(state, a, k));
+  || (b?.k === 'gen' && k !== undefined && (C.fitsMachine(state, a, k) || C.canFuel(state, a, k)));
 function startDrag(e) {
   const i = press.i, d = cells[i];
   clearSel(); clearHint();
@@ -1312,7 +1358,7 @@ function showHint() {
   // nothing to merge yet: the producer is where it starts (and where an empty one refills)
   if ((l?.k === 'make' || l?.k === 'refill') && l.at >= 0) { hinted = [l.at]; cells[l.at].classList.add('hint'); return pointHand(cellPt(l.at), null); }
   // the first part that makes a machine stronger: show it going in
-  if (l?.k === 'invest') { hinted = [l.from, l.at]; hinted.forEach(i => cells[i].classList.add('hint')); return pointHand(cellPt(l.from), cellPt(l.at)); }
+  if (l?.k === 'invest' || l?.k === 'fuel') { hinted = [l.from, l.at]; hinted.forEach(i => cells[i].classList.add('hint')); return pointHand(cellPt(l.from), cellPt(l.at)); }
   // the press is new: show a part going in
   const pi = C.press(state);
   if (pi >= 0 && state.stats.toys < 2) {

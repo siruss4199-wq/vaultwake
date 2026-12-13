@@ -1,5 +1,6 @@
 // Merge items: 3 chains x 7 tiers + 3 generators. Each builder returns a Group
 // standing on y = 0. Tiers grow in size, material value and "life" (glow).
+import { stages as _stages } from './stages.mjs';
 import { THREE, M, rbox, box, cyl, sphere, torus, lathe, cone, gear, hex, thread, group, at, sh, woodTex, stripeTex, noiseTex, halo } from './kit.mjs';
 
 const PI = Math.PI;
@@ -12,12 +13,13 @@ const gearChain = [
   () => { const s = M.steel(); return at(group(at(hex(0.42, 0.26, s), 0, 1.25), at(thread(0.2, 1.1, s), 0, 0.6), at(hex(0.36, 0.22, M.brass(), 0.15), 0, 0.42)), 0, 0.12, 0, 0, 0, -1.05); },
   // 3 brass gear
   () => group(at(gear(0.95, 0.78, 14, 0.24, M.brass(), 0.3, 5), 0, 0.2), at(cyl(0.26, 0.26, 0.36, M.steel()), 0, 0.22)),
-  // 4 twin meshed gears (brass + copper) on a steel axle plate
+  // 4 twin meshed gears standing on a cast bracket, so they read upright at board size
   () => group(
-    at(rbox(2.2, 0.16, 1.2, 0.08, M.darkSteel()), 0.15, 0.08, 0.05),
-    at(gear(0.75, 0.6, 12, 0.22, M.brass(), 0.32, 4), -0.35, 0.36),
-    at(gear(0.55, 0.43, 10, 0.22, M.copper(), 0.32, 3), 0.78, 0.36, 0.1, 0, 0.3),
-    at(cyl(0.12, 0.12, 0.5, M.steel()), -0.35, 0.42), at(cyl(0.1, 0.1, 0.5, M.steel()), 0.78, 0.42, 0.1)),
+    at(rbox(2.0, 0.22, 0.9, 0.08, M.darkSteel()), 0.1, 0.11), at(rbox(0.3, 1.1, 0.3, 0.06, M.darkSteel()), -0.4, 0.7, -0.2), at(rbox(0.26, 0.85, 0.26, 0.06, M.darkSteel()), 0.62, 0.58, -0.2),
+    at(gear(0.72, 0.58, 14, 0.2, M.brass(), 0.32, 5), -0.4, 1.0, 0.0, PI / 2),
+    at(gear(0.48, 0.38, 10, 0.2, M.copper(), 0.32, 4), 0.62, 0.84, 0.0, PI / 2, 0, 0.3),
+    at(cyl(0.12, 0.12, 0.42, M.chrome(), 20), -0.4, 1.0, 0.0, PI / 2), at(cyl(0.09, 0.09, 0.42, M.chrome(), 20), 0.62, 0.84, 0.0, PI / 2),
+    ...[[-0.75, 0.24, 0.38], [0.95, 0.24, 0.38]].map(p => at(hex(0.07, 0.05, M.steel()), ...p))),
   // 5 gearbox: red painted housing, window with gears, crank
   () => { const red = M.paint('#d6453a'); return group(
     at(rbox(1.8, 1.25, 1.2, 0.16, red), 0, 0.63),
@@ -70,12 +72,17 @@ const crateChain = [
       ...[-1, 1].map(x => at(rbox(0.12, s * 0.87, s * 1.03, 0.03, M.darkSteel()), x * s * 0.66, s * 0.425, 0)),
       at(rbox(s * 1.25, 0.08, s * 0.95, 0.04, M.paint('#4a8c5a', 0.45)), 0, s * 0.86, 0));
     return at(g, 0, 0, 0, 0, 0.5); },
-  // 6 shipping container
-  () => { const o = M.paint('#e0702f', 0.45); const g = group(at(rbox(2.6, 1.15, 1.15, 0.05, o), 0, 0.58));
-    for (let i = 0; i < 13; i++) g.add(at(rbox(0.07, 1.0, 1.2, 0.02, M.paint('#c85f24', 0.5)), -1.2 + i * 0.2, 0.58, 0));
-    for (const y of [0.05, 1.12]) for (const z of [-0.56, 0.56]) g.add(at(rbox(2.66, 0.1, 0.1, 0.03, M.darkSteel()), 0, y, z));
-    g.add(at(rbox(0.06, 1.1, 1.1, 0.02, M.darkSteel()), 1.31, 0.58, 0)); for (const z of [-0.2, 0.2]) g.add(at(cyl(0.03, 0.03, 1.0, M.steel()), 1.35, 0.58, z));
-    return at(g, 0, 0, 0, 0, 0.55); },
+  // 6 shipping container: corrugated sides, white roof, cargo doors with lock bars, a stencilled star
+  () => { const o = M.paint('#d9662b', 0.5), od = M.paint('#b8521f', 0.55); const g = group(at(rbox(2.4, 1.2, 1.2, 0.06, o), 0, 0.62));
+    for (let i = 0; i < 11; i++) for (const z of [-0.61, 0.61]) g.add(at(rbox(0.11, 1.02, 0.04, 0.02, od), -1.0 + i * 0.2, 0.62, z));
+    g.add(at(rbox(2.44, 0.08, 1.24, 0.04, M.paint('#efe7d6', 0.6)), 0, 1.24));
+    for (const y of [0.04, 1.2]) for (const z of [-0.6, 0.6]) g.add(at(rbox(2.48, 0.12, 0.12, 0.03, M.darkSteel()), 0, y, z));
+    for (const x of [-1.2, 1.2]) for (const z of [-0.6, 0.6]) g.add(at(rbox(0.13, 1.26, 0.13, 0.03, M.darkSteel()), x, 0.62, z));
+    g.add(at(rbox(0.05, 1.04, 1.04, 0.02, od), 1.21, 0.62, 0)); for (const z of [-0.18, 0.18]) g.add(at(cyl(0.035, 0.035, 1.06, M.steel(), 12), 1.26, 0.62, z));
+    g.add(at(rbox(0.04, 0.05, 0.3, 0.01, M.steel()), 1.27, 0.62, 0));
+    const star = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = i / 10 * PI * 2 + PI / 2, r = i % 2 ? 0.1 : 0.24; i ? star.lineTo(Math.cos(a) * r, Math.sin(a) * r) : star.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+    g.add(at(sh(new THREE.Mesh(new THREE.ExtrudeGeometry(star, { depth: 0.02, bevelEnabled: false }), M.paint('#f6efe2', 0.5))), -0.35, 0.66, 0.64));
+    return at(g, 0, 0, 0, 0, 0.75); },
   // 7 treasure chest: wood + gold trim, open lid, glowing coins
   () => { const w = M.wood(9, '#9c5b2c', '#5d3010'), gd = M.gold(); const g = group(
       at(rbox(1.9, 1.0, 1.2, 0.1, w), 0, 0.5),
@@ -269,8 +276,8 @@ machines.press2 = () => machines.press(true);
 const _press = machines.press; machines.press = () => _press(false);
 export const chains = { gear: gearChain, crate: crateChain, power: powerChain, toy: toyChain };
 
-// Upgraded generators (Machine Shop): same producer on a golden pedestal.
-for (const k of ['toolbox', 'lumber', 'charger']) { const f = generators[k]; generators[k + '2'] = () => pedestal(f()); }
+// v0.11: each producer grows through four distinct machines (tools/art3d/stages.mjs).
+for (const k of ['toolbox', 'lumber', 'charger']) { const st = _stages(() => generators[k]()); for (const lv of [2, 3, 4]) generators[k + lv] = () => st[k + lv](); }
 
 // ---------------------------------------------------------------- v0.8: Workbench, tools, collectible robots
 // Workbench: a sturdy table with a vise, a blueprint sheet and a glowing assembly ring.

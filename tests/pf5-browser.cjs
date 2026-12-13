@@ -45,13 +45,13 @@ async function play(browser, name, opts, mode, url) {
   await mergeOrDrop(m1, m2, 'merge target');
   await p.waitForFunction(m => __pf5.state.cells[m]?.t === 2, m2);
   { const b = (await S(p)).cells[m2]; assert.ok(b.k === 'item' && b.c === 'gear' && b.t === 2, 'two Hex Nuts made a Bolt'); }
-  // the first Bolt goes back into the Toolbox: it learns Big Hopper
+  // the first Bolt goes back into the Toolbox: it becomes the Tool Cart (new art)
   await p.waitForFunction(() => document.querySelector('#goal b').textContent === 'Drop the Bolt on the Toolbox');
   await p.waitForSelector(`.cell[data-i="${G}"] .upg.ready`);
   await mergeOrDrop(m2, G, 'the Toolbox');
   await p.waitForFunction(g => __pf5.state.cells[g].lv === 2 && __pf5.state.cells[g].n === 6, G);
-  await p.waitForFunction(() => /Big Hopper/.test(document.getElementById('toast').textContent), null, { timeout: 4000 });
-  assert.equal(await pips(), 6, 'six pairs now'); assert.equal(await p.locator(`.cell[data-i="${G}"] .lvMark`).count(), 1);
+  await p.waitForFunction(() => /Tool Cart/.test(document.getElementById('toast').textContent), null, { timeout: 4000 });
+  assert.equal(await pips(), 6, 'six pairs now'); assert.equal(await p.locator(`.cell[data-i="${G}"] .lvMark`).textContent(), '2'); assert.match(await p.locator(`.cell[data-i="${G}"] .pc`).getAttribute('src'), /gen-toolbox2|data:image/);
   // another Bolt, and this one is sold
   await p.waitForFunction(() => /Tap the Toolbox/.test(document.querySelector('#goal b').textContent));
   await tapCell(G); await p.waitForFunction(() => __pf5.C.hintPair(__pf5.state));
@@ -66,7 +66,7 @@ async function play(browser, name, opts, mode, url) {
   const setGen = patch => p.evaluate(([g, patch]) => { const s = structuredClone(__pf5.state); Object.assign(s.cells[g], patch.gen); if (patch.clear) s.cells = s.cells.map(x => (x?.k === 'gen' ? x : null)); if (patch.items) patch.items.forEach((x, k) => { s.cells[k] = x; }); s.coins = patch.coins; __pf5.set(s); }, [G, patch]);
   // an empty hopper shows its refill price; too few coins (with moves left): it says why, nothing is spent
   await setGen({ gen: { n: 0 }, coins: 3, items: [{ k: 'item', c: 'crate', t: 1 }, { k: 'item', c: 'crate', t: 1 }] });
-  await p.waitForSelector(`.cell[data-i="${G}"].poor`); assert.match(await p.locator(`.cell[data-i="${G}"] .hop`).textContent(), /12/);
+  await p.waitForSelector(`.cell[data-i="${G}"].poor`); assert.match(await p.locator(`.cell[data-i="${G}"] .hop`).textContent(), /20/);
   await tapCell(G); await p.waitForFunction(() => /MORE COIN/.test(document.getElementById('toast').textContent)); assert.equal((await S(p)).coins, 3);
   // nothing to merge, ship or open and no coins: the refill is free (a small batch), never a dead end
   await setGen({ gen: { n: 0 }, coins: 2, clear: true });
@@ -74,7 +74,7 @@ async function play(browser, name, opts, mode, url) {
   await tapCell(G); await p.waitForFunction(g => __pf5.state.cells[g].n === 2 && __pf5.state.coins === 2, G);
   // a paid refill: one tap, the whole batch
   await setGen({ gen: { n: 0 }, coins: 30 }); await p.waitForSelector(`.cell[data-i="${G}"].empty`);
-  await tapCell(G); await p.waitForFunction(g => __pf5.state.cells[g].n === 6 && __pf5.state.coins === 18, G);
+  await tapCell(G); await p.waitForFunction(g => __pf5.state.cells[g].n === 6 && __pf5.state.coins === 10, G);
   await p.evaluate(k => { const s = JSON.parse(k); __pf5.set(s); }, keep); await p.waitForTimeout(300);
   // the factory: build sign in view, the Toy Workshop builds and drops the press on the board
   const sign = await p.locator('.site').boundingBox();

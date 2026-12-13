@@ -6,7 +6,7 @@
 import * as C from '../v5/core.mjs';
 
 // seconds per action, including a moment to look and decide
-export const COST = { swap: 2, merge: 2.8, spawn: 1.2, feed: 3.0, deliver: 3.5, build: 6, open: 1.5, recycle: 2.5, discover: 2.0, level: 2.5, refill: 1.5, invest: 3.0 };
+export const COST = { swap: 2, merge: 2.8, spawn: 1.2, feed: 3.0, deliver: 3.5, build: 6, open: 1.5, recycle: 2.5, discover: 2.0, level: 2.5, refill: 1.5, invest: 3.0, fuel: 3.0 };
 
 // A "moment" is anything with its own celebration: a discovery, an opened gift,
 // a frame or building, a special delivery, a level-up, a golden find, a tier 5+ merge.
@@ -39,13 +39,23 @@ export function simulate({ minutes = 35, cost = COST, spawnMode = 'pair', seed =
       if (k > 1 && items('toy', k - 1).length >= 2) { const [a, b] = items('toy', k - 1); return () => act('merge', C.drop(s, a, b)); }
       if (direct >= 1 && direct <= 3) {
         const m = s.cells[p];
-        for (const ch of C.PRESS_INPUTS) if (!m.load[ch]) { const it = items(ch, direct); if (it.length) return () => act('feed', C.drop(s, it[0], p)); return work(ch, direct, depth + 1); }
+        for (const ch of C.PRESS_INPUTS) if (!m.load[ch]) {
+          // feed the exact level, or the smallest part its machine can make (a Crate Saw has no Planks)
+          const floor = Math.max(direct, C.outTier(s.cells[genOf(ch)]));
+          for (let k2 = direct; k2 <= floor; k2++) { const it = items(ch, k2); if (it.length) return () => act('feed', C.drop(s, it[0], p)); }
+          return work(ch, floor, depth + 1);
+        }
       }
       return k > 1 ? work('toy', k - 1, depth + 1) : null;
     }
-    if (k > 1) { const lo = items(c, k - 1); if (lo.length >= 2) return () => act('merge', C.drop(s, lo[0], lo[1])); return work(c, k - 1, depth + 1); }
-    const g = genOf(c); if (g < 0) return null;
-    return s.cells[g].n > 0 ? () => act('spawn', C.spawn(s, g)) : () => act('refill', C.refill(s, g));
+    const g = genOf(c);
+    if (k > 1 && !(g >= 0 && k <= C.outTier(s.cells[g]))) { const lo = items(c, k - 1); if (lo.length >= 2) return () => act('merge', C.drop(s, lo[0], lo[1])); return work(c, k - 1, depth + 1); }
+    if (g < 0) return null;
+    if (s.cells[g].n > 0 || s.cells[g].h > 0) return () => act('spawn', C.spawn(s, g));
+    // out of stock: burn a spare power part as fuel when it beats paying (or coins are short)
+    const res = reserved(), pw0 = C.bestFuel(s, g), pw = pw0 >= 0 && !res.has(pw0) ? pw0 : -1;
+    if (pw >= 0 && (s.coins < C.refillCost(s, g) || s.cells[pw].t <= 2)) return () => act('fuel', C.drop(s, pw, g));
+    return () => act('refill', C.refill(s, g));
   }
   const end = minutes * 60; const born = {}; log.orders = [];
   while (t < end) {
@@ -70,7 +80,8 @@ export function simulate({ minutes = 35, cost = COST, spawnMode = 'pair', seed =
     if (bi >= 0) { const res = orderUse(); const i = s.cells.findIndex((x, k) => !res.has(k) && C.benchSlot(s, x) >= 0); if (i >= 0 && act('feed', C.drop(s, i, bi))) continue; }
     // Wild Wrench: lift a part one level short of what an order wants
     const wr = s.cells.findIndex(x => x?.tool === 'wrench');
-    if (wr >= 0) { const want = s.orders.flatMap(o => o.needs); const i = s.cells.findIndex(x => x?.k === 'item' && want.some(n => n.c === x.c && n.t === x.t + 1)); if (i >= 0 && act('merge', C.drop(s, wr, i))) continue; }
+    if (wr >= 0) { const want = s.orders.flatMap(o => o.needs); const i = s.cells.findIndex(x => x?.k === 'item' && want.some(n => n.c === x.c && n.t === x.t + 1)); if (i >= 0 && act('merge', C.drop(s, wr, i))) continue;
+      const j = s.cells.findIndex(x => x?.k === 'item' && x.t >= 3 && x.t < 6); if (j >= 0 && act('merge', C.drop(s, wr, j))) continue; }
     // what is still missing, counting duplicates (an order can want two of the same)
     const needs = [];
     for (const o of s.orders) { const used = new Set(); for (const n of o.needs) { const i = s.cells.findIndex((x, k) => !used.has(k) && x?.k === 'item' && x.c === n.c && x.t === n.t); if (i >= 0) used.add(i); else needs.push(n); } }

@@ -643,3 +643,67 @@ body.reduced .cell.gen .upg, body.reduced .cell.gen .hop, body.reduced .cell.gen
 .coins.spend { box-shadow: 0 0 0 3px rgba(255,110,80,.55); }
 .app.s-nobot .bot.ghost { display: none; }
 .plus.newItem { font-size: 13px; padding: 1px 8px; border-radius: 9px; background: #2f9ccc; text-shadow: none; }
+
+/* ================================================================ v0.11 art direction
+   Handcrafted miniature workshop: warm kraft work mat, recessed slots, riveted steel
+   plates for machines, brass level plates, one bundled typeface (Baloo 2, OFL). */
+@font-face { font-family: "Baloo 2"; src: url(assets/baloo2.woff2) format("woff2"); font-weight: 400 800; font-display: swap; }
+:root { --ink: #3a2a1d; --ink2: #6b4a2a; --cream: #fff8ea; --brass: #c99a3e; --brassD: #7d5a1c; --steel: #59646c; --steelD: #353e45; --kraft: #f0dfbb; --kraftD: #e6d0a6; --leaf: #4f9b4a; }
+body { font-family: "Baloo 2", "Nunito", ui-rounded, system-ui, sans-serif; color: var(--ink); }
+.app { background: linear-gradient(#efe0bf, #e2c999); }
+
+/* the work mat: deeper kraft tray, slots pressed into it, so the parts stand out */
+.grid { gap: 3px; background: #c9ad7c; box-shadow: inset 0 3px 8px rgba(70,42,15,.35), 0 0 0 7px #8a5a2c, 0 0 0 9px #5e3b1a, 0 9px 0 8px #4d3016, 0 16px 26px 8px rgba(40,25,10,.42); }
+.cell { border-radius: 10px; background: var(--kraft); box-shadow: inset 0 2px 2px rgba(95,62,25,.22), inset 0 -1px 0 rgba(255,250,235,.55); }
+.cell.alt { background: var(--kraftD); }
+.cell.box { background: #d2b98c; }
+
+/* machines sit on riveted steel plates and stand a little taller than the parts */
+.cell.gen, .cell.mach, .cell.bench {
+  background:
+    radial-gradient(circle at 6px 6px, #9aa5ad 1.6px, transparent 2.2px), radial-gradient(circle at calc(100% - 6px) 6px, #9aa5ad 1.6px, transparent 2.2px),
+    radial-gradient(circle at 6px calc(100% - 6px), #9aa5ad 1.6px, transparent 2.2px), radial-gradient(circle at calc(100% - 6px) calc(100% - 6px), #9aa5ad 1.6px, transparent 2.2px),
+    linear-gradient(#66727a, var(--steel) 55%, #4c565d);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.22), inset 0 -3px 0 var(--steelD), 0 2px 0 rgba(40,25,10,.25); }
+.cell.gen .pc, .cell.mach .pc { inset: -17%; width: 134%; height: 134%; top: -24%; filter: drop-shadow(0 3px 2px rgba(0,0,0,.35)); }
+.cell.gen .pc { animation: genIdle 3.2s ease-in-out infinite; transform-origin: 50% 85%; }
+@keyframes genIdle { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-1px) scale(1.015, .99); } }
+.cell.gen::before, .cell.mach::before { display: none; }
+.cell.gen.empty { background: linear-gradient(#6c6157, #574c43 55%, #4a4038); }
+/* level plate: a small brass tag with the machine level (the machine itself changes shape every level) */
+.cell.gen .lvMark { left: 2px; right: auto; top: 2px; z-index: 4; min-width: 13px; height: 13px; padding: 0 3px; border-radius: 3px; display: grid; place-items: center;
+  background: linear-gradient(#e8c66c, var(--brass)); border: 1px solid var(--brassD); color: var(--ink); font: 800 9px/1 "Baloo 2", system-ui, sans-serif; letter-spacing: 0; box-shadow: 0 1px 0 rgba(0,0,0,.35); }
+.cell.gen[data-lv="4"] .lvMark { left: 2px; right: auto; }
+.cell.gen .hop { background: var(--steelD); border: 1px solid rgba(255,255,255,.12); font-family: "Baloo 2", system-ui, sans-serif; }
+.cell.gen .hop i.on { background: #7fe06a; box-shadow: 0 0 3px rgba(127,224,106,.8); }
+.cell.gen .hop i.half { background: linear-gradient(90deg, #ffcf4d 50%, rgba(255,255,255,.18) 50%); box-shadow: none; }
+.cell.gen .upg { background: var(--cream); border-color: #cfae6c; }
+
+/* the machine changes body: a quick squash, a flash, a dust ring */
+.cell.transform .pc { animation: transformIn .6s cubic-bezier(.3,1.5,.5,1); }
+@keyframes transformIn { 0% { transform: scale(1); filter: brightness(1); } 25% { transform: scale(1.25, .7); filter: brightness(2.2); } 45% { transform: scale(.85, 1.2); filter: brightness(1.6); } 100% { transform: scale(1); filter: brightness(1); } }
+.dustRing { position: absolute; z-index: 30; pointer-events: none; transform: translate(-50%, -50%) scale(.3); border-radius: 50%; border: 5px solid rgba(255,244,214,.9); box-shadow: 0 0 12px rgba(255,214,120,.8); animation: dustRing .65s ease-out forwards; }
+@keyframes dustRing { to { transform: translate(-50%, -50%) scale(1); opacity: 0; border-width: 1px; } }
+.spark { position: absolute; z-index: 30; width: 5px; height: 5px; margin: -2px; border-radius: 50%; background: #e9fbff; box-shadow: 0 0 6px 2px #7fe0ff; pointer-events: none; animation: spark .45s ease-out forwards; }
+@keyframes spark { to { transform: translate(var(--dx), var(--dy)) scale(.2); opacity: 0; } }
+svg.bolt { position: absolute; left: 0; top: 0; z-index: 30; pointer-events: none; overflow: visible; }
+svg.bolt polyline { fill: none; stroke: #e9fbff; stroke-width: 3; stroke-linejoin: round; filter: drop-shadow(0 0 4px #6fd8ff); animation: boltFade .38s ease-out forwards; }
+@keyframes boltFade { 0% { opacity: 1; } 60% { opacity: .9; } 100% { opacity: 0; } }
+.plus.fuelTxt { color: #dff8ff; -webkit-text-stroke: 1px #1f6d8c; text-shadow: 0 2px 0 #1f6d8c, 0 0 10px rgba(110,220,255,.7); }
+
+/* HUD and cards in the same ink, cream and brass */
+.coins { background: rgba(58,42,29,.88); border: 2px solid rgba(255,244,220,.85); font-family: "Baloo 2", system-ui, sans-serif; font-weight: 800; letter-spacing: .01em; }
+.toast { background: var(--cream); color: var(--ink); border: 2px solid #ead7ae; box-shadow: 0 3px 0 rgba(120,80,30,.25), 0 10px 22px rgba(40,25,10,.28); }
+.toast small { color: #a06a1c; font-weight: 800; letter-spacing: .06em; }
+.bubble { background: var(--cream); }
+.bubble::after { border-top-color: var(--cream); }
+.bubble .reward { background: var(--ink); font-family: "Baloo 2", system-ui, sans-serif; }
+
+/* collectibles: high levels sit on a soft brass glow so they feel worth keeping */
+.cell.t5 { background: radial-gradient(circle at 50% 60%, #fff3d2, var(--kraft) 72%); }
+.cell.t6 { background: radial-gradient(circle at 50% 60%, #fff0c4, #f0d79e 75%); }
+.cell.t7 { background: radial-gradient(circle at 50% 60%, #fff7e0, #f6cfa0 70%, #e9b98a); box-shadow: inset 0 0 0 2px rgba(255,230,150,.9), inset 0 2px 2px rgba(95,62,25,.2); }
+body.reduced .cell.gen .pc, body.reduced .cell.transform .pc { animation: none; }
+/* a softer, warmer sky so the island sits in the same light as the workshop */
+.world { background: linear-gradient(#a7d3ea 0%, #cde6ee 55%, #efe7d2 100%); }
+.world::after { background: linear-gradient(rgba(239,224,191,0), #efe0bf); }

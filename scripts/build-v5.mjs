@@ -11,7 +11,8 @@ const SKIP = /^world-(diorama|dioramaNight|belt|hopper|junk|crane|yard|truck|van
 for (const f of readdirSync(resolve(root, 'assets'))) if (f.endsWith('.webp') && !SKIP.test(f)) assets[f.slice(0, -5)] = 'data:image/webp;base64,' + readFileSync(resolve(root, 'assets', f)).toString('base64');
 const result = await build({ entryPoints: [resolve(root, 'game.mjs')], bundle: true, write: false, format: 'iife', target: 'es2020', minify: true });
 let html = readFileSync(resolve(root, 'index.html'), 'utf8');
-html = html.replace('<link rel="stylesheet" href="game.css">', () => '<style>' + readFileSync(resolve(root, 'game.css'), 'utf8') + '</style>');
+const font = 'data:font/woff2;base64,' + readFileSync(resolve(root, 'assets', 'baloo2.woff2')).toString('base64');
+html = html.replace('<link rel="stylesheet" href="game.css">', () => '<style>' + readFileSync(resolve(root, 'game.css'), 'utf8').replace('url(assets/baloo2.woff2)', `url(${font})`) + '</style>');
 html = html.replace(/src="assets\/([\w-]+)\.webp"/g, (_, k) => { if (!assets[k]) throw Error('missing asset ' + k); return `src="${assets[k]}"`; });
 const code = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const tag = '<script type="module" src="game.mjs"></script>';

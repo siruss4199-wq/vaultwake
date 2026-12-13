@@ -29,7 +29,7 @@ test('the first loop: make a pair, merge it, put the Bolt back into the Toolbox,
   assert.equal(s.cells[a].t, 1); s = C.drop(s, a, b).state;
   assert.ok(C.fitsMachine(s, s.cells[b], G), 'the Bolt fits the Toolbox');
   const v = C.drop(s, b, G); assert.ok(v.ok); s = v.state;
-  const ev = v.events.find(e => e.type === 'invested'); assert.equal(ev.lv, 2); assert.equal(ev.name, 'Big Hopper');
+  const ev = v.events.find(e => e.type === 'invested'); assert.equal(ev.lv, 2); assert.equal(ev.name, 'Tool Cart');
   assert.equal(s.cells[G].lv, 2); assert.equal(s.cells[G].n, C.HOPPER[2], 'a bigger hopper, and full');
   assert.equal(s.cells.filter(x => x?.k === 'item').length, 0, 'the Bolt went in for good');
   const r2 = C.spawn(s, G); s = r2.state; const [c, d] = r2.events.filter(e => e.type === 'spawned').map(e => e.to); s = C.drop(s, c, d).state;
@@ -139,22 +139,56 @@ test('Robot Line: a fresh starter part merges itself into a match, never toys', 
   assert.ok(s.stats.robot > 0);
 });
 
-test('machine abilities: Big Hopper holds more, Precision makes level 2 parts, Self-Loading waits for the Machine Shop', () => {
+test('specialist machines: one shared size-up, then each producer its own specialty and trade', () => {
   let s = withBuilt(['toyshop', 'power', 'robot']); const g = C.START_GEN; s.robot = false; s.cells = s.cells.map(x => (x?.k === 'item' || x?.k === 'gift' ? null : x));
   assert.equal(C.invest(s, 0, g).reason, 'not_item');
   s.cells[0] = item('gear', 3); assert.equal(C.drop(s, 0, g).reason, 'wrong_part', 'only the part it asks for');
   s.cells[1] = item('crate', 2); assert.equal(C.drop(s, 1, g).reason, 'wrong_part', 'only its own line');
-  s.cells[0] = item('gear', 2); s = C.drop(s, 0, g).state; assert.equal(s.cells[g].lv, 2);
+  s.cells[0] = item('gear', 2); let r = C.drop(s, 0, g); s = r.state; assert.equal(s.cells[g].lv, 2);
+  assert.equal(r.events.find(e => e.type === 'invested').name, 'Tool Cart'); assert.equal(r.events.find(e => e.type === 'invested').sold, C.worth('gear', 2), 'the event names what the part would have sold for');
   assert.deepEqual(C.upgradeNeed(s, g), { c: 'gear', t: 4, lv: 3 });
   s.cells[0] = item('gear', 4); s = C.drop(s, 0, g).state; assert.equal(s.cells[g].lv, 3);
-  const sp = C.spawn(s, g); assert.ok(sp.events.filter(e => e.type === 'spawned').every(e => e.t === 2), 'Precision: level 2 parts');
-  assert.equal(C.upgradeNeed(s, g), null, 'Self-Loading needs the Machine Shop'); s.cells[0] = item('gear', 5); assert.equal(C.drop(s, 0, g).reason, 'locked');
+  const sp = C.spawn(s, g); assert.ok(sp.events.filter(e => e.type === 'spawned').every(e => e.t === 2), 'Precision Lathe: Bolts');
+  // Crate Saw: one whole Crate per tap (a single, so the twin comes from the next tap); orders never ask it for Planks again
+  const sw = s.cells.findIndex(x => x?.g === 'lumber'); s.cells[sw].lv = 3; s.cells[sw].n = 6;
+  const cut = C.spawn(s, sw); assert.equal(cut.events.filter(e => e.type === 'spawned').length, 1); assert.equal(cut.events.find(e => e.type === 'spawned').t, 3); assert.equal(cut.state.cells[sw].n, 5);
+  assert.equal(C.machineInfo(s.cells[sw]).name, 'Crate Saw'); assert.equal(C.lowOrder(s, 'crate'), 3);
+  for (let k = 0; k < 40; k++) { const o = C.nextOrder(s, 'truck'); for (const n of o.needs) assert.ok(n.c !== 'crate' || n.t >= 3, 'no Plank Bundle orders for a Crate Saw'); }
+  // Transformer: Batteries
+  const ch = s.cells.findIndex(x => x?.g === 'charger'); s.cells[ch].lv = 3; assert.ok(C.spawn(s, ch).events.filter(e => e.type === 'spawned').every(e => e.t === 2 && e.c === 'power'));
+  assert.equal(C.upgradeNeed(s, g), null, 'trades need the Machine Shop'); s.cells[0] = item('gear', 5); assert.equal(C.drop(s, 0, g).reason, 'locked');
   s.coins = 1e5; s.stats.delivered = 5; s = C.build(C.build(s).state).state; assert.ok(s.built.includes('machine'));
   assert.deepEqual(C.upgradeNeed(s, g), { c: 'gear', t: 5, lv: 4 });
   s = C.drop(s, 0, g).state; assert.equal(s.cells[g].lv, 4); assert.equal(C.drop(s, 0, g).reason, 'empty');
-  // Self-Loading: after any sale the hopper is full again
-  s.cells[g].n = 0; s.orders[0] = { id: 501, slot: 'truck', needs: [{ c: 'gear', t: 2 }], reward: 9, xp: 1 }; s.cells[2] = item('gear', 2);
-  const d = C.deliver(s, 501); assert.equal(d.state.cells[g].n, C.HOPPER[4]); assert.ok(d.events.some(e => e.type === 'selfLoaded' && e.at === g));
+  // nothing refills itself any more: a sale leaves the hopper as it was
+  s.cells[g].n = 0; s.orders[0] = { id: 501, slot: 'truck', needs: [{ c: 'gear', t: 2 }], reward: 9, xp: 1 }; s.cells[2] = item('gear', 2); s.robots = [];
+  const d = C.deliver(s, 501); assert.equal(d.state.cells[g].n, 0); assert.ok(!d.events.some(e => e.type === 'selfLoaded'));
+  // Tool Forge: the last pull of a batch also forges a Wild Wrench
+  s.cells[g].n = 1; const f = C.spawn(s, g); assert.ok(f.events.some(e => e.type === 'tool' && e.why === 'forge')); assert.ok(f.state.cells.some(x => x?.k === 'tool' && x.tool === 'wrench'));
+  // Crate Packer: the last pull also packs a sealed level 4 crate (any line)
+  s.cells[sw].lv = 4; s.cells[sw].n = 1; const pk = C.spawn(s, sw); const pe = pk.events.find(e => e.type === 'packed'); assert.ok(pe); assert.equal(pk.state.cells[pe.at].k, 'box'); assert.equal(pk.state.cells[pe.at].t, 4);
+  // Power Grid: spends a charge, the toy comes out a level higher
+  s.cells[ch].lv = 4; s.cells[ch].n = 2; const pi = C.press(s); s.cells[pi].load = { gear: 2, crate: 0 }; s.cells[3] = item('crate', 2);
+  const pr = C.drop(s, 3, pi); const toy = pr.events.find(e => e.type === 'pressed'); assert.equal(toy.t, 2 + 1 + 1, 'powered press +1, grid +1'); assert.equal(pr.state.cells[ch].n, 1);
+  s.cells[ch].n = 0; assert.equal(C.drop(s, 3, pi).events.find(e => e.type === 'pressed').t, 3, 'an empty grid does nothing');
+});
+
+test('power is fuel: a power part on a metal or wood producer adds pairs (sell, invest or burn)', () => {
+  let s = withBuilt(['toyshop', 'power']); const g = C.START_GEN; s.cells = s.cells.map(x => (x?.k === 'item' || x?.k === 'gift' ? null : x));
+  s.cells[g].n = 0; s.cells[0] = item('power', 2);
+  const r = C.drop(s, 0, g); assert.ok(r.ok); assert.equal(r.state.cells[g].n, 2); assert.equal(r.state.cells[0], null); assert.equal(r.events[0].type, 'fueled');
+  s.cells[g].n = C.HOPPER[s.cells[g].lv]; assert.equal(C.drop(s, 0, g).reason, 'full_batch');
+  s.cells[g].n = 2; s.cells[0] = item('power', 4); assert.equal(C.drop(s, 0, g).state.cells[g].n, C.HOPPER[s.cells[g].lv], 'never more than a full batch');
+  const ch = s.cells.findIndex(x => x?.g === 'charger'); s.cells[0] = item('power', 2); assert.equal(C.drop(s, 0, ch).events[0]?.type, 'invested', 'on the Charger itself a power part is an investment');
+});
+
+test('a nearly full board never eats half a pull: the rest stays owed and comes out next', () => {
+  let s = fresh(); const g = C.START_GEN; s.cells = s.cells.map((x, i) => x || (i === 0 ? null : item('crate', 7)));
+  s.cells[g].n = 3; let r = C.spawn(s, g); assert.equal(r.events.filter(e => e.type === 'spawned').length, 1);
+  assert.equal(r.state.cells[g].n, 2); assert.equal(r.state.cells[g].h, 1, 'one part owed');
+  s = r.state; assert.equal(C.spawn(s, g).reason, 'full');
+  s.cells[5] = null; r = C.spawn(s, g); assert.equal(r.state.cells[g].n, 2, 'the owed part does not use the batch'); assert.equal(r.state.cells[g].h, undefined);
+  s = r.state; s.cells[g].n = 0; s.cells[g].h = 1; assert.equal(C.refill(s, g).reason, 'not_empty', 'owed parts come out before a refill');
 });
 
 test('Warehouse: a third order, iron-bound crates need two nearby merges', () => {
@@ -301,7 +335,8 @@ test('robots have jobs in the factory: the Pup runs a machine, the Sorter merges
   const t = structuredClone(s); t.robots = [{ id: 'courier', g: 0 }, { id: 'pup', g: 0 }];
   const r = C.deliver(t, 77); assert.equal(r.state.coins - t.coins, Math.round(base * 1.25), 'the Courier drives: +25%');
   const ran = r.events.filter(e => e.type === 'spawned' && e.by === 'pup'); assert.equal(ran.length, 2, 'the Pup runs a machine: a pair, no tap');
-  assert.equal(r.state.stats.taps, t.stats.taps, 'not counted as a tap'); assert.equal(r.state.cells[ran[0].from].n, t.cells[ran[0].from].n - 1, 'from that machine\'s hopper');
+  assert.equal(r.state.stats.taps, t.stats.taps, 'not counted as a tap'); assert.equal(r.state.cells[ran[0].from].n, t.cells[ran[0].from].n, 'wound by the Pup: the paid batch is untouched');
+  const e = structuredClone(t); for (const g of gensOf(e)) e.cells[g].n = 0; assert.equal(C.deliver(e, 77).events.filter(x => x.by === 'pup').length, 2, 'even an empty machine runs for the Pup');
   // the Crane loads stray level 1 parts into the Toy Press, and the press makes a toy on its own
   const u = structuredClone(s); u.robots = [{ id: 'crane', g: 0 }]; u.robot = false; u.orders = u.orders.map(o => ({ ...o, needs: [{ c: 'power', t: 3 }] }));
   u.cells[1] = item('gear', 1); u.cells[2] = item('crate', 2); for (const g of gensOf(u)) u.cells[g].n = 3;
@@ -318,7 +353,7 @@ test('Precision on both press producers ends Toy Blocks: waiting toy orders that
   s.orders[0] = { id: 90, slot: 'truck', needs: [{ c: 'toy', t: 1 }], reward: 9, xp: 2 };
   s.cells[0] = item('gear', 4); s.cells[1] = item('crate', 4);
   s = C.drop(s, 0, tb).state; assert.equal(C.minToy(s), 1, 'a Plank still makes Toy Blocks');
-  const r = C.drop(s, 1, sw); assert.equal(C.minToy(r.state), 2);
+  const r = C.drop(s, 1, sw); assert.equal(C.minToy(r.state), 2, 'Bolts and Crates: the press makes Spinning Tops and up');
   assert.ok(r.events.some(e => e.type === 'newOrder'), 'the Toy Blocks order is replaced');
   for (const o of r.state.orders) for (const n of o.needs) assert.ok(C.reachable(r.state, n));
 });
@@ -462,20 +497,21 @@ for (const seed of [3, 11, 29]) test(`careless play never softlocks: there is al
   let s = C.createState({ seed }); let rs = seed; const r = n => ((rs = (rs * 16807) % 2147483647) % n);
   for (let i = 0; i < 4000; i++) {
     const gens = gensOf(s), deliverable = s.orders.find(o => C.orderCells(s, o));
-    const canMake = gens.some(g => s.cells[g].n > 0), canRefill = gens.some(g => C.refill(s, g).ok);
+    const canMake = gens.some(g => s.cells[g].n > 0 || s.cells[g].h > 0), canRefill = gens.some(g => C.refill(s, g).ok);
+    const canFuel = gens.some(g => s.cells.some(x => C.canFuel(s, x, g)));
     const full = s.cells.every(Boolean), buyer = C.stuck(s) && C.sellable(s).length > 0;
-    assert.ok(deliverable || C.hintPair(s) || s.cells.some(x => x?.k === 'gift' || x?.k === 'tool') || canMake || canRefill || buyer || full, `step ${i}: a way forward (coins ${s.coins})`);
-    if (C.stuck(s)) assert.ok(canRefill, 'stuck always means a free refill');
-    for (const g of gens) if (!(s.cells[g].n > 0) && C.idle(s)) assert.ok(C.refill(s, g).ok, 'an empty machine is never a dead end');
+    assert.ok(deliverable || C.hintPair(s) || s.cells.some(x => x?.k === 'gift' || x?.k === 'tool') || canMake || canRefill || canFuel || buyer || full, `step ${i}: a way forward (coins ${s.coins})`);
+    if (C.stuck(s)) assert.ok(canRefill || canFuel, 'stuck always means a free refill (or fuel on the board)');
+    for (const g of gens) if (!(s.cells[g].n > 0) && !(s.cells[g].h > 0) && C.idle(s)) assert.ok(C.refill(s, g).ok || s.cells.some(x => C.canFuel(s, x, g)) || canFuel, 'an empty machine is never a dead end');
     // a careless player: random taps, random merges, wasteful builds and refills, rarely delivers on purpose
     const k = r(10); let x;
-    if (k < 3) { const g = gens[r(gens.length)]; x = s.cells[g].n > 0 ? C.spawn(s, g) : C.refill(s, g); }
+    if (k < 3) { const g = gens[r(gens.length)]; x = s.cells[g].n > 0 || s.cells[g].h > 0 ? C.spawn(s, g) : C.refill(s, g); }
     else if (k < 6) { const p = C.hintPair(s); x = p ? C.drop(s, p[0], p[1]) : C.drop(s, r(63), r(63)); }
     else if (k < 7 && deliverable) x = C.deliver(s, deliverable.id);
     else if (k < 8) x = C.build(s);
     else if (k < 9) x = C.open(s, s.cells.findIndex(c => c?.k === 'gift'));
     else x = full ? C.recycle(s, r(63)) : C.press(s) >= 0 ? C.drop(s, r(63), C.press(s)) : C.drop(s, r(63), gens[r(gens.length)]);
-    if (!x.ok && C.stuck(s)) x = C.refill(s, gens.find(g => s.cells[g].n <= 0));
+    if (!x.ok && C.stuck(s)) { x = C.refill(s, gens.find(g => s.cells[g].n <= 0)); if (!x.ok) { const g = gens.find(g => s.cells.some(y => C.canFuel(s, y, g))); if (g !== undefined) x = C.drop(s, s.cells.findIndex(y => C.canFuel(s, y, g)), g); } }
     if (!x.ok && deliverable) x = C.deliver(s, deliverable.id);
     if (x.ok) s = x.state;
     assert.ok(s.coins >= 0 && gensOf(s).every(g => s.cells[g].n >= 0 && s.cells[g].n <= C.HOPPER[s.cells[g].lv]), 'never negative, never overfull');
@@ -492,3 +528,12 @@ test('the opening: the first machine ability inside a minute and a half, the Toy
   }
 });
 
+
+test('a v0.10 save keeps playing: Self-Loading machines keep level 4 and become their trade; a bad owed count is dropped', () => {
+  let s = withBuilt(['toyshop', 'power', 'robot', 'machine']); const gs = gensOf(s);
+  s.cells[gs[0]].lv = 4; s.cells[gs[0]].n = 6; s.cells[gs[1]].lv = 3; s.cells[gs[1]].n = 2; s.cells[gs[1]].h = 9;
+  const v = C.validate(JSON.stringify(s)); assert.ok(v, 'loads');
+  assert.equal(v.cells[gs[0]].lv, 4); assert.equal(C.machineInfo(v.cells[gs[0]]).name, C.MACHINES[v.cells[gs[0]].g][4].name);
+  assert.equal(v.cells[gs[1]].h, undefined, 'an impossible owed count is dropped');
+  assert.ok(C.spawn(v, gs[0]).ok, 'and it still works');
+});

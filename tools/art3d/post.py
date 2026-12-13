@@ -9,7 +9,7 @@ for f in sorted(glob.glob(os.path.join(src, '*.png'))):
     im = Image.open(f).convert('RGBA')
     world = name.startswith('world-')
     rgb = im.convert('RGB'); a = im.getchannel('A')
-    rgb = ImageEnhance.Color(rgb).enhance(1.28); rgb = ImageEnhance.Contrast(rgb).enhance(1.08)
+    rgb = ImageEnhance.Color(rgb).enhance(1.15); rgb = ImageEnhance.Contrast(rgb).enhance(1.08)
     im = Image.merge('RGBA', (*rgb.split(), a))
     bb = im.getbbox(); im = im.crop(bb)
     if not world:
