@@ -11,6 +11,10 @@ export const opts = {
   van: { size: 512, elev: 34, ortho: true, fill: 0.9 },
   coin: { size: 256, elev: 40, ortho: false },
   mystery: { size: 384, elev: 26, ortho: false, exposure: 0.95 },
+  boxGear: { size: 384, elev: 26, ortho: false, exposure: 0.95 },
+  boxCrate: { size: 384, elev: 26, ortho: false, exposure: 0.95 },
+  boxPower: { size: 384, elev: 26, ortho: false, exposure: 0.95 },
+  boxToy: { size: 384, elev: 26, ortho: false, exposure: 0.95 },
   hopper: { size: 512, elev: 30, ortho: false },
   belt: { w: 1400, h: 400, elev: 55, zoom: 1.0, blob: false, shadow: 0.5 },
   junk: { size: 384, elev: 28, ortho: false, exposure: 0.95 },
@@ -149,4 +153,50 @@ export function yard() {
   [[5.7, -3.6], [-5.8, -3.8]].forEach(([x, z]) => g.add(at(tree(1.1, '#6ea548'), x, 0, z)));
   g.add(at(fence(14), -6.2, 0, 4.6));
   g.rotation.y = -0.62; return g;
+}
+
+// ---- sealed containers (v0.9.2): what a locked cell holds shows in how it is packed.
+// Same rules as the mystery box; the wrapping tells you which line the part belongs to.
+const pad = () => { const l = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.035, 8, 20, PI), M.darkSteel()); return group(at(rbox(0.3, 0.26, 0.1, 0.04, M.brass()), 0, 0, 0), at(l, 0, 0.13, 0), at(cyl(0.03, 0.03, 0.12, M.paint('#3a2a1e')), 0, -0.01, 0.05, PI / 2)); };
+// gears: an olive slatted parts crate with steel corners and a brass gear badge
+export function boxGear() {
+  const w = M.paint('#7d9a5c', 0.6), g = group(at(rbox(1.36, 1.08, 1.36, 0.04, M.paint('#3c4a30', 0.9)), 0, 0.6));
+  for (let i = 0; i < 4; i++) { g.add(at(rbox(1.5, 0.22, 0.08, 0.03, w), 0, 0.2 + i * 0.28, 0.72)); g.add(at(rbox(0.08, 0.22, 1.5, 0.03, w), 0.72, 0.2 + i * 0.28, 0)); }
+  g.add(at(rbox(1.5, 0.08, 1.5, 0.03, w), 0, 1.18, 0));
+  for (const x of [-0.72, 0.72]) for (const z of [-0.72, 0.72]) g.add(at(rbox(0.16, 1.2, 0.16, 0.04, M.darkSteel()), x, 0.6, z));
+  g.add(at(gear(0.3, 0.22, 10, 0.08, M.brass(), 0.3), 0, 0.64, 0.79, PI / 2));
+  g.add(at(pad(), 0.38, 0.95, 0.8));
+  return at(g, 0, 0, 0, 0, 0.45);
+}
+// wood: a strapped lumber chest with a plank stencil
+export function boxCrate() {
+  const w = M.wood(4, '#d6a265', '#94612f'), g = group(at(rbox(1.5, 1.1, 1.5, 0.06, w), 0, 0.55));
+  for (const z of [-1, 1]) g.add(at(rbox(1.52, 0.14, 0.08, 0.03, M.wood(8, '#a8743f', '#6e4520')), 0, 0.2, z * 0.73), at(rbox(1.52, 0.14, 0.08, 0.03, M.wood(8, '#a8743f', '#6e4520')), 0, 0.92, z * 0.73));
+  const brace = rbox(0.12, 1.25, 0.06, 0.03, M.wood(8, '#a8743f', '#6e4520')); g.add(at(brace, 0, 0.56, 0.77, 0, 0, 0.72));
+  for (const x of [-0.42, 0.42]) g.add(at(rbox(0.12, 1.14, 1.56, 0.03, M.paint('#3c3f44', 0.6)), x, 0.56, 0));
+  g.add(at(rbox(0.7, 0.16, 0.05, 0.03, M.paint('#5a3a1c', 0.8)), 0, 0.62, 0.8, 0, 0, 0.18));
+  g.add(at(pad(), 0, 1.1, 0.78));
+  return at(g, 0, 0, 0, 0, 0.45);
+}
+// power: a sealed canister with a hazard band and a bolt
+export function boxPower() {
+  const body = M.paint('#3f6fa8', 0.35), g = group(at(cyl(0.68, 0.68, 1.15, body, 48), 0, 0.6));
+  g.add(at(cyl(0.7, 0.7, 0.24, M.tex(stripeTex('#f2c230', '#2b2e33', 18), 0.5), 48), 0, 0.62));
+  for (const y of [0.06, 1.18]) g.add(at(torus(0.66, 0.05, M.steel()), 0, y, 0, PI / 2));
+  g.add(at(cyl(0.5, 0.56, 0.12, M.darkSteel(), 40), 0, 1.24), at(cyl(0.16, 0.16, 0.14, M.steel(), 24), 0, 1.33));
+  const sh = new THREE.Shape(); [[0.05, 0.3], [-0.14, 0], [0.0, 0], [-0.06, -0.3], [0.15, 0.06], [0.01, 0.06], [0.1, 0.3]].forEach(([x, y], k) => k ? sh.lineTo(x, y) : sh.moveTo(x, y));
+  const bolt = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.06, bevelEnabled: true, bevelSize: 0.015, bevelThickness: 0.015 }), M.paint('#ffd23f', 0.3)); bolt.castShadow = true;
+  g.add(at(bolt, 0, 0.98, 0.64, -0.1)); g.add(at(pad(), 0.0, 0.3, 0.7));
+  return at(g, 0, 0, 0, 0, 0.3);
+}
+// toys: a wrapped toy carton with a ribbon and a star sticker
+export function boxToy() {
+  const g = group(at(rbox(1.42, 1.1, 1.42, 0.1, M.paint('#ee6a5a', 0.5)), 0, 0.55), at(rbox(1.5, 0.22, 1.5, 0.08, M.paint('#d9554a', 0.5)), 0, 1.12));
+  const rib = M.plastic('#ffd23f'); g.add(at(rbox(0.2, 1.26, 1.52, 0.04, rib), 0, 0.62, 0), at(rbox(1.52, 1.26, 0.2, 0.04, rib), 0, 0.62, 0));
+  for (const s of [-1, 1]) { const l = torus(0.2, 0.07, rib); l.scale.set(1, 0.6, 1); g.add(at(l, s * 0.2, 1.36, 0, 0, 0, s * 0.5)); }
+  g.add(at(sphere(0.1, rib), 0, 1.32, 0));
+  const st = new THREE.Shape(); for (let k = 0; k < 10; k++) { const a = k / 10 * PI * 2 + PI / 2, r = k % 2 ? 0.08 : 0.19; (k ? st.lineTo.bind(st) : st.moveTo.bind(st))(Math.cos(a) * r, Math.sin(a) * r); }
+  g.add(at(new THREE.Mesh(new THREE.ExtrudeGeometry(st, { depth: 0.03, bevelEnabled: false }), M.paint('#ffffff', 0.4)), 0.42, 0.5, 0.73));
+  g.add(at(pad(), -0.38, 0.42, 0.74));
+  return at(g, 0, 0, 0, 0, 0.45);
 }

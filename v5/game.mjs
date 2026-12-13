@@ -42,15 +42,20 @@ const tel = createTelemetry('pf9-telemetry', C.VERSION, { spawnMode: state.spawn
 function save() { try { localStorage.setItem(C.SAVE_KEY, JSON.stringify(state)); } catch { /* storage full: play on */ } tel.save(); }
 function apply(r) { state = r.state; save(); }
 const artOf = x => !x ? '' : x.k === 'gen' ? ART('gen-' + x.g + (x.lv >= 2 ? '2' : '')) : x.k === 'mach' ? ART(state.powered ? 'mach-press2' : 'mach-press') : x.k === 'bench' ? ART('mach-bench') : x.k === 'tool' ? ART('mach-' + x.tool)
-  : x.k === 'box' ? ART(x.hp > 1 ? 'mach-ironbox' : 'world-mystery') : x.k === 'gift' ? ART('mach-gift') : ART(x.c + x.t);
+  : x.k === 'box' ? boxArt(x) : x.k === 'gift' ? ART('mach-gift') : ART(x.c + x.t);
 // every board sprite is scaled and centred so parts read at an even size (tools/item-fit.py)
 const FIT_URL = new Map(Object.entries(FIT).map(([k, v]) => [ART(k), v]));
-function fitImg(img, url) { const f = FIT_URL.get(url); img.style.scale = f ? f[0] : ''; img.style.translate = f ? `${f[1]}% ${f[2]}%` : ''; }
+function fitImg(img, url) { const f = FIT_URL.get(url); img.style.scale = f ? f[0] : ''; img.style.setProperty('--tx', f ? f[1] + '%' : '0%'); img.style.setProperty('--ty', f ? f[2] + '%' : '0%'); }
+// a sealed cell is packed the way its line packs things: parts crate, lumber chest, power canister, toy carton
+const BOX_ART = { gear: 'box-gear', crate: 'box-crate', power: 'box-power', toy: 'box-toy' };
+function boxArt(x) { return ART(x.hp > 1 ? 'mach-ironbox' : BOX_ART[x.c] || 'world-mystery'); }
 const nameOf = x => x.k === 'gen' ? 'Producer' : x.k === 'mach' ? 'Toy Press' : x.k === 'bench' ? 'Workbench: ' + C.blueprint(state).name : x.k === 'tool' ? C.TOOLS[x.tool].split(':')[0] : x.k === 'box' ? 'Mystery box' : x.k === 'gift' ? (x.g ? 'Golden gift' : 'Gift') : (x.g ? 'Golden ' : '') + C.itemName(x.c, x.t);
 
 // ---------------------------------------------------------------- layout
 const grid = $('grid'), app = $('app'), fx = $('fx'), stage = $('stage');
 // the workbench the whole factory sits on (rendered with tools/art3d/backdrop.html)
+// the Clockwork Pup is the face of the game, down to the browser tab
+{ const l = document.createElement('link'); l.rel = 'icon'; l.href = ART('bot-pup'); document.head.appendChild(l); }
 document.documentElement.style.setProperty('--bench', `url("${ART('world-bench')}")`);
 let peeking = false, peekT = null;
 const cells = [];
@@ -90,7 +95,7 @@ function layout() {
 }
 // Order cards share the rail evenly; their part icons shrink only when a card would not fit.
 function sizeRail(W = app.clientWidth, short = app.clientHeight < 700) {
-  const per = (W - 16 - 2 * 8) / 3, base = Math.min(36, Math.max(28, W * (short ? 0.08 : 0.085)));
+  const per = (W - 16 - 2 * 8) / 3, base = Math.min(40, Math.max(28, W * (short ? 0.082 : 0.092)));
   $('rail').style.setProperty('--rb', Math.floor(base) + 'px');
   for (const [slot, v] of vehicles) {
     const n = state.orders.find(o => o.slot === slot)?.needs.length || 1;
@@ -196,7 +201,7 @@ let signEl = null;
 // a few lots sit behind a parked truck: lift their sign clear of the order bubble
 const SIGN_NUDGE = { toyshop: [0, 3], machine: [6, -5], rocket: [9, -12] };
 function renderSign() {
-  const p = C.nextProject(state);
+  const p = C.nextProject(state); renderGoal(p);
   if (!p) { signEl?.remove(); signEl = null; return; }
   if (building) { if (signEl) signEl.style.display = 'none'; return; }
   if (!signEl || signEl.dataset.id !== p.id) {
@@ -225,6 +230,17 @@ function renderSign() {
   if (ready && !signEl.classList.contains('ready')) { signEl.classList.add('ready'); sfx('select'); }
   signEl.classList.toggle('ready', ready);
   dodgeSign();
+}
+// The next factory objective, always in the same place at the top: what it is and how close you are.
+function renderGoal(p) {
+  const g = $('goal'); if (!p || building) { g.hidden = true; return; }
+  g.hidden = false;
+  const im = g.querySelector('img'), src = ART('icon-' + p.id); if (im.dataset.k !== src) { im.src = src; im.dataset.k = src; }
+  const cost = C.stepCost(state), k = Math.min(1, state.coins / cost), ready = k >= 1;
+  g.querySelector('.gbar i').style.transform = `scaleX(${k})`;
+  g.querySelector('b').textContent = ready ? (state.framed ? 'Finish' : 'Build') : `${state.coins}/${cost}`;
+  g.classList.toggle('ready', ready); g.classList.toggle('framed', state.framed);
+  g.setAttribute('aria-label', `${state.framed ? 'Finish' : 'Build'} ${p.name}: ${state.coins} of ${cost} coins`);
 }
 // The sign must never sit on an order bubble (it would also steal its taps):
 // slide it sideways, toward the side with more room, until it clears every bubble.
@@ -287,7 +303,8 @@ function renderBots() {
     el.innerHTML = `<img src="${ART('bot-pup')}" alt=""><i>?</i>`; el.setAttribute('aria-label', 'A robot to build: Clockwork Pup');
     host.appendChild(pos(el, walkAt(0.6))); // in the open, between the parked trucks
   }
-  state.robots.forEach((r, k) => {
+  renderMascot();
+  state.robots.filter(r => r.id !== 'pup').forEach((r, k) => {
     if (host.querySelector(`[data-id="${r.id}"]:not(.ghost)`)) return;
     const per = PERSONA[r.id] || PERSONA.pup, name = C.BLUEPRINTS.find(b => b.id === r.id)?.name || '';
     const el = document.createElement('button'); el.type = 'button'; el.className = `bot b-${r.id}` + (r.g ? ' gold' : ''); el.dataset.id = r.id;
@@ -362,11 +379,53 @@ setInterval(() => {
 }, 1700);
 for (let k = 0; k < 3; k++) { const c = document.createElement('div'); c.className = 'cloud'; Object.assign(c.style, { top: (6 + k * 11) + '%', width: (40 + k * 14) + 'px', animationDuration: (38 + k * 11) + 's', animationDelay: (-k * 13) + 's' }); $('world').insertBefore(c, stage); }
 
+// ---------------------------------------------------------------- the Clockwork Pup, at your side
+// Before it is built it waits at the bench as a blueprint; once built it reacts to what you do (no words).
+const mascotEl = $('mascot');
+function renderMascot() {
+  const pup = state.robots.find(r => r.id === 'pup');
+  mascotEl.classList.toggle('alive', !!pup); mascotEl.classList.toggle('gold', !!pup?.g);
+  mascotEl.setAttribute('aria-label', pup ? 'Clockwork Pup' : 'Clockwork Pup: build me at the Workbench');
+}
+// moods are Web Animations on the sprite (no class restarts, so no forced layout inside an input handler)
+const MOODS = {
+  happy: [[{ transform: 'scale(1.1, .85)' }, { transform: 'translateY(-34%) scale(.92, 1.1) rotate(-6deg)', offset: 0.35 }, { transform: 'scale(1.12, .86)', offset: 0.65 }, { transform: 'none' }], 600],
+  look: [[{ transform: 'none' }, { transform: 'translateY(-8%) rotate(-10deg)', offset: 0.3 }, { transform: 'translateY(-8%) rotate(-10deg)', offset: 0.7 }, { transform: 'none' }], 900],
+  spin: [[{ transform: 'none' }, { transform: 'scaleX(-1) translateY(-14%)' }, { transform: 'translateY(-20%)' }, { transform: 'scaleX(-1) translateY(-8%)' }, { transform: 'none' }], 600]
+};
+function mascot(mood) {
+  if (reduced || !mascotEl.classList.contains('alive')) return;
+  mascotEl.classList.remove('sleep'); const [kf, dur] = MOODS[mood];
+  mascotEl.firstElementChild.animate(kf, { duration: dur, easing: 'cubic-bezier(.3,.7,.4,1)' });
+}
+setInterval(() => { if (mascotEl.classList.contains('alive') && !document.hidden) mascotEl.classList.toggle('sleep', performance.now() - lastInputAt > 25000); }, 2000);
+mascotEl.addEventListener('click', e => {
+  e.stopPropagation(); unlockAudio(); tel.count('mascotTap');
+  if (mascotEl.classList.contains('alive')) { sfx('bark'); mascot('spin'); botSay(mascotEl, PERSONA.pup.line); return; }
+  sfx('servo'); if (!reduced) mascotEl.animate([{ transform: 'none' }, { transform: 'translateY(-8px)' }, { transform: 'none' }], { duration: 300 });
+  if (C.bench(state) >= 0) openBlueprint(false); else toast(`<img src="${ART('bot-pup')}" alt=""><span>${ghostLine()}</span>`, 2400);
+});
+
+$('goal').addEventListener('click', e => { e.stopPropagation(); unlockAudio(); doBuild(); });
+
 // ---------------------------------------------------------------- trucks and orders
 // parking spots along the road (0 = left end, 1 = right end), clear of the build signs
 const SLOT = { van: { u: 0.12, art: 'veh-van', w: 13, bi: 0.86 }, truck: { u: 0.38, art: 'veh-truck', w: 19, bi: 1 }, pickup: { u: 0.8, art: 'veh-van', w: 13, bi: 0.86, tint: true } };
 const roadAt = u => { const [ax, ay] = ANCHORS.roadL, [bx, by] = ANCHORS.roadR; return [ax + (bx - ax) * u, ay + (by - ay) * u]; };
 const vehicles = new Map();
+function kickDust(v) {
+  if (reduced) return;
+  for (let k = 0; k < 2; k++) { const d = document.createElement('i'); d.className = 'roadDust'; d.style.left = 28 + k * 40 + '%'; v.appendChild(d); d.animate([{ transform: 'translate(-50%,0) scale(.4)', opacity: 0.8 }, { transform: `translate(${-50 + (k ? 50 : -50)}%,-40%) scale(1.4)`, opacity: 0 }], { duration: 650, easing: 'ease-out' }).onfinish = () => d.remove(); }
+}
+// The shipment: the delivered parts go into a parcel that rides the loading belt and drops into the truck bed.
+async function loadTruck(v, from, n) {
+  if (reduced || !v?.isConnected) return;
+  const r = v.getBoundingClientRect(), a = appRect(), to = { x: r.left - a.left + r.width * 0.55, y: r.top - a.top + r.height * 0.42 };
+  $('rail').classList.add('run'); setTimeout(() => $('rail').classList.remove('run'), 900);
+  await flyImg(ART('world-mystery'), from, to, { size: Math.min(44, r.width * 0.5), dur: 420, arc: -60, scaleTo: 0.7 });
+  sfx('click'); kickDust(v);
+  await v.querySelector('.v').animate([{ transform: 'none' }, { transform: 'scale(1.03, .9) translateY(4%)' }, { transform: 'scale(.99, 1.03)' }, { transform: 'none' }], { duration: 300, easing: 'ease-out' }).finished;
+}
 function roadVec(dist) { const [ax, ay] = ANCHORS.roadL, [bx, by] = ANCHORS.roadR; const r = stage.getBoundingClientRect(); const dx = (bx - ax) * r.width / 100, dy = (by - ay) * r.height / 100, l = Math.hypot(dx, dy); return [dx / l * dist, dy / l * dist]; }
 function makeVehicle(o, enter) {
   const s = SLOT[o.slot];
@@ -384,6 +443,8 @@ function makeVehicle(o, enter) {
     v.animate([{ transform: `translate(-50%,-78%) translate(${dx}px, ${dy}px)` }, { transform: 'translate(-50%,-78%)' }], { duration: 950, easing: 'cubic-bezier(.2,.9,.3,1.05)' });
     b.animate([{ transform: 'translateY(30%) scale(.4)', opacity: 0 }, { transform: 'translateY(30%) scale(.4)', opacity: 0, offset: 0.55 }, { transform: 'translateY(-6%) scale(1.06)', opacity: 1, offset: 0.82 }, { transform: 'none', opacity: 1 }], { duration: 1150, easing: 'ease-out' });
     setTimeout(() => sfx(o.special ? 'vip' : 'arrive'), 100);
+    // brakes: the body dips forward as it stops, a little dust at the wheels
+    setTimeout(() => { if (!v.isConnected) return; v.querySelector('.v').animate([{ transform: 'none' }, { transform: 'rotate(3deg) translateY(2%)' }, { transform: 'rotate(-1deg)' }, { transform: 'none' }], { duration: 420, easing: 'ease-out' }); kickDust(v); }, 880);
   }
   if (o.special && enter && C.hasBot(state, 'titan')) setTimeout(() => botAct('titan', { gap: 0, say: 'Special order!' }), 700);
   if (o.special && enter) { tel.log('specialArrived', { id: o.special }); setTimeout(() => toast(`<img src="${ART('mach-gift')}" alt=""><span><small>SPECIAL ORDER</small>${o.name}: big gift inside</span>`, 2600), 900); }
@@ -392,7 +453,10 @@ async function leave(slot) {
   const v = vehicles.get(slot); if (!v) return; vehicles.delete(slot);
   const b = v._b; b.disabled = true;
   b.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-20%) scale(.6)', opacity: 0 }], { duration: 220, easing: 'ease-in', fill: 'forwards' }).onfinish = () => b.remove();
-  if (!reduced) { const [dx, dy] = roadVec(stage.clientWidth * 0.8); await v.animate([{ transform: 'translate(-50%,-78%)' }, { transform: `translate(-50%,-78%) translate(${dx}px, ${dy}px)` }], { duration: 800, delay: 150, easing: 'cubic-bezier(.6,0,.9,.6)', fill: 'forwards' }).finished; }
+  if (!reduced) {
+    v.querySelector('.v').animate([{ transform: 'none' }, { transform: 'rotate(-3deg) translateY(1%)', offset: 0.5 }, { transform: 'rotate(-2deg)' }], { duration: 300, fill: 'forwards' });
+    const e = document.createElement('i'); e.className = 'exhaust big'; v.appendChild(e);
+    const [dx, dy] = roadVec(stage.clientWidth * 0.8); await v.animate([{ transform: 'translate(-50%,-78%)' }, { transform: `translate(-50%,-78%) translate(${dx}px, ${dy}px)` }], { duration: 800, delay: 150, easing: 'cubic-bezier(.6,0,.9,.6)', fill: 'forwards' }).finished; }
   v.remove(); b.remove();
 }
 // Bring the vehicles in line with the orders: stale ones drive off, new ones arrive.
@@ -414,7 +478,7 @@ function updateBubble(b, o, build) {
   b.querySelectorAll('.need').forEach((el, k) => { const n = o.needs[k]; const i = state.cells.findIndex((x, j) => !used.has(j) && x?.k === 'item' && x.c === n.c && x.t === n.t); if (i >= 0) used.add(i); el.classList.toggle('have', i >= 0); });
   const ready = !!C.orderCells(state, o), was = b.classList.contains('ready');
   b.classList.toggle('ready', ready); b._v?.classList.toggle('ready', ready);
-  if (ready && !was && !build) sfx('select');
+  if (ready && !was && !build) { sfx('select'); mascot('look'); }
 }
 
 // ---------------------------------------------------------------- island peek
@@ -479,6 +543,23 @@ function nudge(i, t) {
     im.animate([{ transform: 'none' }, { transform: `translate(${dc * d}px, ${dr * d}px) rotate(${dc * 4}deg)` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.3,.6,.4,1)' });
   }
 }
+// Every merge reaches the island: the part joins the robot line, and from level 3 the building
+// that makes that line hops and shows it off (throttled so the island never gets busy).
+const CHAIN_BLD = { gear: 'machine', crate: 'warehouse', power: 'power', toy: 'toyshop' };
+let beltK = 0, lastShow = 0;
+// the building that makes this line holds up what you made (a small sprite: the big building layer is not repainted)
+function showOff(id, icon) {
+  if (reduced || !state.built.includes(id)) return;
+  const top = ANCHORS[id + '-top']; if (!top) return;
+  const b = document.createElement('img'); b.className = 'pop'; b.src = icon; b.alt = ''; $('life').appendChild(pos(b, top));
+  b.animate([{ transform: 'translate(-50%,-30%) scale(.3)', opacity: 0 }, { transform: 'translate(-50%,-120%) scale(1)', opacity: 1, offset: 0.3 }, { transform: 'translate(-50%,-200%) scale(.9)', opacity: 0 }], { duration: 1000, easing: 'ease-out' }).onfinish = () => b.remove();
+}
+function feedFactory(c, t) {
+  const belt = $('life').querySelectorAll('.onBelt'); if (belt.length) belt[beltK++ % belt.length].src = ART(c + t);
+  const now = performance.now();
+  if (t >= 3 && now - lastShow > 1400) { lastShow = now; showOff(CHAIN_BLD[c], ART(c + t)); }
+  else if (c === 'power') react('power');
+}
 function burst(i, t, chain = 'gear', scale = 1) {
   if (reduced) return;
   const cellEl = cells[i], { x, y, w } = cellPt(i), big = (1 + t * 0.13) * scale;
@@ -495,7 +576,7 @@ function burst(i, t, chain = 'gear', scale = 1) {
     const s = add('spark', x, y, { background: cols[k % cols.length], width: sz + 'px', height: sz + 'px' });
     s.animate([{ transform: 'translate(0,0) scale(.4) rotate(0)', opacity: 1 }, { transform: `translate(${Math.cos(a) * dist * 0.75}px, ${Math.sin(a) * dist * 0.75}px) scale(1.1) rotate(${Math.random() * 200}deg)`, opacity: 1, offset: 0.45 }, { transform: `translate(${Math.cos(a) * dist}px, ${Math.sin(a) * dist + 16}px) scale(.1) rotate(${Math.random() * 360}deg)`, opacity: 0 }], { duration: 560 + Math.random() * 320, easing: 'cubic-bezier(.1,.8,.3,1)' }).onfinish = () => s.remove();
   }
-  if (t >= 5) shakeScreen(t >= 6 ? 5 : 3);
+  if (t >= 7) shakeScreen(2);
 }
 function shakeScreen(p) { if (!reduced) app.animate([{ transform: 'none' }, { transform: `translate(${p}px,${-p * 0.7}px)` }, { transform: `translate(${-p}px,${p * 0.7}px)` }, { transform: `translate(${p * 0.6}px,${p * 0.3}px)` }, { transform: 'none' }], { duration: 240 }); }
 function flyImg(src, from, to, { size = 48, dur = 520, arc = -60, scaleTo = 1, delay = 0, spin = 0 } = {}) {
@@ -507,7 +588,9 @@ function flyImg(src, from, to, { size = 48, dur = 520, arc = -60, scaleTo = 1, d
     im.animate([{ transform: 'translate(0,0) scale(1) rotate(0)' }, { transform: `translate(${dx * 0.5}px, ${dy * 0.5 + arc}px) scale(${(1 + scaleTo) / 2 + 0.15}) rotate(${spin / 2}deg)`, offset: 0.5 }, { transform: `translate(${dx}px, ${dy}px) scale(${scaleTo}) rotate(${spin}deg)` }], { duration: dur, delay, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'both' }).onfinish = () => { im.remove(); res(); };
   });
 }
-function plus(text, at, cls = '') { if (reduced) return; const W = appRect().width, m = cls.includes('big') ? 90 : 50; const p = add('plus ' + cls, Math.max(m, Math.min(W - m, at.x)), at.y); p.innerHTML = text; p.animate([{ transform: 'translate(-50%,-50%) scale(.6)', opacity: 0 }, { transform: 'translate(-50%,-90%) scale(1.15)', opacity: 1, offset: 0.25 }, { transform: 'translate(-50%,-230%) scale(1)', opacity: 0 }], { duration: 1100, easing: 'ease-out' }).onfinish = () => p.remove(); }
+function plus(text, at, cls = '') { if (reduced) return; const W = appRect().width, m = cls.includes('big') ? 90 : 50; const p = add('plus ' + cls, Math.max(m, Math.min(W - m, at.x)), at.y); p.innerHTML = text;
+  const hw = p.offsetWidth / 2 + 6; if (hw > m) p.style.left = Math.max(hw, Math.min(W - hw, at.x)) + 'px'; // wide labels stay whole on screen
+  p.animate([{ transform: 'translate(-50%,-50%) scale(.6)', opacity: 0 }, { transform: 'translate(-50%,-90%) scale(1.15)', opacity: 1, offset: 0.25 }, { transform: 'translate(-50%,-230%) scale(1)', opacity: 0 }], { duration: 1100, easing: 'ease-out' }).onfinish = () => p.remove(); }
 let toastT;
 function toast(html, ms = 2000) { const t = $('toast'); t.innerHTML = html; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms); }
 function coinRain(from, n) {
@@ -533,11 +616,12 @@ function discover(c, t, coins, gold = false) {
 function showDisc() {
   const [c, t, coins, gold] = discQueue[0];
   sfx(gold ? 'gold' : 'discover'); buzz('milestone'); tel.moment(gold ? 'goldFound' : 'discover', { c, t });
-  const d = document.createElement('div'); d.className = 'disc' + (gold ? ' golden' : '');
+  const d = document.createElement('div'); d.className = `disc c-${c}` + (gold ? ' golden' : '') + (t >= 5 ? ` rare t${t}` : '');
+  if (t >= 5 && !gold) { sfx('bigmerge', { tier: t }); mascot('happy'); }
   const book = gold ? state.gold : state.seen;
   const tiers = Array.from({ length: C.MAX_TIER }, (_, k) => `<i class="${book[c + (k + 1)] ? '' : 'q'}${k + 1 === t ? ' cur' : ''}"><img src="${ART(c + (k + 1))}" alt=""></i>`).join('');
   const sub = gold ? '<span class="sub">Golden parts pay double</span>' : coins ? `<span class="bonus"><img src="${ART('world-coin')}" alt="">+${coins}</span>` : '';
-  d.innerHTML = `<div class="card"><div class="rays"></div><span class="tag">${gold ? 'GOLDEN!' : 'NEW!'}</span><img class="hero" src="${ART(c + t)}" alt=""><i class="plinth"></i><b>${gold ? 'Golden ' : ''}${C.itemName(c, t)}</b>${sub}<div class="tiers">${tiers}</div></div>`;
+  d.innerHTML = `<div class="card"><div class="rays"></div><span class="tag">${gold ? 'GOLDEN!' : t >= 7 ? 'LEGENDARY' : 'NEW!'}</span><span class="stage"><i class="spot"></i><img class="hero" src="${ART(c + t)}" alt=""><i class="plinth"></i></span>${t >= 5 ? `<span class="lv">${'<i></i>'.repeat(t)}</span>` : ''}<b>${gold ? 'Golden ' : ''}${C.itemName(c, t)}</b>${sub}<div class="tiers">${tiers}</div></div>`;
   app.appendChild(d);
   const close = () => { if (!d.isConnected) return; d.remove(); if (coins) { countCoins(); renderHud(true); } discQueue.shift(); if (discQueue.length) setTimeout(showDisc, 120); };
   d.addEventListener('pointerdown', e => { e.stopPropagation(); close(); });
@@ -557,9 +641,8 @@ function bigMerge(e) {
   const at = cellPt(e.to);
   burst(e.to, e.t, e.g ? 'gold' : e.c, 1.5);
   if (reduced) return;
-  const f = document.createElement('div'); f.className = 'flash'; app.appendChild(f); f.animate([{ opacity: 0.5 }, { opacity: 0 }], { duration: 380 }).onfinish = () => f.remove();
   plus(BIG_WORD[e.t] || 'Great!', { x: at.x, y: at.y - at.w * 0.4 }, 'big t' + e.t);
-  if (e.t >= 6) confetti(at.x, at.y, 30);
+  if (e.t >= 7) confetti(at.x, at.y, 22);
 }
 // Gift crates arrive from the sky with a reason: a level, the frame crew, a collection milestone, a special order.
 const GIFT_WHY = { level: 'Level gift', frame: 'Crew gift', collection: n => `${n} found!`, special: 'Bonus gift', robot: 'Robot gift' };
@@ -603,10 +686,16 @@ async function assembly(e) {
   // pop: colour floods in, burst, shake
   d.classList.remove('assembling'); renderCell(e.at, 'born');
   if (ghost) ghost.animate([{ transform: 'translate(-50%,-75%) scale(1.05)', filter: 'brightness(4)' }, { transform: 'translate(-50%,-80%) scale(1.35)', filter: 'brightness(1)', offset: 0.4 }, { transform: 'translate(-50%,-75%) scale(1.2)', filter: 'brightness(1)' }], { duration: 420, fill: 'forwards' });
-  burst(e.at, 7, e.g ? 'gold' : 'toy', 1.6); shakeScreen(5); sfx('bigmerge', { tier: 7 }); sfx(PERSONA[e.id]?.voice || 'beep');
+  burst(e.at, 7, e.g ? 'gold' : 'toy', 1.3); shakeScreen(2); sfx('bigmerge', { tier: 7 }); sfx(PERSONA[e.id]?.voice || 'beep');
   beam?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, fill: 'forwards' });
   await wait(450); ghost?.remove(); beam?.remove();
   await robotCard(e);
+  // the Pup stays at your bench: it hops down beside the buttons and says hello
+  if (e.id === 'pup') {
+    renderBots(); const m = mascotEl.getBoundingClientRect(), a = appRect();
+    if (!reduced) { mascotEl.style.visibility = 'hidden'; await flyImg(ART('bot-pup'), at, { x: m.left - a.left + m.width / 2, y: m.top - a.top + m.height / 2 }, { size: at.w * 1.6, dur: 700, arc: -120, scaleTo: m.width / (at.w * 1.6) }); mascotEl.style.visibility = ''; }
+    sfx('bark'); mascot('happy'); botSay(mascotEl, e.first || !e.edition ? PERSONA.pup.line : 'Shiny!'); return;
+  }
   // the walk home: the island opens up, the robot flies over and says hello
   peek(true, 3800); await wait(reduced ? 0 : 380);
   renderBots(); const el = botEl(e.id);
@@ -686,8 +775,8 @@ async function play(events, { viaDrag = false } = {}) {
         if (!viaDrag) { const from = cellPt(e.from), to = cellPt(e.to); setArt(e.from, null); await flyImg(ART(e.c + (e.t - 1)), from, to, { size: from.w * 1.05, dur: 170, arc: -from.w * 0.4 }); }
         setArt(e.from, null); setArt(e.to, ART(e.c + e.t), 'born'); renderCell(e.to);
         if (e.t >= 5) bigMerge(e); else burst(e.to, e.t, e.g ? 'gold' : e.c);
-        nudge(e.to, e.t);
-        if (e.c === 'power') react('power');
+        nudge(e.to, e.t); feedFactory(e.c, e.t);
+        if (e.t >= 4) mascot('happy');
         const now = performance.now(); combo = now - lastMerge < 2200 ? combo + 1 : 0; lastMerge = now;
         sfx('merge', { tier: e.t, combo: Math.min(combo, 4) }); buzz(e.t >= 4 ? 'big' : 'merge');
         if (combo >= 1) comboFx(e.to);
@@ -695,7 +784,7 @@ async function play(events, { viaDrag = false } = {}) {
         break;
       }
       case 'revealed': reveal(e.at, e); break;
-      case 'cracked': setArt(e.at, ART('world-mystery'), 'squash'); cells[e.at].classList.remove('iron'); sfx('crack'); chips(e.at, '#5b6670'); break;
+      case 'cracked': setArt(e.at, boxArt(state.cells[e.at] || {}), 'squash'); cells[e.at].classList.remove('iron'); sfx('crack'); chips(e.at, '#5b6670'); break;
       case 'discovered': { const { c, t, coins } = e; setTimeout(() => discover(c, t, coins), 380); break; }
       case 'goldFound': {
         const { c, t } = e;
@@ -749,10 +838,14 @@ async function play(events, { viaDrag = false } = {}) {
       case 'upgraded': renderCell(e.at, 'born'); burst(e.at, 4, 'gear'); sfx('upgrade'); await wait(160); break;
       case 'fetched': {
         // the Clockwork Pup runs off the island with a part in its mouth
-        const el = botEl('pup'), to = cellPt(e.to), a = appRect(); setArt(e.to, null);
-        const from = el ? (r => ({ x: r.left - a.left + r.width / 2, y: r.top - a.top + r.height / 2 }))(el.getBoundingClientRect()) : { x: to.x, y: -30 };
-        botAct('pup', { gap: 0 });
-        await flyImg(ART(e.c + e.t), from, to, { size: to.w, dur: 620, arc: -90 });
+        const to = cellPt(e.to), a = appRect(), m = mascotEl.getBoundingClientRect(); setArt(e.to, null);
+        const home = { x: m.left - a.left + m.width / 2, y: m.top - a.top + m.height / 2 }, road = stagePoint('road1');
+        if (!reduced && mascotEl.classList.contains('alive')) {
+          mascotEl.style.visibility = 'hidden'; sfx('bark');
+          await flyImg(ART('bot-pup'), home, road, { size: m.width, dur: 430, arc: -90 });
+          await flyImg(ART(e.c + e.t), road, to, { size: to.w, dur: 520, arc: -70 });
+          flyImg(ART('bot-pup'), road, home, { size: m.width, dur: 480, arc: -60 }).then(() => { mascotEl.style.visibility = ''; mascot('happy'); });
+        } else await flyImg(ART(e.c + e.t), { x: to.x, y: -30 }, to, { size: to.w, dur: 620, arc: -90 });
         setArt(e.to, ART(e.c + e.t), 'land'); renderCell(e.to); burst(e.to, 2, e.c, 0.6); plus('Fetch!', to, 'gift'); sfx('bonus'); tel.count('fetch'); break;
       }
       case 'choose': askFocus(); break;
@@ -829,6 +922,8 @@ async function tryDeliver(slot) {
   if (ev.perk && C.hasBot(state, 'courier')) courierRun(target, ev.perk);
   coinRain(target, Math.min(12, 3 + Math.floor((o.reward + ev.bonus + (ev.perk || 0)) / 8)));
   react('warehouse', ART('crate3'));
+  await loadTruck(v, target, ev.cells.length);
+  mascot('happy');
   await leave(slot);
   for (const e of r.events) {
     if (e.type === 'levelUp') levelUp(e.level);
@@ -992,6 +1087,7 @@ function moveDrag(e) {
   const now = performance.now(), vx = (e.clientX - press.lx) / Math.max(8, now - press.lt); press.lx = e.clientX; press.lt = now;
   drag.tilt = drag.tilt * 0.7 + Math.max(-1, Math.min(1, vx)) * 14 * 0.3;
   drag.im.style.left = e.clientX + 'px'; drag.im.style.top = e.clientY + 'px'; drag.im.style.setProperty('--tilt', drag.tilt + 'deg');
+  attract(e.clientX, e.clientY);
   const t = targetAt(e.clientX, e.clientY), key = JSON.stringify(t);
   if (key === drag.key) return; drag.key = key;
   cells.forEach(c => c.classList.remove('can', 'swap')); $('bin').classList.remove('hot'); document.querySelectorAll('.bubble.hot').forEach(b => b.classList.remove('hot'));
@@ -1003,7 +1099,21 @@ function moveDrag(e) {
   if (t.bin && a?.k === 'item') $('bin').classList.add('hot');
   if (t.slot) vehicles.get(t.slot)?._b?.classList.add('hot');
 }
+let pulled = null, pairRects = null;
+// partners are measured once per drag; the pull itself is a compositor-only translate
+function attract(x, y) {
+  if (!pairRects) pairRects = [...grid.querySelectorAll('.cell.pair')].map(c => { const r = c.getBoundingClientRect(); return { c, x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; });
+  let best = null, bd = 1e9;
+  for (const q of pairRects) { const d = Math.hypot(x - q.x, y - q.y); if (d < q.w * 1.6 && d < bd) { bd = d; best = q; } }
+  if (pulled && pulled !== best?.c) { const im = pulled.querySelector('.pc'); im?.style.removeProperty('--mx'); im?.style.removeProperty('--my'); pulled = null; }
+  if (!best || reduced) return;
+  const im = best.c.querySelector('.pc'); if (!im) return; pulled = best.c;
+  const k = Math.min(0.18, 0.14 * best.w / Math.max(bd, 1)) * Math.min(1, best.w * 1.6 / Math.max(bd, 1) - 1);
+  im.style.setProperty('--mx', (x - best.x) * k + 'px'); im.style.setProperty('--my', (y - best.y) * k + 'px');
+}
+function releasePull() { pairRects = null; if (pulled) { const im = pulled.querySelector('.pc'); im?.style.removeProperty('--mx'); im?.style.removeProperty('--my'); pulled = null; } }
 function endDrag(e) {
+  releasePull();
   const t = targetAt(e.clientX, e.clientY), from = drag.i, im = drag.im;
   cells.forEach(c => c.classList.remove('can', 'swap', 'lift', 'pair')); $('bin').classList.remove('hot'); document.querySelectorAll('.bubble.hot').forEach(b => b.classList.remove('hot'));
   drag = null;
@@ -1027,7 +1137,7 @@ function endDrag(e) {
   im.animate([{ left: im.style.left, top: im.style.top }, { left: r.left + r.width / 2 + 'px', top: r.top + r.height / 2 + 'px', transform: 'translate(-50%,-50%) scale(1)' }], { duration: 160, easing: 'cubic-bezier(.3,.8,.4,1)', fill: 'forwards' })
     .onfinish = () => { im.remove(); cells[from].classList.remove('lift'); if (!drag) renderCell(from, 'land'); };
 }
-function cancelDrag() { drag.im.remove(); cells.forEach(c => c.classList.remove('can', 'swap', 'lift', 'pair')); renderCell(drag.i); drag = null; }
+function cancelDrag() { releasePull(); drag.im.remove(); cells.forEach(c => c.classList.remove('can', 'swap', 'lift', 'pair')); renderCell(drag.i); drag = null; }
 function clearSel() { if (selected >= 0) cells[selected].classList.remove('sel'); cells.forEach(c => c.classList.remove('pair')); selected = -1; }
 function tap(i) {
   const x = state.cells[i];
@@ -1036,7 +1146,7 @@ function tap(i) {
   if (x?.k === 'tool' && x.tool === 'capsule') { clearSel(); const r = C.useTool(state, i); if (r.ok) { apply(r); play(r.events).then(idle); } return; }
   if (x?.k === 'bench' && selected >= 0 && canFeed(state.cells[selected], x)) { const from = selected; clearSel(); doDrop(from, i, false); return; }
   if (x?.k === 'bench') { clearSel(); renderCell(i, 'squash'); return openBlueprint(); }
-  if (x?.k === 'box') { sfx('error'); shake(i); toast(`<img src="${ART(x.hp > 1 ? 'mach-ironbox' : 'world-mystery')}" alt=""><span>${x.hp > 1 ? 'Merge next to it twice' : 'Merge next to it to open'}</span>`); return; }
+  if (x?.k === 'box') { sfx('error'); shake(i); toast(`<img src="${boxArt(x)}" alt=""><span>${x.hp > 1 ? 'Merge next to it twice' : 'Merge next to it to open'}</span>`); return; }
   // tap-tap: merge, feed or move, for players who do not drag
   if (selected >= 0 && selected !== i) {
     const from = selected, a = state.cells[from]; clearSel();

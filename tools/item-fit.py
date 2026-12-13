@@ -7,7 +7,7 @@ T_MASS, T_MAX, LO, HI = 0.66, 0.88, 0.86, 1.24
 fit = {}
 for f in sorted(os.listdir('v5/assets')):
     k = f[:-5]
-    if not re.match(r'((gear|crate|power|toy)\d|gen-|mach-(press|bench|gift|ironbox|capsule|arm|wrench)|world-mystery)', k): continue
+    if not re.match(r'((gear|crate|power|toy)\d|gen-|mach-(press|bench|gift|ironbox|capsule|arm|wrench)|world-mystery|box-)', k): continue
     im = Image.open('v5/assets/' + f).convert('RGBA'); W, H = im.size
     a = im.split()[3].point(lambda v: 255 if v > 40 else 0); b = a.getbbox()
     w, h = (b[2] - b[0]) / W, (b[3] - b[1]) / H

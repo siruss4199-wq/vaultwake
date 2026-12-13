@@ -84,14 +84,13 @@ async function play(browser, name, opts, mode, url) {
   await p.waitForFunction(() => __pf5.state.robots.length === 1 && document.querySelector('.robotCard'), null, { timeout: 5000 });
   const card = await p.locator('.robotCard .card').boundingBox(); assert.ok(card.x >= 0 && card.x + card.width <= vp.width + 1 && card.y >= 0, `${name}: robot card on screen`);
   await p.locator('.robotCard').dispatchEvent('pointerdown');
-  await p.waitForFunction(() => document.querySelector('.bot[data-id="pup"]:not(.ghost)') && !document.querySelector('.bot.ghost'), null, { timeout: 8000 });
-  // v0.9: the new robot walks home while the island peeks open; it answers a tap with its own line
-  assert.ok(await p.evaluate(() => document.querySelector('#app').classList.contains('peek')), `${name}: the island opens for the new robot`);
+  // v0.9.2: the Clockwork Pup hops down to the bench (the bottom bar) and answers a tap with its own line
+  await p.waitForFunction(() => document.querySelector('#mascot.alive') && !document.querySelector('.bot.ghost'), null, { timeout: 8000 });
   await p.waitForTimeout(1500);
-  await p.locator('.bot[data-id="pup"]:not(.ghost)').dispatchEvent('click');
+  await p.locator('#mascot').dispatchEvent('click');
   await p.waitForSelector('.say'); assert.match(await p.locator('.say').first().textContent(), /fetch/i);
   const sayBox = await p.locator('.say').first().boundingBox(); assert.ok(sayBox.x >= 0 && sayBox.x + sayBox.width <= vp.width + 1, `${name}: robot speech on screen`);
-  const botBox = await p.locator('.bot[data-id="pup"]:not(.ghost)').boundingBox(); assert.ok(botBox.width >= 30, `${name}: robot big enough to tap (${botBox.width})`);
+  const botBox = await p.locator('#mascot').boundingBox(); assert.ok(botBox.width >= 30 && botBox.y + botBox.height <= vp.height + 1, `${name}: Pup big enough to tap and on screen (${botBox.width})`);
   await p.evaluate(() => __pf5.peek(false)); await p.waitForTimeout(450);
   assert.ok(!(await p.evaluate(() => document.querySelector('#app').classList.contains('peek'))));
   // the blueprint card opens on a tap of the Workbench and closes again
@@ -122,7 +121,7 @@ async function play(browser, name, opts, mode, url) {
   await p.goto(url.replace('&reset', '')); await p.waitForSelector('.cell .pc');
   assert.equal(JSON.stringify((await S(p)).cells), snap, 'board survives reload');
   assert.equal(await p.locator('.layer[data-layer="bld-toyshop"]').count(), 1, 'the building is still there after reload');
-  assert.equal(await p.locator('.bot[data-id="pup"]:not(.ghost)').count(), 1, 'the robot is still on the island after reload');
+  assert.equal(await p.locator('#mascot.alive').count(), 1, 'the Pup is still at the bench after reload');
   // v0.9: a slow truck offers a free swap (two taps), the new order is quicker and nothing is lost
   await p.evaluate(() => __pf5.set({ stats: { ...__pf5.state.stats, delivered: 3 } }));
   await p.waitForSelector('.bubble.canSwap .swapBtn', { timeout: 8000 });
