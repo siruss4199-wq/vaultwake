@@ -1,0 +1,1799 @@
+{
+ "minutes": 60,
+ "seeds": [
+  21,
+  4,
+  77
+ ],
+ "table": {
+  "A": [
+   {
+    "m": 1,
+    "built": 1,
+    "launches": 0,
+    "robots": 0,
+    "milestones": 1,
+    "newMilestones": 1,
+    "repetitivePerMin": 19,
+    "automatedPct": 0,
+    "boardFill": 9,
+    "coins": 39,
+    "storage": 0
+   },
+   {
+    "m": 3,
+    "built": 2.7,
+    "launches": 0,
+    "robots": 0,
+    "milestones": 2.7,
+    "newMilestones": 1.7,
+    "repetitivePerMin": 21.2,
+    "automatedPct": 0,
+    "boardFill": 9.3,
+    "coins": 18,
+    "storage": 0
+   },
+   {
+    "m": 5,
+    "built": 3,
+    "launches": 0,
+    "robots": 1.3,
+    "milestones": 4.3,
+    "newMilestones": 1.7,
+    "repetitivePerMin": 21.2,
+    "automatedPct": 0,
+    "boardFill": 10.3,
+    "coins": 28,
+    "storage": 0.7
+   },
+   {
+    "m": 10,
+    "built": 3.7,
+    "launches": 0,
+    "robots": 2.3,
+    "milestones": 6,
+    "newMilestones": 1.7,
+    "repetitivePerMin": 22.2,
+    "automatedPct": 0,
+    "boardFill": 13.3,
+    "coins": 10,
+    "storage": 0.3
+   },
+   {
+    "m": 20,
+    "built": 4,
+    "launches": 0,
+    "robots": 3.3,
+    "milestones": 7.3,
+    "newMilestones": 1.3,
+    "repetitivePerMin": 23.1,
+    "automatedPct": 0,
+    "boardFill": 29.3,
+    "coins": 4.7,
+    "storage": 0.7
+   },
+   {
+    "m": 30,
+    "built": 5,
+    "launches": 0,
+    "robots": 3.3,
+    "milestones": 8.3,
+    "newMilestones": 1,
+    "repetitivePerMin": 23,
+    "automatedPct": 0,
+    "boardFill": 40.7,
+    "coins": 4.7,
+    "storage": 0.3
+   },
+   {
+    "m": 60,
+    "built": 5.7,
+    "launches": 0,
+    "robots": 6,
+    "milestones": 13.3,
+    "newMilestones": 5,
+    "repetitivePerMin": 22.4,
+    "automatedPct": 0,
+    "boardFill": 36.7,
+    "coins": 2234.7,
+    "storage": 2.3
+   }
+  ],
+  "B": [
+   {
+    "m": 1,
+    "built": 1,
+    "launches": 0,
+    "robots": 0,
+    "milestones": 1,
+    "newMilestones": 1,
+    "repetitivePerMin": 19,
+    "automatedPct": 0,
+    "boardFill": 9,
+    "coins": 39,
+    "storage": 0
+   },
+   {
+    "m": 3,
+    "built": 2.7,
+    "launches": 0,
+    "robots": 0,
+    "milestones": 2.7,
+    "newMilestones": 1.7,
+    "repetitivePerMin": 21.2,
+    "automatedPct": 0,
+    "boardFill": 9.3,
+    "coins": 18,
+    "storage": 0
+   },
+   {
+    "m": 5,
+    "built": 3,
+    "launches": 0,
+    "robots": 1.3,
+    "milestones": 4.3,
+    "newMilestones": 1.7,
+    "repetitivePerMin": 18,
+    "automatedPct": 33.7,
+    "boardFill": 10.7,
+    "coins": 34.7,
+    "storage": 0.7
+   },
+   {
+    "m": 10,
+    "built": 4.3,
+    "launches": 0,
+    "robots": 2.7,
+    "milestones": 7,
+    "newMilestones": 2.7,
+    "repetitivePerMin": 20.4,
+    "automatedPct": 56.3,
+    "boardFill": 22,
+    "coins": 100,
+    "storage": 2
+   },
+   {
+    "m": 20,
+    "built": 5,
+    "launches": 0,
+    "robots": 5,
+    "milestones": 11,
+    "newMilestones": 4,
+    "repetitivePerMin": 21.2,
+    "automatedPct": 64.3,
+    "boardFill": 39.7,
+    "coins": 167.3,
+    "storage": 1.3
+   },
+   {
+    "m": 30,
+    "built": 5.7,
+    "launches": 0.7,
+    "robots": 6,
+    "milestones": 14.7,
+    "newMilestones": 3.7,
+    "repetitivePerMin": 40.3,
+    "automatedPct": 86.3,
+    "boardFill": 49.3,
+    "coins": 342.3,
+    "storage": 2.3
+   },
+   {
+    "m": 60,
+    "built": 5.7,
+    "launches": 2.7,
+    "robots": 6,
+    "milestones": 17.3,
+    "newMilestones": 2.7,
+    "repetitivePerMin": 13.8,
+    "automatedPct": 60.7,
+    "boardFill": 62.7,
+    "coins": 372.7,
+    "storage": 3.3
+   }
+  ],
+  "C": [
+   {
+    "m": 1,
+    "built": 1,
+    "launches": 0,
+    "robots": 0,
+    "milestones": 1,
+    "newMilestones": 1,
+    "repetitivePerMin": 19,
+    "automatedPct": 0,
+    "boardFill": 9,
+    "coins": 39,
+    "storage": 0
+   },
+   {
+    "m": 3,
+    "built": 2.7,
+    "launches": 0,
+    "robots": 0,
+    "milestones": 2.7,
+    "newMilestones": 1.7,
+    "repetitivePerMin": 21.2,
+    "automatedPct": 0,
+    "boardFill": 9.3,
+    "coins": 18,
+    "storage": 0
+   },
+   {
+    "m": 5,
+    "built": 3,
+    "launches": 0,
+    "robots": 1.3,
+    "milestones": 4.3,
+    "newMilestones": 1.7,
+    "repetitivePerMin": 18.7,
+    "automatedPct": 35.7,
+    "boardFill": 10.3,
+    "coins": 40,
+    "storage": 1.7
+   },
+   {
+    "m": 10,
+    "built": 4.3,
+    "launches": 0,
+    "robots": 2.7,
+    "milestones": 7,
+    "newMilestones": 2.7,
+    "repetitivePerMin": 20.9,
+    "automatedPct": 62.7,
+    "boardFill": 13,
+    "coins": 100,
+    "storage": 7.7
+   },
+   {
+    "m": 20,
+    "built": 5,
+    "launches": 0,
+    "robots": 4.7,
+    "milestones": 11,
+    "newMilestones": 4,
+    "repetitivePerMin": 22.3,
+    "automatedPct": 66,
+    "boardFill": 25.3,
+    "coins": 141.3,
+    "storage": 3.7
+   },
+   {
+    "m": 30,
+    "built": 5.3,
+    "launches": 0,
+    "robots": 6,
+    "milestones": 13.7,
+    "newMilestones": 2.7,
+    "repetitivePerMin": 23,
+    "automatedPct": 75.3,
+    "boardFill": 43.7,
+    "coins": 565.3,
+    "storage": 7.7
+   },
+   {
+    "m": 60,
+    "built": 6,
+    "launches": 8,
+    "robots": 6,
+    "milestones": 34.7,
+    "newMilestones": 21,
+    "repetitivePerMin": 21.2,
+    "automatedPct": 88.7,
+    "boardFill": 39.3,
+    "coins": 912.7,
+    "storage": 11
+   }
+  ],
+  "D": [
+   {
+    "m": 1,
+    "built": 1,
+    "launches": 0,
+    "robots": 0,
+    "milestones": 1,
+    "newMilestones": 1,
+    "repetitivePerMin": 19,
+    "automatedPct": 0,
+    "boardFill": 9,
+    "coins": 39,
+    "storage": 0
+   },
+   {
+    "m": 3,
+    "built": 2.7,
+    "launches": 0,
+    "robots": 0,
+    "milestones": 2.7,
+    "newMilestones": 1.7,
+    "repetitivePerMin": 21.2,
+    "automatedPct": 0,
+    "boardFill": 9.3,
+    "coins": 18,
+    "storage": 0
+   },
+   {
+    "m": 5,
+    "built": 3,
+    "launches": 0,
+    "robots": 1.3,
+    "milestones": 4.3,
+    "newMilestones": 1.7,
+    "repetitivePerMin": 18.7,
+    "automatedPct": 35.7,
+    "boardFill": 10.3,
+    "coins": 40,
+    "storage": 1.7
+   },
+   {
+    "m": 10,
+    "built": 4.3,
+    "launches": 0,
+    "robots": 2.7,
+    "milestones": 7,
+    "newMilestones": 2.7,
+    "repetitivePerMin": 20.6,
+    "automatedPct": 62.7,
+    "boardFill": 13,
+    "coins": 67,
+    "storage": 8
+   },
+   {
+    "m": 20,
+    "built": 5,
+    "launches": 0,
+    "robots": 5.3,
+    "milestones": 12,
+    "newMilestones": 5,
+    "repetitivePerMin": 21.3,
+    "automatedPct": 78.7,
+    "boardFill": 25.3,
+    "coins": 62.3,
+    "storage": 14.7
+   },
+   {
+    "m": 30,
+    "built": 5.7,
+    "launches": 1.7,
+    "robots": 6,
+    "milestones": 15.7,
+    "newMilestones": 3.7,
+    "repetitivePerMin": 21.5,
+    "automatedPct": 84.3,
+    "boardFill": 43,
+    "coins": 465.7,
+    "storage": 19.3
+   },
+   {
+    "m": 60,
+    "built": 6,
+    "launches": 10.3,
+    "robots": 6,
+    "milestones": 34.7,
+    "newMilestones": 19,
+    "repetitivePerMin": 19.9,
+    "automatedPct": 92.7,
+    "boardFill": 42.3,
+    "coins": 1519,
+    "storage": 46
+   }
+  ]
+ },
+ "detail": {
+  "A": [
+   {
+    "seed": 21,
+    "decisions": 0,
+    "stuckWaits": 0,
+    "payback": [
+     {
+      "id": "pup",
+      "cost": 8,
+      "made": 0,
+      "minsWorking": 1.3,
+      "paybackMin": null
+     },
+     {
+      "id": "sorter",
+      "cost": 40,
+      "made": 0,
+      "minsWorking": 53.7,
+      "paybackMin": null
+     },
+     {
+      "id": "crane",
+      "cost": 64,
+      "made": 0,
+      "minsWorking": 49.8,
+      "paybackMin": null
+     },
+     {
+      "id": "courier",
+      "cost": 80,
+      "made": 0,
+      "minsWorking": 21.1,
+      "paybackMin": null
+     },
+     {
+      "id": "lucky",
+      "cost": 128,
+      "made": 0,
+      "minsWorking": 14.8,
+      "paybackMin": null
+     },
+     {
+      "id": "titan",
+      "cost": 160,
+      "made": 0,
+      "minsWorking": 8.3,
+      "paybackMin": null
+     }
+    ],
+    "perks": {},
+    "lines": null,
+    "ship": [],
+    "board": {
+     "empty": 17,
+     "item1": 4,
+     "item3": 10,
+     "item5": 4,
+     "item4": 22,
+     "gen": 3,
+     "mach": 1,
+     "bench": 1,
+     "box": 1
+    },
+    "milestones": [
+     "0.3m toyshop",
+     "1.1m power",
+     "2.9m robot",
+     "3.5m robot pup",
+     "6.3m robot sorter",
+     "7.1m machine",
+     "10.2m robot crane",
+     "11.8m warehouse",
+     "38.9m robot courier",
+     "45.2m robot lucky",
+     "51.7m robot titan",
+     "53.6m robot pup",
+     "58.7m robot pup"
+    ]
+   },
+   {
+    "seed": 4,
+    "decisions": 0,
+    "stuckWaits": 0,
+    "payback": [
+     {
+      "id": "pup",
+      "cost": 8,
+      "made": 0,
+      "minsWorking": 4.2,
+      "paybackMin": null
+     },
+     {
+      "id": "sorter",
+      "cost": 40,
+      "made": 0,
+      "minsWorking": 3.6,
+      "paybackMin": null
+     },
+     {
+      "id": "crane",
+      "cost": 64,
+      "made": 0,
+      "minsWorking": 52.4,
+      "paybackMin": null
+     },
+     {
+      "id": "courier",
+      "cost": 80,
+      "made": 0,
+      "minsWorking": 46,
+      "paybackMin": null
+     },
+     {
+      "id": "lucky",
+      "cost": 128,
+      "made": 0,
+      "minsWorking": 26.6,
+      "paybackMin": null
+     },
+     {
+      "id": "titan",
+      "cost": 160,
+      "made": 0,
+      "minsWorking": 18.8,
+      "paybackMin": null
+     }
+    ],
+    "perks": {},
+    "lines": null,
+    "ship": [],
+    "board": {
+     "empty": 26,
+     "item1": 2,
+     "item5": 3,
+     "item3": 3,
+     "item4": 23,
+     "gen": 3,
+     "mach": 1,
+     "bench": 1,
+     "box": 1
+    },
+    "milestones": [
+     "0.3m toyshop",
+     "1.1m power",
+     "2.7m robot",
+     "3.1m robot pup",
+     "4.5m robot sorter",
+     "7.6m robot crane",
+     "14.0m robot courier",
+     "22.7m machine",
+     "28.4m warehouse",
+     "33.5m robot lucky",
+     "41.2m robot titan",
+     "50.9m robot pup",
+     "54.5m rocket",
+     "55.8m robot pup",
+     "56.4m robot sorter"
+    ]
+   },
+   {
+    "seed": 77,
+    "decisions": 0,
+    "stuckWaits": 0,
+    "payback": [
+     {
+      "id": "pup",
+      "cost": 8,
+      "made": 0,
+      "minsWorking": 56.8,
+      "paybackMin": null
+     },
+     {
+      "id": "sorter",
+      "cost": 40,
+      "made": 0,
+      "minsWorking": 52,
+      "paybackMin": null
+     },
+     {
+      "id": "crane",
+      "cost": 64,
+      "made": 0,
+      "minsWorking": 45.1,
+      "paybackMin": null
+     },
+     {
+      "id": "courier",
+      "cost": 80,
+      "made": 0,
+      "minsWorking": 29.8,
+      "paybackMin": null
+     },
+     {
+      "id": "lucky",
+      "cost": 128,
+      "made": 0,
+      "minsWorking": 22.4,
+      "paybackMin": null
+     },
+     {
+      "id": "titan",
+      "cost": 160,
+      "made": 0,
+      "minsWorking": 13.8,
+      "paybackMin": null
+     }
+    ],
+    "perks": {},
+    "lines": null,
+    "ship": [],
+    "board": {
+     "empty": 36,
+     "item3": 20,
+     "gen": 3,
+     "mach": 1,
+     "bench": 1,
+     "box": 2
+    },
+    "milestones": [
+     "0.3m toyshop",
+     "1.1m power",
+     "3.0m robot",
+     "3.3m robot pup",
+     "8.1m robot sorter",
+     "8.8m machine",
+     "14.9m robot crane",
+     "26.0m warehouse",
+     "30.2m robot courier",
+     "37.6m robot lucky",
+     "46.2m robot titan",
+     "49.0m rocket"
+    ]
+   }
+  ],
+  "B": [
+   {
+    "seed": 21,
+    "decisions": 14,
+    "stuckWaits": 0,
+    "payback": [
+     {
+      "id": "pup",
+      "cost": 8,
+      "made": 685,
+      "minsWorking": 56.3,
+      "paybackMin": 0.7
+     },
+     {
+      "id": "sorter",
+      "cost": 40,
+      "made": 396,
+      "minsWorking": 53.9,
+      "paybackMin": 5.4
+     },
+     {
+      "id": "crane",
+      "cost": 64,
+      "made": 0,
+      "minsWorking": 49.1,
+      "paybackMin": null
+     },
+     {
+      "id": "courier",
+      "cost": 80,
+      "made": 194,
+      "minsWorking": 42.3,
+      "paybackMin": 17.4
+     },
+     {
+      "id": "lucky",
+      "cost": 128,
+      "made": 0,
+      "minsWorking": 37.1,
+      "paybackMin": null
+     },
+     {
+      "id": "titan",
+      "cost": 160,
+      "made": 754,
+      "minsWorking": 35.2,
+      "paybackMin": 7.5
+     }
+    ],
+    "perks": {
+     "pay": 1,
+     "speed": 1,
+     "rush": 1
+    },
+    "lines": {
+     "gear": {
+      "lv": 4,
+      "target": "auto",
+      "workers": [
+       "pup",
+       "titan"
+      ]
+     },
+     "crate": {
+      "lv": 1,
+      "target": "auto",
+      "workers": [
+       "sorter"
+      ]
+     },
+     "power": {
+      "lv": 1,
+      "target": "auto",
+      "workers": [
+       "courier"
+      ]
+     },
+     "toy": {
+      "lv": 1,
+      "target": "auto",
+      "workers": [
+       "lucky"
+      ]
+     }
+    },
+    "ship": [
+     "crane"
+    ],
+    "board": {
+     "empty": 1,
+     "item2": 3,
+     "item5": 6,
+     "item7": 13,
+     "item4": 4,
+     "item3": 25,
+     "gen": 3,
+     "mach": 1,
+     "item6": 6,
+     "bench": 1
+    },
+    "milestones": [
+     "0.3m toyshop",
+     "1.1m power",
+     "2.9m robot",
+     "3.7m robot pup",
+     "6.2m robot sorter",
+     "7.1m machine",
+     "10.9m robot crane",
+     "11.2m warehouse",
+     "11.8m line up gear2",
+     "17.8m robot courier",
+     "22.9m robot lucky",
+     "24.8m robot titan",
+     "25.0m line up gear3",
+     "27.5m rocket",
+     "28.6m launch 1",
+     "29.1m line up gear4",
+     "31.3m launch 2",
+     "33.2m launch 3"
+    ]
+   },
+   {
+    "seed": 4,
+    "decisions": 11,
+    "stuckWaits": 0,
+    "payback": [
+     {
+      "id": "pup",
+      "cost": 8,
+      "made": 578,
+      "minsWorking": 56.7,
+      "paybackMin": 0.8
+     },
+     {
+      "id": "sorter",
+      "cost": 40,
+      "made": 297,
+      "minsWorking": 55.2,
+      "paybackMin": 7.4
+     },
+     {
+      "id": "crane",
+      "cost": 64,
+      "made": 12,
+      "minsWorking": 52.6,
+      "paybackMin": 280.7
+     },
+     {
+      "id": "courier",
+      "cost": 80,
+      "made": 72,
+      "minsWorking": 47.2,
+      "paybackMin": 52.4
+     },
+     {
+      "id": "lucky",
+      "cost": 128,
+      "made": 0,
+      "minsWorking": 42.8,
+      "paybackMin": null
+     },
+     {
+      "id": "titan",
+      "cost": 160,
+      "made": 460,
+      "minsWorking": 40.8,
+      "paybackMin": 14.2
+     }
+    ],
+    "perks": {},
+    "lines": {
+     "gear": {
+      "lv": 3,
+      "target": "auto",
+      "workers": [
+       "pup",
+       "titan"
+      ]
+     },
+     "crate": {
+      "lv": 1,
+      "target": "auto",
+      "workers": [
+       "sorter"
+      ]
+     },
+     "power": {
+      "lv": 1,
+      "target": "auto",
+      "workers": [
+       "courier"
+      ]
+     },
+     "toy": {
+      "lv": 1,
+      "target": "auto",
+      "workers": [
+       "lucky"
+      ]
+     }
+    },
+    "ship": [
+     "crane"
+    ],
+    "board": {
+     "item1": 2,
+     "item2": 18,
+     "item3": 7,
+     "item4": 4,
+     "gift": 1,
+     "item5": 12,
+     "item7": 12,
+     "item6": 2,
+     "gen": 3,
+     "mach": 1,
+     "bench": 1
+    },
+    "milestones": [
+     "0.3m toyshop",
+     "1.1m power",
+     "2.7m robot",
+     "3.3m robot pup",
+     "4.8m robot sorter",
+     "7.4m robot crane",
+     "7.8m machine",
+     "9.6m warehouse",
+     "12.8m robot courier",
+     "17.3m robot lucky",
+     "18.0m line up gear2",
+     "19.3m robot titan",
+     "20.1m line up gear3"
+    ]
+   },
+   {
+    "seed": 77,
+    "decisions": 18,
+    "stuckWaits": 0,
+    "payback": [
+     {
+      "id": "pup",
+      "cost": 8,
+      "made": 880,
+      "minsWorking": 56.8,
+      "paybackMin": 0.5
+     },
+     {
+      "id": "sorter",
+      "cost": 40,
+      "made": 340,
+      "minsWorking": 52.4,
+      "paybackMin": 6.2
+     },
+     {
+      "id": "crane",
+      "cost": 64,
+      "made": 10,
+      "minsWorking": 50.6,
+      "paybackMin": 324.1
+     },
+     {
+      "id": "courier",
+      "cost": 80,
+      "made": 232,
+      "minsWorking": 46,
+      "paybackMin": 15.8
+     },
+     {
+      "id": "lucky",
+      "cost": 128,
+      "made": 0,
+      "minsWorking": 41.2,
+      "paybackMin": null
+     },
+     {
+      "id": "titan",
+      "cost": 160,
+      "made": 710,
+      "minsWorking": 37.6,
+      "paybackMin": 8.5
+     }
+    ],
+    "perks": {
+     "pay": 1,
+     "speed": 1,
+     "rush": 2,
+     "store": 1
+    },
+    "lines": {
+     "gear": {
+      "lv": 5,
+      "target": "auto",
+      "workers": [
+       "pup",
+       "titan"
+      ]
+     },
+     "crate": {
+      "lv": 1,
+      "target": "auto",
+      "workers": [
+       "sorter"
+      ]
+     },
+     "power": {
+      "lv": 1,
+      "target": "auto",
+      "workers": [
+       "courier"
+      ]
+     },
+     "toy": {
+      "lv": 1,
+      "target": "auto",
+      "workers": [
+       "lucky"
+      ]
+     }
+    },
+    "ship": [
+     "crane"
+    ],
+    "board": {
+     "item2": 5,
+     "item3": 23,
+     "item4": 5,
+     "item6": 8,
+     "item5": 17,
+     "gen": 3,
+     "mach": 1,
+     "bench": 1
+    },
+    "milestones": [
+     "0.3m toyshop",
+     "1.1m power",
+     "3.0m robot",
+     "3.3m robot pup",
+     "7.6m robot sorter",
+     "9.4m robot crane",
+     "9.6m machine",
+     "12.1m warehouse",
+     "14.1m robot courier",
+     "18.8m robot lucky",
+     "18.9m line up gear2",
+     "22.4m robot titan",
+     "22.9m line up gear3",
+     "26.6m rocket",
+     "29.3m launch 1",
+     "33.5m launch 2",
+     "34.1m line up gear4",
+     "36.6m launch 3",
+     "41.9m launch 4",
+     "50.6m launch 5",
+     "51.4m line up gear5"
+    ]
+   }
+  ],
+  "C": [
+   {
+    "seed": 21,
+    "decisions": 32,
+    "stuckWaits": 0,
+    "payback": [
+     {
+      "id": "pup",
+      "cost": 8,
+      "made": 671,
+      "minsWorking": 56.3,
+      "paybackMin": 0.7
+     },
+     {
+      "id": "sorter",
+      "cost": 40,
+      "made": 1038,
+      "minsWorking": 53.8,
+      "paybackMin": 2.1
+     },
+     {
+      "id": "crane",
+      "cost": 64,
+      "made": 0,
+      "minsWorking": 49.1,
+      "paybackMin": null
+     },
+     {
+      "id": "courier",
+      "cost": 80,
+      "made": 336,
+      "minsWorking": 44.4,
+      "paybackMin": 10.6
+     },
+     {
+      "id": "lucky",
+      "cost": 128,
+      "made": 620,
+      "minsWorking": 39.8,
+      "paybackMin": 8.2
+     },
+     {
+      "id": "titan",
+      "cost": 160,
+      "made": 435,
+      "minsWorking": 31.7,
+      "paybackMin": 11.7
+     }
+    ],
+    "perks": {
+     "pay": 3,
+     "speed": 2,
+     "rush": 2,
+     "store": 1
+    },
+    "lines": {
+     "gear": {
+      "lv": 5,
+      "target": "auto",
+      "workers": [
+       "pup",
+       "titan"
+      ]
+     },
+     "crate": {
+      "lv": 5,
+      "target": "auto",
+      "workers": [
+       "sorter"
+      ]
+     },
+     "power": {
+      "lv": 5,
+      "target": "auto",
+      "workers": [
+       "courier"
+      ]
+     },
+     "toy": {
+      "lv": 5,
+      "target": "auto",
+      "workers": [
+       "lucky"
+      ]
+     }
+    },
+    "ship": [
+     "crane"
+    ],
+    "board": {
+     "empty": 24,
+     "item3": 28,
+     "item4": 1,
+     "item1": 2,
+     "gen": 3,
+     "mach": 1,
+     "item6": 1,
+     "bench": 1,
+     "item5": 1,
+     "box": 1
+    },
+    "milestones": [
+     "0.3m toyshop",
+     "1.1m power",
+     "2.9m robot",
+     "3.7m robot pup",
+     "6.2m robot sorter",
+     "7.2m machine",
+     "10.9m robot crane",
+     "11.4m warehouse",
+     "15.6m robot courier",
+     "17.9m line up gear2",
+     "20.2m robot lucky",
+     "21.0m line up gear3",
+     "23.1m line up gear4",
+     "24.2m line up crate2",
+     "28.3m robot titan",
+     "30.4m rocket",
+     "31.3m line up gear5",
+     "32.4m line up crate3",
+     "32.7m launch 1",
+     "33.5m line up crate4",
+     "34.5m line up crate5",
+     "37.3m launch 2",
+     "37.6m line up power2",
+     "39.5m launch 3",
+     "39.7m line up power3",
+     "40.8m line up power4",
+     "41.3m launch 4",
+     "44.0m line up power5",
+     "44.4m launch 5",
+     "45.0m line up toy2",
+     "46.1m line up toy3",
+     "47.2m line up toy4",
+     "47.5m launch 6",
+     "50.6m launch 7",
+     "51.4m line up toy5",
+     "56.0m launch 8"
+    ]
+   },
+   {
+    "seed": 4,
+    "decisions": 34,
+    "stuckWaits": 0,
+    "payback": [
+     {
+      "id": "pup",
+      "cost": 8,
+      "made": 761,
+      "minsWorking": 12.8,
+      "paybackMin": 0.1
+     },
+     {
+      "id": "sorter",
+      "cost": 40,
+      "made": 1043,
+      "minsWorking": 55.2,
+      "paybackMin": 2.1
+     },
+     {
+      "id": "crane",
+      "cost": 64,
+      "made": 10,
+      "minsWorking": 52.5,
+      "paybackMin": 336
+     },
+     {
+      "id": "courier",
+      "cost": 80,
+      "made": 574,
+      "minsWorking": 47.1,
+      "paybackMin": 6.6
+     },
+     {
+      "id": "lucky",
+      "cost": 128,
+      "made": 448,
+      "minsWorking": 44.9,
+      "paybackMin": 12.8
+     },
+     {
+      "id": "titan",
+      "cost": 160,
+      "made": 642,
+      "minsWorking": 33.9,
+      "paybackMin": 8.5
+     }
+    ],
+    "perks": {
+     "pay": 3,
+     "speed": 2,
+     "rush": 3,
+     "store": 2
+    },
+    "lines": {
+     "gear": {
+      "lv": 5,
+      "target": "auto",
+      "workers": [
+       "pup",
+       "titan"
+      ]
+     },
+     "crate": {
+      "lv": 5,
+      "target": "auto",
+      "workers": [
+       "sorter"
+      ]
+     },
+     "power": {
+      "lv": 5,
+      "target": "auto",
+      "workers": [
+       "courier"
+      ]
+     },
+     "toy": {
+      "lv": 4,
+      "target": "auto",
+      "workers": [
+       "lucky"
+      ]
+     }
+    },
+    "ship": [
+     "crane"
+    ],
+    "board": {
+     "empty": 25,
+     "gift": 1,
+     "item5": 1,
+     "item4": 6,
+     "item3": 19,
+     "gen": 3,
+     "item2": 5,
+     "mach": 1,
+     "bench": 1,
+     "box": 1
+    },
+    "milestones": [
+     "0.3m toyshop",
+     "1.1m power",
+     "2.7m robot",
+     "3.3m robot pup",
+     "4.8m robot sorter",
+     "7.5m robot crane",
+     "8.2m machine",
+     "9.8m warehouse",
+     "10.8m line up gear2",
+     "12.9m robot courier",
+     "15.1m robot lucky",
+     "16.0m line up gear3",
+     "26.1m robot titan",
+     "29.4m rocket",
+     "30.3m line up gear4",
+     "31.4m line up gear5",
+     "32.0m launch 1",
+     "32.5m line up crate2",
+     "33.5m line up crate3",
+     "34.1m launch 2",
+     "34.6m line up crate4",
+     "36.2m launch 3",
+     "39.5m launch 4",
+     "39.8m line up crate5",
+     "40.9m line up power2",
+     "41.9m line up power3",
+     "43.3m launch 5",
+     "44.0m line up power4",
+     "46.3m launch 6",
+     "47.2m robot pup",
+     "49.4m launch 7",
+     "50.2m line up power5",
+     "51.3m line up toy2",
+     "53.0m launch 8",
+     "53.3m line up toy3",
+     "56.6m launch 9",
+     "57.5m line up toy4",
+     "59.9m launch 10"
+    ]
+   },
+   {
+    "seed": 77,
+    "decisions": 26,
+    "stuckWaits": 0,
+    "payback": [
+     {
+      "id": "pup",
+      "cost": 8,
+      "made": 701,
+      "minsWorking": 56.8,
+      "paybackMin": 0.6
+     },
+     {
+      "id": "sorter",
+      "cost": 40,
+      "made": 652,
+      "minsWorking": 14,
+      "paybackMin": 0.9
+     },
+     {
+      "id": "crane",
+      "cost": 64,
+      "made": 14,
+      "minsWorking": 51.1,
+      "paybackMin": 233.4
+     },
+     {
+      "id": "courier",
+      "cost": 80,
+      "made": 362,
+      "minsWorking": 47.6,
+      "paybackMin": 10.5
+     },
+     {
+      "id": "lucky",
+      "cost": 128,
+      "made": 164,
+      "minsWorking": 43.7,
+      "paybackMin": 34.1
+     },
+     {
+      "id": "titan",
+      "cost": 160,
+      "made": 362,
+      "minsWorking": 30.4,
+      "paybackMin": 13.5
+     }
+    ],
+    "perks": {
+     "pay": 2,
+     "speed": 1,
+     "rush": 2,
+     "store": 1
+    },
+    "lines": {
+     "gear": {
+      "lv": 5,
+      "target": "auto",
+      "workers": [
+       "pup",
+       "titan"
+      ]
+     },
+     "crate": {
+      "lv": 5,
+      "target": "auto",
+      "workers": [
+       "sorter"
+      ]
+     },
+     "power": {
+      "lv": 4,
+      "target": "auto",
+      "workers": [
+       "courier"
+      ]
+     },
+     "toy": {
+      "lv": 1,
+      "target": "auto",
+      "workers": [
+       "lucky"
+      ]
+     }
+    },
+    "ship": [
+     "crane"
+    ],
+    "board": {
+     "empty": 24,
+     "item2": 4,
+     "item3": 26,
+     "item4": 3,
+     "gen": 3,
+     "mach": 1,
+     "bench": 1,
+     "box": 1
+    },
+    "milestones": [
+     "0.3m toyshop",
+     "1.1m power",
+     "3.0m robot",
+     "3.3m robot pup",
+     "7.2m robot sorter",
+     "8.9m robot crane",
+     "9.4m machine",
+     "12.4m robot courier",
+     "12.8m line up gear2",
+     "12.9m warehouse",
+     "16.3m robot lucky",
+     "29.6m robot titan",
+     "31.6m rocket",
+     "33.2m line up gear3",
+     "34.3m launch 1",
+     "35.3m line up gear4",
+     "39.3m launch 2",
+     "40.4m line up gear5",
+     "41.5m line up crate2",
+     "41.5m launch 3",
+     "42.6m line up crate3",
+     "45.7m line up crate4",
+     "46.0m robot sorter",
+     "49.0m launch 4",
+     "53.9m line up crate5",
+     "54.9m line up power2",
+     "55.3m launch 5",
+     "56.0m line up power3",
+     "57.0m line up power4",
+     "58.3m launch 6"
+    ]
+   }
+  ],
+  "D": [
+   {
+    "seed": 21,
+    "decisions": 45,
+    "stuckWaits": 0,
+    "payback": [
+     {
+      "id": "pup",
+      "cost": 8,
+      "made": 1021,
+      "minsWorking": 14.9,
+      "paybackMin": 0.1
+     },
+     {
+      "id": "sorter",
+      "cost": 40,
+      "made": 696,
+      "minsWorking": 53.8,
+      "paybackMin": 3.1
+     },
+     {
+      "id": "crane",
+      "cost": 64,
+      "made": 404,
+      "minsWorking": 48.9,
+      "paybackMin": 7.7
+     },
+     {
+      "id": "courier",
+      "cost": 80,
+      "made": 104,
+      "minsWorking": 13.8,
+      "paybackMin": 10.6
+     },
+     {
+      "id": "lucky",
+      "cost": 128,
+      "made": 751,
+      "minsWorking": 43.2,
+      "paybackMin": 7.4
+     },
+     {
+      "id": "titan",
+      "cost": 160,
+      "made": 370,
+      "minsWorking": 40.9,
+      "paybackMin": 17.7
+     }
+    ],
+    "perks": {
+     "pay": 2,
+     "speed": 2,
+     "rush": 2,
+     "store": 1
+    },
+    "lines": {
+     "gear": {
+      "lv": 5,
+      "target": 6,
+      "workers": [
+       "pup",
+       "lucky"
+      ]
+     },
+     "crate": {
+      "lv": 4,
+      "target": 6,
+      "workers": [
+       "sorter",
+       "titan"
+      ]
+     },
+     "power": {
+      "lv": 1,
+      "target": 6,
+      "workers": [
+       "crane"
+      ]
+     },
+     "toy": {
+      "lv": 1,
+      "target": 6,
+      "workers": [
+       "courier"
+      ]
+     }
+    },
+    "ship": [],
+    "board": {
+     "empty": 19,
+     "item3": 3,
+     "item5": 4,
+     "item4": 30,
+     "gen": 3,
+     "mach": 1,
+     "bench": 1,
+     "item2": 1,
+     "box": 1
+    },
+    "milestones": [
+     "0.3m toyshop",
+     "1.1m power",
+     "2.9m robot",
+     "3.7m robot pup",
+     "6.2m robot sorter",
+     "7.2m machine",
+     "11.2m robot crane",
+     "11.5m warehouse",
+     "12.0m line up gear2",
+     "13.1m robot courier",
+     "16.8m robot lucky",
+     "19.1m robot titan",
+     "19.2m line up gear3",
+     "36.1m rocket",
+     "38.1m launch 1",
+     "39.0m line up gear4",
+     "41.0m launch 2",
+     "42.1m launch 3",
+     "45.1m robot pup",
+     "46.2m robot courier",
+     "47.9m launch 4",
+     "48.5m line up gear5",
+     "52.8m launch 5",
+     "54.0m line up crate2",
+     "55.1m line up crate3",
+     "55.8m launch 6",
+     "56.1m line up crate4",
+     "58.0m launch 7"
+    ]
+   },
+   {
+    "seed": 4,
+    "decisions": 94,
+    "stuckWaits": 0,
+    "payback": [
+     {
+      "id": "pup",
+      "cost": 8,
+      "made": 956,
+      "minsWorking": 56.7,
+      "paybackMin": 0.5
+     },
+     {
+      "id": "sorter",
+      "cost": 40,
+      "made": 1094,
+      "minsWorking": 55.2,
+      "paybackMin": 2
+     },
+     {
+      "id": "crane",
+      "cost": 64,
+      "made": 1124,
+      "minsWorking": 52.5,
+      "paybackMin": 3
+     },
+     {
+      "id": "courier",
+      "cost": 80,
+      "made": 456,
+      "minsWorking": 45.6,
+      "paybackMin": 8
+     },
+     {
+      "id": "lucky",
+      "cost": 128,
+      "made": 1284,
+      "minsWorking": 43.7,
+      "paybackMin": 4.4
+     },
+     {
+      "id": "titan",
+      "cost": 160,
+      "made": 628,
+      "minsWorking": 41.4,
+      "paybackMin": 10.5
+     }
+    ],
+    "perks": {
+     "pay": 4,
+     "speed": 4,
+     "rush": 4,
+     "store": 3
+    },
+    "lines": {
+     "gear": {
+      "lv": 5,
+      "target": 6,
+      "workers": [
+       "pup",
+       "lucky"
+      ]
+     },
+     "crate": {
+      "lv": 5,
+      "target": 2,
+      "workers": [
+       "sorter",
+       "titan"
+      ]
+     },
+     "power": {
+      "lv": 5,
+      "target": 2,
+      "workers": [
+       "crane"
+      ]
+     },
+     "toy": {
+      "lv": 5,
+      "target": 3,
+      "workers": [
+       "courier"
+      ]
+     }
+    },
+    "ship": [],
+    "board": {
+     "empty": 20,
+     "gift": 2,
+     "item3": 25,
+     "item2": 4,
+     "item5": 4,
+     "item6": 1,
+     "item4": 1,
+     "gen": 3,
+     "mach": 1,
+     "bench": 1,
+     "box": 1
+    },
+    "milestones": [
+     "0.3m toyshop",
+     "1.1m power",
+     "2.7m robot",
+     "3.3m robot pup",
+     "4.8m robot sorter",
+     "7.5m robot crane",
+     "8.2m machine",
+     "9.6m warehouse",
+     "10.0m line up gear2",
+     "14.4m robot courier",
+     "16.4m robot lucky",
+     "18.6m robot titan",
+     "19.3m line up gear3",
+     "20.4m rocket",
+     "22.1m launch 1",
+     "22.7m line up gear4",
+     "24.4m launch 2",
+     "26.7m launch 3",
+     "29.8m launch 4",
+     "30.7m line up gear5",
+     "33.6m launch 5",
+     "34.1m line up crate2",
+     "35.3m line up crate3",
+     "37.8m launch 6",
+     "38.5m line up crate4",
+     "40.2m launch 7",
+     "42.8m line up crate5",
+     "43.6m launch 8",
+     "44.1m line up power2",
+     "45.3m line up power3",
+     "46.4m line up power4",
+     "46.8m launch 9",
+     "49.0m launch 10",
+     "49.7m line up power5",
+     "51.0m line up toy2",
+     "51.5m launch 11",
+     "52.3m line up toy3",
+     "53.0m launch 12",
+     "53.4m line up toy4",
+     "54.4m line up toy5",
+     "55.2m launch 13",
+     "56.8m launch 14",
+     "59.2m launch 15"
+    ]
+   },
+   {
+    "seed": 77,
+    "decisions": 62,
+    "stuckWaits": 0,
+    "payback": [
+     {
+      "id": "pup",
+      "cost": 8,
+      "made": 914,
+      "minsWorking": 56.8,
+      "paybackMin": 0.5
+     },
+     {
+      "id": "sorter",
+      "cost": 40,
+      "made": 686,
+      "minsWorking": 10.5,
+      "paybackMin": 0.6
+     },
+     {
+      "id": "crane",
+      "cost": 64,
+      "made": 634,
+      "minsWorking": 51.1,
+      "paybackMin": 5.2
+     },
+     {
+      "id": "courier",
+      "cost": 80,
+      "made": 144,
+      "minsWorking": 47.8,
+      "paybackMin": 26.5
+     },
+     {
+      "id": "lucky",
+      "cost": 128,
+      "made": 490,
+      "minsWorking": 8.7,
+      "paybackMin": 2.3
+     },
+     {
+      "id": "titan",
+      "cost": 160,
+      "made": 432,
+      "minsWorking": 33.1,
+      "paybackMin": 12.3
+     }
+    ],
+    "perks": {
+     "pay": 3,
+     "speed": 2,
+     "rush": 2,
+     "store": 2
+    },
+    "lines": {
+     "gear": {
+      "lv": 5,
+      "target": 6,
+      "workers": [
+       "pup",
+       "lucky"
+      ]
+     },
+     "crate": {
+      "lv": 5,
+      "target": 6,
+      "workers": [
+       "sorter",
+       "titan"
+      ]
+     },
+     "power": {
+      "lv": 3,
+      "target": 6,
+      "workers": [
+       "crane"
+      ]
+     },
+     "toy": {
+      "lv": 1,
+      "target": 6,
+      "workers": [
+       "courier"
+      ]
+     }
+    },
+    "ship": [],
+    "board": {
+     "empty": 20,
+     "item2": 1,
+     "item3": 24,
+     "item6": 1,
+     "item4": 8,
+     "item5": 2,
+     "gen": 3,
+     "mach": 1,
+     "bench": 1,
+     "box": 2
+    },
+    "milestones": [
+     "0.3m toyshop",
+     "1.1m power",
+     "3.0m robot",
+     "3.3m robot pup",
+     "7.2m robot sorter",
+     "8.9m robot crane",
+     "9.4m machine",
+     "11.8m line up gear2",
+     "12.2m robot courier",
+     "12.6m warehouse",
+     "24.8m robot lucky",
+     "26.9m robot titan",
+     "27.6m rocket",
+     "29.3m launch 1",
+     "29.6m line up gear3",
+     "32.2m launch 2",
+     "33.7m launch 3",
+     "34.1m line up gear4",
+     "37.5m launch 4",
+     "40.9m launch 5",
+     "45.6m launch 6",
+     "46.1m line up gear5",
+     "47.2m line up crate2",
+     "48.4m line up crate3",
+     "49.2m launch 7",
+     "49.5m line up crate4",
+     "49.5m robot sorter",
+     "51.3m robot lucky",
+     "55.5m launch 8",
+     "55.9m line up crate5",
+     "57.0m line up power2",
+     "58.4m launch 9",
+     "59.2m line up power3"
+    ]
+   }
+  ]
+ }
+}
