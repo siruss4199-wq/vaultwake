@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Pocket Foundry — Direction C: Screen-print Poster</title>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<style>
+@font-face { font-family: B; src: url(/v5/assets/baloo2.woff2); font-weight: 400 800; }
+:root { --ink: #1d2330; --paper: #f6eddc; --teal: #24a59b; --red: #ff5a3c; --sun: #ffc93c; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); touch-action: none; user-select: none; -webkit-user-select: none; font-family: B, system-ui, sans-serif; }
+#app { position: fixed; inset: 0; max-width: 520px; margin: 0 auto; overflow: hidden; display: flex; flex-direction: column; background: var(--paper); }
+#world { position: relative; flex: 0 0 34%; overflow: hidden; background: radial-gradient(circle, #e9d9bb 1.2px, transparent 1.6px) 0 0 / 9px 9px, #ffd27a; border-bottom: 4px solid var(--ink); }
+.sun { position: absolute; width: 140px; height: 140px; border-radius: 50%; background: #ffe9a6; left: -30px; top: -40px; border: 4px solid var(--ink); }
+.hill { position: absolute; bottom: 28%; border: 4px solid var(--ink); border-radius: 50% 50% 0 0; background: #7cc48e; }
+.ground { position: absolute; left: 0; right: 0; bottom: 0; height: 30%; background: #2f3542; border-top: 4px solid var(--ink); }
+.ground::after { content: ''; position: absolute; left: 0; right: 0; top: 45%; height: 5px; background: repeating-linear-gradient(90deg, #ffe680 0 22px, transparent 22px 44px); animation: road 1.4s linear infinite; }
+@keyframes road { to { background-position: -44px 0; } }
+.site { position: absolute; left: 50%; bottom: 22%; width: 58%; transform: translateX(-50%); }
+.site img { width: 100%; display: block; }
+.belt { position: absolute; left: 50%; bottom: -4px; width: 36px; height: 30%; transform: translateX(-50%); background: repeating-linear-gradient(0deg, #4a5262 0 8px, #3a4150 8px 16px); border: 4px solid var(--ink); border-bottom: 0; animation: belt .6s linear infinite; }
+@keyframes belt { to { background-position: 0 -16px; } }
+.cogs { position: absolute; right: 10px; bottom: 32%; width: 64px; }
+.cogs img { width: 52px; position: absolute; animation: spin 4s linear infinite; }
+.cogs img + img { width: 38px; left: 40px; top: -26px; animation-direction: reverse; animation-duration: 3s; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.chim { position: absolute; left: 12%; bottom: 28%; width: 22px; height: 70px; background: var(--red); border: 4px solid var(--ink); }
+.puff { position: absolute; width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 3px solid var(--ink); animation: puff 2.6s ease-out forwards; }
+@keyframes puff { to { transform: translate(30px, -90px) scale(2.2); opacity: 0; } }
+#bench { position: relative; flex: 1; display: flex; flex-direction: column; padding: 12px 12px 0; }
+#grid { display: grid; gap: 7px; position: relative; }
+.cell { aspect-ratio: 1; border-radius: 14px; border: 3px solid #d8c8a8; background: #fbf5e8; position: relative; }
+.pc { position: absolute; inset: -16%; width: 132%; height: 132%; pointer-events: none; transition: transform .12s; }
+.cell.lift .pc { transform: scale(1.15) translateY(-6%); }
+.cell.want { border-color: var(--ink); background: var(--sun); animation: pulse 1s ease-in-out infinite; }
+@keyframes pulse { 50% { transform: scale(1.05); } }
+#dock { display: flex; justify-content: space-around; align-items: center; flex: 1; min-height: 110px; padding-bottom: env(safe-area-inset-bottom); }
+.gen { width: 108px; height: 100px; position: relative; border: 4px solid var(--ink); border-radius: 22px; background: var(--teal); box-shadow: 5px 6px 0 var(--ink); padding: 0; }
+.gen img { position: absolute; inset: 4px 12px 16px; width: calc(100% - 24px); height: calc(100% - 20px); pointer-events: none; }
+.gen .pips { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); display: flex; gap: 4px; }
+.gen .pips i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--ink); background: #1b6e68; }
+.gen .pips i.on { background: var(--sun); }
+.gen.press { transform: translate(4px, 5px); box-shadow: 1px 1px 0 var(--ink); }
+.hud { position: absolute; top: max(8px, env(safe-area-inset-top)); right: 10px; z-index: 5; }
+.coin { background: var(--paper); color: var(--ink); font-weight: 800; font-size: 20px; padding: 2px 14px 2px 6px; border-radius: 22px; display: flex; align-items: center; gap: 4px; border: 4px solid var(--ink); box-shadow: 3px 4px 0 var(--ink); }
+.coin img { width: 26px; }
+.plaque { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); display: flex; gap: 5px; align-items: center; background: var(--paper); border: 4px solid var(--ink); border-radius: 16px; padding: 4px 8px; box-shadow: 4px 5px 0 var(--ink); z-index: 4; }
+.plaque b { font-size: 14px; color: var(--ink); margin-right: 3px; white-space: nowrap; }
+.plaque .n { width: 34px; height: 34px; border-radius: 10px; border: 3px solid #d8c8a8; display: grid; place-items: center; }
+.plaque .n img { width: 32px; }
+.plaque .n.ok { background: var(--teal); border-color: var(--ink); }
+.fly { position: absolute; pointer-events: none; z-index: 20; }
+.spark { position: absolute; width: 10px; height: 10px; border: 2px solid var(--ink); pointer-events: none; z-index: 21; }
+.burst { position: absolute; pointer-events: none; z-index: 19; }
+.name { position: absolute; transform: translate(-50%, -50%); pointer-events: none; color: var(--ink); background: var(--sun); border: 3px solid var(--ink); border-radius: 10px; padding: 0 8px; font-weight: 800; font-size: 15px; z-index: 22; animation: up 1s ease-out forwards; white-space: nowrap; }
+@keyframes up { to { transform: translate(-50%, -170%); opacity: 0; } }
+.toast { position: absolute; left: 50%; top: 12%; transform: translate(-50%, 0) scale(.6) rotate(-4deg); opacity: 0; color: var(--ink); background: var(--sun); border: 5px solid var(--ink); box-shadow: 6px 7px 0 var(--ink); border-radius: 18px; padding: 6px 18px; font-weight: 800; font-size: 28px; transition: .35s cubic-bezier(.2, 1.6, .4, 1); pointer-events: none; white-space: nowrap; text-align: center; z-index: 30; }
+.toast small { display: block; font-size: 15px; font-weight: 600; }
+.toast.show { opacity: 1; transform: translate(-50%, 0) scale(1) rotate(-4deg); }
+.tag { position: absolute; left: 8px; bottom: 4px; color: #1d233066; font-size: 11px; z-index: 40; }
+</style></head>
+<body><div id="app"><div id="world"><div class="sun"></div><div class="hill" style="left:-10%;width:60%;height:34%"></div><div class="hill" style="right:-14%;width:66%;height:28%;background:#5fb07a"></div><div class="chim" id="chim"></div><div class="ground"></div><div class="belt"></div><div class="cogs" id="cogs"></div><div class="site" id="site"></div><div class="hud"><div class="coin" id="coinbox"><span id="coins">15</span></div></div></div><div id="bench"><div id="grid"></div><div id="dock"></div></div><div class="tag">Direction C · Screen-print Poster (prototype)</div></div>
+<script type="module" src="c.mjs"></script>
+</body></html>

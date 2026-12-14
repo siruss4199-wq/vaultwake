@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Pocket Foundry — Direction B: One Floor</title>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<style>
+@font-face { font-family: B; src: url(/v5/assets/baloo2.woff2); font-weight: 400 800; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #1f2622; touch-action: none; user-select: none; -webkit-user-select: none; font-family: B, system-ui, sans-serif; }
+#app { position: fixed; inset: 0; max-width: 520px; margin: 0 auto; overflow: hidden; }
+canvas { display: block; width: 100%; height: 100%; }
+.hud { position: absolute; top: max(10px, env(safe-area-inset-top)); right: 12px; display: flex; gap: 8px; pointer-events: none; }
+.coin { background: #20261f; color: #ffe27a; font-weight: 800; font-size: 20px; padding: 4px 14px 4px 8px; border-radius: 22px; display: flex; align-items: center; gap: 6px; box-shadow: 0 2px 0 #0008; }
+.coin i { width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff2a8, #f2b62e 60%, #c27f12); box-shadow: inset 0 -2px 0 #9a5f0c; }
+.plaque { position: absolute; transform: translate(-50%, -100%); pointer-events: none; display: flex; gap: 6px; align-items: center; background: #fbf5e6; border-radius: 16px; padding: 6px 10px 6px 12px; box-shadow: 0 3px 0 #0004, 0 8px 20px #0003; transition: opacity .3s; }
+.plaque b { font-size: 14px; color: #263029; margin-right: 4px; white-space: nowrap; }
+.plaque .n { width: 38px; height: 38px; border-radius: 12px; background: #e9e0cc; display: grid; place-items: center; position: relative; }
+.plaque .n img { width: 34px; height: 34px; object-fit: contain; }
+.plaque .n.ok { background: #6cc46a; }
+.plaque .n.ok::after { content: '✓'; position: absolute; right: -5px; top: -7px; background: #2f8a3a; color: #fff; border-radius: 50%; width: 18px; height: 18px; font-size: 12px; display: grid; place-items: center; }
+.toast { position: absolute; left: 50%; top: 18%; transform: translate(-50%, 0) scale(.6); opacity: 0; color: #fff; font-weight: 800; font-size: 34px; text-shadow: 0 3px 0 #0006; transition: .35s cubic-bezier(.2, 1.6, .4, 1); pointer-events: none; white-space: nowrap; text-align: center; }
+.toast small { display: block; font-size: 16px; font-weight: 600; opacity: .9; }
+.toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+.float { position: absolute; pointer-events: none; color: #fff; font-weight: 800; font-size: 18px; text-shadow: 0 2px 0 #0007; transform: translate(-50%, -50%); animation: up 1s ease-out forwards; }
+@keyframes up { to { transform: translate(-50%, -160%); opacity: 0; } }
+.tag { position: absolute; left: 8px; bottom: 8px; color: #fff8; font-size: 11px; }
+</style></head>
+<body><div id="app"><div class="hud"><div class="coin"><i></i><span id="coins">15</span></div></div><div class="tag">Direction B · One Floor (prototype)</div></div>
+<script type="module" src="b.mjs"></script>
+</body></html>
