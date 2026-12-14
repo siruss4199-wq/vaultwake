@@ -1,6 +1,6 @@
 // Toy Factory sounds: synthesized (no audio files), started after a user
 // gesture, all routed through one compressor so big moments never clip.
-let ctx = null, bus = null, mbus = null, muted = false;
+let ctx = null, bus = null, mbus = null, muted = false, rev = null, wet = null, amb = null;
 const last = {};
 function context() {
   if (!ctx) {
@@ -12,12 +12,17 @@ function context() {
       comp.threshold.value = -16; comp.ratio.value = 4; comp.attack.value = 0.003; comp.release.value = 0.18;
       bus = ctx.createGain(); bus.gain.value = 0.85; bus.connect(comp); comp.connect(ctx.destination);
       mbus = ctx.createGain(); mbus.gain.value = 0; mbus.connect(comp); // music has its own fader
+      // v0.19: a small room (a decaying noise impulse) gives every hit a place to happen in
+      const len = Math.floor(ctx.sampleRate * 0.8), ir = ctx.createBuffer(2, len, ctx.sampleRate);
+      for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 4; }
+      rev = ctx.createConvolver(); rev.buffer = ir; const rg = ctx.createGain(); rg.gain.value = 0.2; rev.connect(rg); rg.connect(comp);
+      wet = ctx.createGain(); wet.gain.value = 1; wet.connect(rev);
     } catch { return null; }
   }
   return ctx;
 }
-export function unlockAudio() { const c = context(); if (c?.state === 'suspended') c.resume().catch(() => {}); if (musicOn) startMusic(); }
-export function setMuted(v) { muted = !!v; if (muted) stopMusic(); else if (musicOn) startMusic(); }
+export function unlockAudio() { const c = context(); if (c?.state === 'suspended') c.resume().then(() => ambience(true)).catch(() => {}); else ambience(true); if (musicOn) startMusic(); }
+export function setMuted(v) { muted = !!v; if (muted) { stopMusic(); ambience(false); } else if (musicOn) startMusic(); }
 
 function tone(freq, dur, vol, type = 'sine', delay = 0, slide = 1, attack = 0.005, out = bus) {
   const c = context(); if (!c || c.state !== 'running') return;
@@ -36,6 +41,17 @@ function noise(dur, vol, freq, delay = 0, q = 2.5, type = 'bandpass', sweep = 1,
 }
 const ping = (f, v, d = 0, dur = 0.22) => { tone(f, dur, v, 'sine', d); tone(f * 2.76, dur * 0.55, v * 0.4, 'sine', d); tone(f * 5.4, dur * 0.3, v * 0.18, 'sine', d); };
 const bell = (f, v, d = 0, dur = 0.5) => { tone(f, dur, v, 'sine', d); tone(f * 2, dur * 0.7, v * 0.35, 'sine', d); tone(f * 3.01, dur * 0.4, v * 0.15, 'triangle', d); };
+// v0.19 material voices: metal clanks are inharmonic partials, wood knocks are a damped low thud
+function rt(f0, f1, dur, vol, delay = 0, type = 'sine', send = 0.4) {
+  const c = context(); if (!c || c.state !== 'running') return; const t = c.currentTime + delay, o = c.createOscillator(), g = c.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(bus); if (send && wet) { const w = c.createGain(); w.gain.value = send; g.connect(w); w.connect(wet); } o.start(t); o.stop(t + dur + 0.05);
+}
+const clank = (f, v, d = 0) => { [1, 2.42, 3.93, 5.4].forEach((m, k) => rt(f * m, f * m * 0.995, 0.34 / (k + 1), v / (k + 1.4), d, 'sine', 0.5)); noise(0.03, v * 0.9, 4200, d, 1.2); };
+const knock = (f, v, d = 0) => { rt(f, f * 0.7, 0.12, v, d, 'sine', 0.2); noise(0.05, v * 0.8, 900, d, 2); };
+const MAT = { gear: 'metal', power: 'metal', crate: 'wood', toy: 'toy' };
+const hit = (c, f, v, d = 0) => (MAT[c] === 'wood' ? knock(f * 0.4, v * 2.2, d) : MAT[c] === 'toy' ? (knock(f * 0.5, v * 1.6, d), rt(f * 2, f * 2.2, 0.08, v * 0.6, d, 'triangle', 0.3)) : clank(f, v, d));
 // pentatonic ladder: merges climb it by tier and combo
 const LADDER = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51, 1567.98, 1760, 2093];
 const note = k => LADDER[Math.max(0, Math.min(LADDER.length - 1, k))];
@@ -43,17 +59,23 @@ const note = k => LADDER[Math.max(0, Math.min(LADDER.length - 1, k))];
 const SOUNDS = {
   select: () => tone(1500, 0.03, 0.02, 'triangle'),
   click: () => { noise(0.035, 0.12, 3200); tone(900, 0.04, 0.018, 'square', 0, 0.7); },
-  spawn: () => { tone(380, 0.09, 0.05, 'sine', 0, 2.1); noise(0.04, 0.06, 2400); },
+  // a machine runs: a quick servo whirr, a thunk, the part pops out
+  spawn: ({ c = 'gear' } = {}) => { noise(0.12, 0.04, 700, 0, 3, 'bandpass', 2.6); rt(110, 48, 0.1, 0.22, 0.08, 'sine', 0.1); hit(c, 760, 0.04, 0.09); rt(480, 900, 0.07, 0.035, 0.12, 'sine', 0.2); },
+  // a building rises a storey: hammer clanks and a rising tone
+  rise: () => { for (let k = 0; k < 4; k++) clank(560 + (k % 3) * 80, 0.06, k * 0.16); [0, 2, 4].forEach((k, i) => bell(note(k), 0.035, 0.5 + i * 0.08, 0.4)); },
+  // the hall grows: a low slide and a sweep of wells opening
+  grow: () => { noise(0.6, 0.12, 300, 0, 0.8, 'lowpass', 3); for (let k = 0; k < 8; k++) knock(180 + k * 22, 0.12, 0.1 + k * 0.06); [0, 4, 7, 12].forEach((k, i) => bell(note(k), 0.035, 0.6 + i * 0.08, 0.6)); },
   // bubbly pop + bell on the ladder + sparkle; bigger tiers ring longer
-  merge: ({ tier = 2, combo = 0 } = {}) => {
+  // v0.19 merge: a short suck-in, the impact (a low body plus the material: metal clank, wood knock,
+  // toy plastic), then a bell on the ladder that climbs with tier and combo
+  merge: ({ tier = 2, combo = 0, c = 'gear' } = {}) => {
     const n = note(tier - 2 + combo);
-    tone(220 + tier * 30, 0.08, 0.07, 'sine', 0, 2.6);
-    tone(95 + tier * 6, 0.07, 0.06, 'sine', 0, 0.6); // the thunk of the part landing on the floor
-    noise(0.05, 0.12, 2600 + tier * 250);
-    bell(n, 0.05, 0.02, 0.28 + tier * 0.05);
-    noise(0.18, 0.05, 7000, 0.05, 1.5, 'highpass');
-    if (tier >= 4) bell(n * 1.5, 0.03, 0.09, 0.5);
-    if (tier >= 6) { bell(n * 2, 0.025, 0.16, 0.7); tone(n / 2, 0.5, 0.03, 'triangle', 0.02); }
+    noise(0.07, 0.05, 900, 0, 1, 'bandpass', 3.5);
+    rt(150, 45, 0.2, 0.32, 0.06, 'sine', 0.1); noise(0.05, 0.16, 1600, 0.06, 0.8, 'lowpass');
+    hit(c, 480 + tier * 60, 0.08, 0.06);
+    [1, 2, 3].forEach((m, k) => rt(n * m, n * m, 0.55 - k * 0.14, 0.06 / (k + 1), 0.08, 'sine', 0.6));
+    if (tier >= 4) [1.25, 1.5].forEach((m, k) => rt(n * m, n * m, 0.5, 0.035, 0.16 + k * 0.06, 'sine', 0.6));
+    if (tier >= 6) { rt(n * 2, n * 2, 0.9, 0.03, 0.3, 'sine', 0.8); rt(n / 2, n / 2, 0.6, 0.04, 0.06, 'triangle', 0.3); }
   },
   robot: ({ tier = 2 } = {}) => { tone(300, 0.12, 0.025, 'sawtooth', 0, 1.8); ping(note(tier - 2) * 1.5, 0.025, 0.1, 0.18); },
   feed: () => { noise(0.08, 0.25, 260, 0, 1, 'lowpass'); tone(140, 0.1, 0.05, 'square', 0, 0.6); noise(0.03, 0.08, 3200, 0.06); },
@@ -184,5 +206,15 @@ function duck() {
   clearTimeout(duckT); duckT = setTimeout(() => { if (mTimer && ctx) mbus.gain.setTargetAtTime(MVOL, ctx.currentTime, 0.5); }, 1600);
 }
 export function setMusic(on) { musicOn = !!on; if (musicOn && !muted) startMusic(); else stopMusic(); }
+// the factory hum: a quiet low bed under everything while sound is on (it makes the world feel switched on)
+export function ambience(on) {
+  const c = context(); if (!c) return;
+  if (!on || muted) { try { amb?.stop(); } catch { /* stopped */ } amb = null; return; }
+  if (amb || c.state !== 'running') return;
+  const n = c.sampleRate * 2, b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); let l = 0;
+  for (let i = 0; i < n; i++) { l = l * 0.98 + (Math.random() * 2 - 1) * 0.02; d[i] = l * 3; }
+  const src = c.createBufferSource(), g = c.createGain(), f = c.createBiquadFilter(); src.buffer = b; src.loop = true; f.type = 'lowpass'; f.frequency.value = 360; g.gain.value = 0.035;
+  src.connect(f); f.connect(g); g.connect(bus); src.start(); amb = src;
+}
 export const musicPlaying = () => !!mTimer;
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.hidden) stopMusic(); else if (musicOn && !muted) startMusic(); });

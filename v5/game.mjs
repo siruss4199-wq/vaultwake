@@ -680,6 +680,10 @@ function feedFactory(c, t) {
 function burst(i, t, chain = 'gear', scale = 1) {
   if (reduced) return;
   const cellEl = cells[i], { x, y, w } = cellPt(i), big = (1 + t * 0.13) * scale;
+  // v0.19: a flash of light where the parts meet, then the bench takes the weight (heavier parts shake it)
+  const fl = add('mflash', x, y, { width: w * 1.9 * big + 'px', height: w * 1.9 * big + 'px' });
+  fl.animate([{ opacity: 1, transform: 'translate(-50%,-50%) scale(.35)' }, { opacity: 0, transform: 'translate(-50%,-50%) scale(1.15)' }], { duration: 320, easing: 'ease-out' }).onfinish = () => fl.remove();
+  if (t >= 4 && t < 7) $('tray').animate([{ transform: 'none' }, { transform: `translateY(${t - 2}px)` }, { transform: `translateY(${-(t - 3) * 0.5}px)` }, { transform: 'none' }], { duration: 220, easing: 'ease-out' });
   const g = document.createElement('div'); g.className = 'glowUnder ' + chain; cellEl.insertBefore(g, cellEl.firstChild);
   g.animate([{ opacity: 0, transform: 'scale(.3)' }, { opacity: 1, transform: 'scale(1.3)', offset: 0.25 }, { opacity: 0, transform: 'scale(1.7)' }], { duration: 700, easing: 'ease-out' }).onfinish = () => g.remove();
   // the part lands on the floor: an elliptical ripple runs out through the epoxy from under it
@@ -879,7 +883,7 @@ async function play(events, { viaDrag = false } = {}) {
       case 'spawned': {
         if (e.by === 'pup' && e.k === 0) await pupRun(e.from);
         const from = cellPt(e.from), to = cellPt(e.to);
-        setArt(e.to, null); sfx('spawn');
+        setArt(e.to, null); sfx('spawn', { c: e.c });
         if (e.k === 0) react('machine');
         // a pair comes out together; the second part trails by a beat
         await flyImg(ART(e.c + e.t), from, to, { size: from.w, dur: 340, arc: -from.w * 0.9, delay: e.k ? 40 : 0 });
@@ -904,7 +908,7 @@ async function play(events, { viaDrag = false } = {}) {
         nudge(e.to, e.t); feedFactory(e.c, e.t);
         if (e.t >= 4) mascot('happy');
         const now = performance.now(); combo = now - lastMerge < 2200 ? combo + 1 : 0; lastMerge = now;
-        sfx('merge', { tier: e.t, combo: Math.min(combo, 4) }); buzz(e.t >= 4 ? 'big' : 'merge');
+        sfx('merge', { tier: e.t, combo: Math.min(combo, 4), c: e.c }); buzz(e.t >= 4 ? 'big' : 'merge');
         if (combo >= 1) comboFx(e.to);
         tel.first('merge'); tel.count('merge'); if (e.t >= 4) tel.log('merge', { c: e.c, t: e.t });
         break;
@@ -1198,7 +1202,7 @@ async function doBuild() {
   const framed = r.events.some(e => e.type === 'framed'), built = r.events.some(e => e.type === 'built');
   if (framed) await doFrame(p, r, built);
   if (built) await finishBuild(p, r);
-  if (!built) { if (!framed) { const at = stagePoint('site-' + p.id); hammer(at); plus(`${sup.left} more part${sup.left > 1 ? 's' : ''}`, at, 'gift'); } building = false; renderBoard(); renderIsland(); idle(); }
+  if (!built) { if (!framed) { const at = stagePoint('site-' + p.id); hammer(at); sfx('rise'); dust(at, 6); plus(`${sup.left} more part${sup.left > 1 ? 's' : ''}`, at, 'gift'); } building = false; renderBoard(); renderIsland(); idle(); }
   const lv = r.events.filter(e => e.type === 'levelUp' || (e.type === 'gift' && e.why === 'level')); if (lv.length) play(lv);
 }
 async function finishBuild(p, r) {
@@ -1243,7 +1247,7 @@ async function growFloor(e) {
   if (reduced) return;
   const g = grid.getBoundingClientRect(), a = appRect();
   e.opened.forEach((i, n) => { const d = cells[i]; d.classList.remove('opened'); d.style.animationDelay = Math.min(600, n * 18) + 'ms'; void d.offsetWidth; d.classList.add('opened'); setTimeout(() => { d.classList.remove('opened'); d.style.animationDelay = ''; }, 1300); });
-  sfx('upgrade'); buzz('build');
+  sfx('grow'); buzz('build');
   const t = document.createElement('div'); t.className = 'floorTag'; t.innerHTML = `The hall grows!<small>${C.floorBox(state).c1 - C.floorBox(state).c0 + 1} x ${C.floorBox(state).r1 - C.floorBox(state).r0 + 1} floor</small>`;
   t.style.top = g.top - a.top + g.height / 2 + 'px'; fx.appendChild(t);
   t.animate([{ transform: 'translate(-50%,-50%) scale(.4) rotate(-6deg)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1.08) rotate(-3deg)', opacity: 1, offset: 0.25 }, { transform: 'translate(-50%,-50%) scale(1) rotate(-3deg)', opacity: 1, offset: 0.8 }, { transform: 'translate(-50%,-70%) scale(.9) rotate(-3deg)', opacity: 0 }], { duration: 1700, easing: 'ease-out' }).onfinish = () => t.remove();

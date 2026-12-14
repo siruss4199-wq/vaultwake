@@ -18,7 +18,7 @@ async function play(browser, name, opts, mode, url) {
   const box = await p.locator('#grid').boundingBox(), vp = p.viewportSize();
   assert.ok(box.x >= 0 && box.x + box.width <= vp.width + 1 && box.y + box.height <= vp.height + 1, `${name}: board on screen`);
   assert.equal(await p.locator('.cell').count(), 63);
-  const cellW = (await p.locator('.cell').first().boundingBox()).width;
+  const cellW = (await p.locator('.cell:not(.off)').first().boundingBox()).width;
   assert.ok(cellW >= 34, `${name}: cells big enough to touch (${cellW})`);
   // v0.10 first session: one producer with a small batch, one truck, one instruction; the rest is hidden until it matters
   const G = await p.evaluate(() => __pf5.C.START_GEN), goal = () => p.locator('#goal b').textContent();
@@ -34,22 +34,22 @@ async function play(browser, name, opts, mode, url) {
       await p.mouse.up();
     } else { await p.locator(`.cell[data-i="${a}"]`).tap(); await p.locator(`.cell[data-i="${b}"]`).tap(); }
   };
-  // v0.13: the first screen says what the game is for: a rocket factory, six buildings
-  await p.waitForSelector('.disc.intro'); assert.match(await p.locator('.disc.intro').textContent(), /rocket factory/i);
-  assert.equal(await p.locator('.disc.intro .tiers i').count(), 6);
-  await p.locator('.disc.intro').dispatchEvent('pointerdown'); assert.equal(await p.locator('.disc.intro').count(), 0);
+  // v0.19: no opening card: the factory is working from the first second (the goal lives under ? > The goal)
+  await p.waitForTimeout(600); assert.equal(await p.locator('.disc.intro').count(), 0, `${name}: no opening card`);
+  // v0.19: the floor opens small (5 x 6, big parts) and grows with the buildings
+  assert.equal(await p.locator('.cell:not(.off)').count(), 30, `${name}: a 5 x 6 floor to start`);
   // v0.14 opening: both producers, a handcrafted set of parts and sealed crates; the first job is a building
   assert.equal(await p.locator('.bubble').count(), 1, 'one truck');
   // v0.16: the tutorial walks the first building through from the start: the task card shows the
   // job, the chain of the part (producer, each level with how many are on the board, the goal) and the step
   await p.waitForSelector('.coach.show.m-task', { timeout: 4000 });
-  { const t = await p.locator('.coach').innerText(); assert.match(t, /TOY WORKSHOP 0\/2/i); assert.match(t, /Merge two Planks/); assert.match(t, /level higher/i); assert.match(t, /BUILD\s*Toy Workshop/); assert.match(t, /GOAL/); /* v0.18: the kind label and the chain's GOAL tag name the target */ }
+  { const t = await p.locator('.coach').innerText(); assert.match(t, /Merge two Planks/); assert.match(t, /level higher/i); assert.match(await p.locator('.coach').textContent(), /BUILD\s*Toy Workshop 0\/2/); /* v0.19: one line in the guide strip; the job name is in the card's label (the strip under it names the building) */ }
   assert.equal(await p.locator('.coach .tline .tn').count(), 3, 'Sawmill, Plank, Plank Bundle');
   assert.equal(await p.locator('.coach .tline .tn.goal s').textContent(), 'GOAL'); assert.equal(await p.locator('.coach .tline .tn.now u').textContent(), '×2', 'two Planks on the board');
   const [m1, m2] = await p.evaluate(() => { const st = __pf5.T.nextStep(__pf5.state, __pf5.T.siteKey(__pf5.state)); return [st.from, st.at]; });
   assert.equal(await p.locator(`.cell[data-i="${m1}"].tsrc`).count() + await p.locator(`.cell[data-i="${m2}"].tdst`).count(), 2, 'source and destination highlighted');
   { const c = await p.locator('.coach').boundingBox(); for (const i of [m1, m2]) { const r = await p.locator(`.cell[data-i="${i}"]`).boundingBox(); assert.ok(r.y >= c.y + c.height || r.y + r.height <= c.y, `${name}: the card does not cover the parts it teaches`); } }
-  assert.ok(await p.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.cell'), [vp.width / 2, (await p.locator('.coach').boundingBox()).y + 20]), `${name}: taps go through the card to the board`);
+  { const c = await p.locator('.coach').boundingBox(), g = await p.locator('#grid').boundingBox(); assert.ok(c.y >= g.y + g.height - 2, `${name}: the card sits under the bench, never on it`); }
   // contextual help: the first tap on a sealed crate says what it is (the lesson comes back after)
   { const box = (await S(p)).cells.findIndex(x => x?.k === 'box'); await tapCell(box); await p.waitForSelector('.coach.show.m-help[data-id="h-box"]'); assert.match(await p.locator('.coach').innerText(), /Merge right next to it/); }
   for (const id of ['lvl', 'bin', 'book', 'mascot']) assert.equal(await p.evaluate(k => getComputedStyle(document.getElementById(k)).visibility, id), 'hidden', `${name}: ${id} hidden at first`);
@@ -221,22 +221,23 @@ async function play(browser, name, opts, mode, url) {
   const v8 = await p.evaluate(() => { const s = JSON.parse(JSON.stringify(__pf5.state)); delete s.firstBot; delete s.stats.swapped; localStorage.setItem('pocket-foundry-v8', JSON.stringify(s)); localStorage.removeItem(__pf5.C.SAVE_KEY); Storage.prototype.setItem = () => {}; /* the leaving page must not save over it */ return JSON.stringify(s.cells); });
   await p.goto(url.replace('&reset', '')); await p.waitForSelector('.cell .pc');
   assert.equal(JSON.stringify((await S(p)).cells), v8, 'a v0.8 save loads'); assert.equal((await S(p)).firstBot, 'late');
-  assert.ok((await S(p)).tut.intro && (await S(p)).tut.done.build, 'an older save is not taught what it already did');
+  assert.ok((await S(p)).tut.done.build, 'an older save is not taught what it already did');
   assert.deepEqual(errors, []);
   await ctx.close();
   // v0.15: a new factory resets every tutorial, the Rocket Plan intro included; experienced players can skip
   const ctx2 = await browser.newContext(opts); const q = await ctx2.newPage(); q.on('pageerror', e => errors.push(e.message));
-  await q.goto(url); await q.waitForSelector('.disc.intro');
-  await q.locator('.disc.intro .skipTut').click(); await q.waitForTimeout(2500);
+  // v0.19: no opening card; tutorial tips are switched off in the ? guide
+  await q.goto(url); await q.waitForSelector('.cell .pc');
+  await q.locator('#help').click(); await q.locator('button[data-a="tips"]').click(); await q.locator('.helpSheet').dispatchEvent('pointerdown'); await q.waitForTimeout(2500);
   assert.equal((await S(q)).tut.off, true); assert.equal(await q.locator('.coach.show').count(), 0, 'no tutorial after "I know how to play"');
   // v0.18: the top bar always shows the next building's parts (one guide; the quiet hint shows the move)
   assert.equal(await q.locator('#goal .need').count(), 2, 'the top bar still says what is next: the Toy Workshop parts');
   const [q1, q2] = await q.evaluate(() => __pf5.C.nextAction(__pf5.state).pair); await q.locator(`.cell[data-i="${q1}"]`).click(); await q.locator(`.cell[data-i="${q2}"]`).click();
   await q.waitForFunction(() => __pf5.state.stats.merges >= 1); await q.waitForTimeout(500);
   q.on('dialog', d => d.accept()); await q.locator('#restart').click();
-  await q.waitForSelector('.disc.intro', { timeout: 8000 });
+  await q.waitForFunction(() => __pf5.state.stats.merges === 0, null, { timeout: 8000 }); await q.waitForSelector('.cell .pc');
   const fresh = await S(q); assert.deepEqual(fresh.tut.done, {}); assert.equal(fresh.tut.off, false); assert.equal(fresh.stats.merges, 0, 'a new board');
-  await q.locator('.disc.intro').dispatchEvent('pointerdown'); await q.waitForSelector('.coach.show.m-task', { timeout: 4000 });
+  await q.waitForSelector('.coach.show.m-task', { timeout: 4000 });
   assert.deepEqual(errors, []);
   await ctx2.close();
 }

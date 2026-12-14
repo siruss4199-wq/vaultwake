@@ -151,3 +151,6 @@ body.reduced .stage { transition: none; }
 .coach.m-task .thead small { display: none; }
 .coach .cskip, .coach.m-task .cskip { order: 9; flex: none; align-self: center; min-width: 30px; height: 28px; padding: 0 6px; border-radius: 8px; background: var(--paper2); color: var(--ink); font-size: 12px; }
 .coach.m-ok { background: #e9f7df !important; }
+/* the loading dock is a slim strip: tickets sit on it, it never pushes the bench down for nothing */
+.rail { padding: 8px 7px 7px; }
+.app.short .rail { padding: 7px 6px 6px; }
