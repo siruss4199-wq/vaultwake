@@ -62,7 +62,8 @@ const parse = k => { const m = /^(gear|crate|toy|power)(\d)$/.exec(k || ''); ret
       await p.waitForTimeout(300); continue;
     }
     // milestones
-    const st = await p.evaluate(() => ({ built: __pf5.state.built.slice(), robots: __pf5.state.robots.length, framed: __pf5.state.framed }));
+    const st = await p.evaluate(() => ({ built: __pf5.state.built.slice(), robots: __pf5.state.robots.length, framed: __pf5.state.framed, bench: __pf5.state.cells.some(x => x?.k === 'bench'), empties: __pf5.state.cells.filter(x => !x).length }));
+    if (st.bench && !miles.bench) { miles.bench = T(); log.push(`${T()} workbench on board`); }
     for (const id of st.built) if (!miles[id]) { miles[id] = T(); log.push(`${T()} BUILT ${id}`); }
     if (st.robots && !miles.robot) { miles.robot = T(); log.push(`${T()} ROBOT`); }
     if (st.built.length >= 6) break;
@@ -126,7 +127,7 @@ const parse = k => { const m = /^(gear|crate|toy|power)(\d)$/.exec(k || ''); ret
     const key = st.built.join() + st.robots; if (key !== lastMile) lastMile = key;
     await p.waitForTimeout(did ? 750 : 1200);
   }
-  const final = await p.evaluate(() => ({ built: __pf5.state.built, robots: __pf5.state.robots.map(r => r.id), level: __pf5.state.level, done: Object.keys(__pf5.state.tut.done).length }));
+  const final = await p.evaluate(() => ({ coach: __pf5.coach(), bench: __pf5.state.cells.find(x => x?.k === 'bench'), empties: __pf5.state.cells.filter(x => !x).length, built: __pf5.state.built, robots: __pf5.state.robots.map(r => r.id), level: __pf5.state.level, done: Object.keys(__pf5.state.tut.done).length }));
   console.log(JSON.stringify({ mode: MODE, seed: SEED, minutes: T(), milestones: miles, final, lastLessonCard: lastCard, followedMoves: followed, ownMoves: alone, idleChecks: idle, longestIdle, actions: acts, known: [...known], cards: [...seen], errors }, null, 1));
   console.log(log.join('\n'));
   await b.close();
