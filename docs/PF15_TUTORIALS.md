@@ -119,3 +119,52 @@ It replaces the loose localStorage keys (`pf13-intro`, `pf10-told`, `pf9-swapTip
   Anything the player has already done (merges, buildings, sales, robots) and the info
   lessons for buildings it is past are marked learned. Old `pf10-told` / `pf13-intro`
   flags are carried over once, then deleted.
+
+## Defect found while testing: Workbench never placed on a full board
+
+A learner run filled the board before the Toy Workshop finished. The Workbench (and in some
+seeds the Toy Press) never landed, so a robot could never be assembled. This bug existed in
+v0.14. `ensureFixtures` (core, run after every action) now places a missing press or bench
+at the first free cell. The board shows it with a "Workbench!" / "Toy Press!" burst. A
+regression test in `tests/pf15-coach.test.mjs` covers it.
+
+## Results (scripts only, no human test)
+
+**No human playtest was done for v0.15.** These numbers come from scripts. They show that
+the flow is not blocked, not that it is fun or understood.
+
+- `tests/pf15-coach.test.mjs`: journeys for 3 seeds through to the Warehouse. Every shown lesson
+  is learned. Merge comes first and build comes before truck. Random play never
+  produces a broken card.
+- `tests/pf5-browser.cjs` covers iPhone 13 touch, 320×568, desktop mouse and the offline file.
+  It checks the card, its highlights, that the card never covers its own target, that taps pass
+  through, confirmations, the guide, migration, the skip button and that restart resets everything.
+- `tools/pf15-learner.cjs` plays the real UI on an iPhone 13. It uses only visible cues
+  (wants, ready bubbles, pips, goal icons) and only for mechanics whose card it has seen.
+
+| | follow (seed 21) | alone (seed 4) |
+|---|---|---|
+| Toy Workshop | move 58 | move 13 |
+| Workbench | move 65 | move 13 |
+| First robot | move 77 | move 69 |
+| Power Station | move 91 | move 34 |
+| Robot Line | move 161 | move 160 |
+| Machine Shop | move 224 | move 185 |
+| Warehouse | move 266 | move 378 |
+| Moves following highlights / own | 10 / 574 | 0 / 631 |
+| Longest idle stretch | 5 checks | 5 checks |
+
+In the "follow" run, the learner follows highlights only until the first robot. After that it
+plays alone for about 570 moves, through the Power Station and the advanced machines, without
+getting stuck. Neither run reached the Rocket Tower within 10 minutes. Wall-clock minutes
+from the container were unreliable, so move counts are reported instead.
+
+## Known weaknesses
+
+- Cards sit over the top or bottom board rows, so they can briefly hide non-target cells.
+- The guide's text is dense on a 320px-wide screen.
+- The one-time upgrade-info toast can appear right after the upgrade lesson's confirmation.
+- The snooze rule (hide after 8 moves, skip after 2 snoozes) is a guess. It needs tuning
+  with real players.
+- Scripted learners cannot show whether people understand *why* something matters. A short human
+  session (first 10 minutes, think-aloud) is the next step.
