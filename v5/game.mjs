@@ -7,6 +7,7 @@ import * as T from './task.mjs';
 import * as G from './guide.mjs';
 import { ASPECT, ANCHORS } from './factory-anchors.mjs';
 import { FIT } from './item-fit.mjs';
+import { BOXES } from './factory-boxes.mjs';
 import { sfx, unlockAudio, setMuted, setMusic, musicPlaying, buzz, setHaptics } from './audio.mjs';
 import { createTelemetry } from './telemetry.mjs';
 
@@ -54,7 +55,7 @@ function apply(r) {
   if (sw) { tel.count('autoSwap'); setTimeout(() => { if (!delivering) syncVehicles(); const n = state.orders.find(o => o.slot === sw.slot); if (n) toast(`<img src="${ART(n.needs[0].c + n.needs[0].t)}" alt=""><span><small>${n.buyer ? 'A BUYER ARRIVED' : 'NEW TRUCK'}</small>${n.buyer ? 'It buys a part you already have' : 'A job you can do right now'}</span>`, 2600); }, 450); }
 }
 const an = w => (/^[aeiou]/i.test(w) ? 'an ' : 'a ') + w;
-const artOf = x => !x ? '' : x.k === 'gen' ? ART('gen-' + x.g + (x.lv >= 2 ? Math.min(4, x.lv) : '')) : x.k === 'mach' ? ART(state.powered ? 'mach-press2' : 'mach-press') : x.k === 'bench' ? ART('mach-bench') : x.k === 'tool' ? ART('mach-' + x.tool)
+const artOf = x => !x || x.k === 'lock' ? '' : x.k === 'gen' ? ART('gen-' + x.g + (x.lv >= 2 ? Math.min(4, x.lv) : '')) : x.k === 'mach' ? ART(state.powered ? 'mach-press2' : 'mach-press') : x.k === 'bench' ? ART('mach-bench') : x.k === 'tool' ? ART('mach-' + x.tool)
   : x.k === 'box' ? boxArt(x) : x.k === 'gift' ? ART('mach-gift') : ART(x.c + x.t);
 // every board sprite is scaled and centred so parts read at an even size (tools/item-fit.py)
 const FIT_URL = new Map(Object.entries(FIT).map(([k, v]) => [ART(k), v]));
@@ -77,39 +78,48 @@ for (let i = 0; i < C.N; i++) {
   const d = document.createElement('div'); const [r, c] = C.rc(i);
   d.className = 'cell' + ((r + c) % 2 ? ' alt' : ''); d.dataset.i = i; grid.appendChild(d); cells.push(d);
 }
+// v0.19: the street is filmed by a camera. It frames the lot being built (close while the
+// floor is small, pulling back as the hall grows) and pans to the next lot after each building.
+let camFx = null; // the x (in % of the street) the camera centres on; null: the next lot
+function camFocus() { if (camFx != null) return camFx; const p = C.nextProject(state); const a = p && ANCHORS['site-' + sid(p)]; return a ? a[0] : 50; }
 function layout() {
   const H = app.clientHeight, W = app.clientWidth, short = H < 700;
   app.classList.toggle('short', short);
-  // v0.12 one world, top to bottom: sky, the factory street, the loading dock with the
-  // order tickets, the factory floor (the board), the console. The board takes all the
-  // room it can; the street keeps its road and loses only sky and chimney tops on short phones.
-  const gap = short ? 2 : 3, pad = short ? 5 : 7, side = 5, edge = 7;
+  // one world, top to bottom: the factory street, the loading dock with the order tickets,
+  // the factory floor (the board: only its open part, as big as it fits), the console.
+  const gap = short ? 3 : 4, pad = short ? 8 : 10, side = 6, edge = 8;
   const navH = document.querySelector('.dock').offsetHeight || 54;
   sizeRail(W, short);
   const railH = $('rail').offsetHeight || 58;
   const streetH = W / ASPECT, tuck = Math.round(streetH * 0.07); // the dock lip covers the far curb
   $('rail').style.marginTop = -tuck + 'px';
-  // the street wants nearly all of its height; it gives some back only to keep parts at least 40px
-  const cellW = (W - 2 * side - 2 * pad - 6 * gap) / 7;
-  const cellFor = world => (H - world - (railH - tuck) - navH - 2 * pad - 8 * gap - edge) / 9;
-  const want = Math.round(streetH * 0.93), floor = Math.round(streetH * 0.7);
-  let cell = Math.min(cellW, cellFor(want), 64);
+  const f = C.floorBox(state), cols = f.c1 - f.c0 + 1, rows = f.r1 - f.r0 + 1;
+  cells.forEach((d, i) => { const [r, c] = C.rc(i); d.classList.toggle('off', r < f.r0 || r > f.r1 || c < f.c0 || c > f.c1); });
+  grid.style.setProperty('--cols', cols);
+  const cellW = (W - 2 * side - 2 * pad - (cols - 1) * gap) / cols;
+  const guideH = $('guide').offsetHeight || 48;
+  const cellFor = world => (H - world - (railH - tuck) - navH - guideH - 2 * pad - (rows - 1) * gap - edge) / rows;
+  // the street keeps at least a good look at the lot; the floor gets the rest (parts at least 40px)
+  const want = Math.round(Math.max(streetH * 0.93, H * (short ? 0.3 : 0.33))), floor = Math.round(streetH * 0.7);
+  let cell = Math.min(cellW, cellFor(want), 68);
   if (cell < 40) cell = Math.min(cellW, 40, cellFor(floor));
   cell = Math.floor(cell);
-  const minWorld = floor;
   grid.style.setProperty('--cell', cell + 'px'); grid.style.setProperty('--gap', gap + 'px'); grid.style.setProperty('--pad', pad + 'px');
-  const boardH = 9 * cell + 8 * gap + 2 * pad + edge;
-  const worldH = Math.max(minWorld, Math.floor(H - boardH - (railH - tuck) - navH));
+  const boardH = rows * cell + (rows - 1) * gap + 2 * pad + edge;
+  const worldH = Math.max(floor, Math.floor(H - boardH - (railH - tuck) - navH - guideH));
   app.style.setProperty('--worldH', worldH + 'px');
   // peek: the street band grows over the board for a closer look at the factory and its robots
   const peekH = peeking ? Math.round(Math.max(worldH * 1.55, H * 0.52)) : worldH;
   $('world').style.height = peekH + 'px'; $('world').style.marginBottom = worldH - peekH + 'px'; app.style.setProperty('--peekH', peekH + 'px');
-  // tall phones: the street grows into the spare sky (its ends crop a little); peeking zooms on the pavement
-  const sky = short ? 30 : 46;
-  const stageW = peeking ? Math.min(W * 1.7, (peekH - 6) * ASPECT) : Math.min(W * 1.3, Math.max(W, (worldH - sky) * ASPECT)), stageH = stageW / ASPECT;
+  // the camera: the street is a little taller than the band (the sky crops), never narrower than the screen
+  // the camera crops the curb and the sky, never the top of the building it is looking at
+  const p = C.nextProject(state), box = p && BOXES['bld-' + sid(p)], CURB = 0.05, topOk = box ? Math.max(0.02, box[1] / 100 - 0.02) : 0.1;
+  const tall = Math.min(1.35, 1 / (1 - CURB - topOk));
+  const stageW = peeking ? Math.min(W * 2, (peekH - 6) * ASPECT) : Math.max(W, Math.min(W * 1.7, worldH * tall * ASPECT)), stageH = stageW / ASPECT;
+  const fx = peeking && peekAt != null ? peekAt : camFocus();
   stage.style.width = stageW + 'px'; stage.style.height = stageH + 'px';
-  stage.style.top = peekH - stageH + 'px';
-  const left = peeking && peekAt != null ? Math.min(0, Math.max(W - stageW, W / 2 - stageW * peekAt / 100)) : (W - stageW) / 2; stage.style.left = left + 'px'; stage.style.transform = 'none';
+  stage.style.top = peekH - stageH * (peeking ? 1 : 1 - CURB) + 'px';
+  const left = Math.min(0, Math.max(W - stageW, W / 2 - stageW * fx / 100)); stage.style.left = left + 'px'; stage.style.transform = 'none';
   // each truck parks right above its ticket on the dock
   if (!peeking) for (const [slot, s] of Object.entries(SLOT)) {
     const el = $('rail').querySelector(`.slot[data-slot="${slot}"]`); if (!el) continue;
@@ -137,7 +147,7 @@ function setArt(i, key, cls) {
   if (cls) { img.classList.remove('born', 'land', 'squash', 'pop'); void img.offsetWidth; img.classList.add(cls); }
 }
 function renderCell(i, cls) {
-  const x = state.cells[i], d = cells[i];
+  const x0 = state.cells[i], d = cells[i], x = x0?.k === 'lock' ? null : x0; d.classList.toggle('lock', x0?.k === 'lock');
   for (const k of ['item', 'gen', 'box', 'mach', 'gift', 'iron', 'gold', 'spent', 'bench', 'tool', 't5', 't6', 't7']) d.classList.remove(k);
   // high levels are alive: they breathe, shine and (at the top) sparkle
   if (x?.k === 'item' && x.t >= 5) d.classList.add('t' + x.t);
@@ -263,12 +273,22 @@ function layer(name, on) {
   return im;
 }
 // later buildings in the list sit in front (the art was drawn back to front)
-const ORDER = ['base', ...C.PROJECTS.flatMap(p => ['plot-' + p.id, 'frame-' + p.id, 'bld-' + p.id]), 'front'];
+const ORDER = ['base', ...C.PROJECTS.flatMap(p => ['plot-' + p.id, 'bld-' + p.id, 'frame-' + p.id]), 'front'];
+// how much of the building stands: the parts delivered so far (a little of the ground floor from the first one)
+function riseClip(id) {
+  const con = C.contract(state), k = con.length ? con.filter(n => n.done).length / con.length : 0, [, t, , b] = BOXES['bld-' + id] || [0, 0, 0, 100];
+  return `inset(${(b - (b - t) * Math.max(0.12, Math.min(1, k * 0.92))).toFixed(2)}% 0 0 0)`;
+}
 function sortLayers() { [...layers.values()].sort((a, b) => ORDER.indexOf(a.dataset.layer) - ORDER.indexOf(b.dataset.layer)).forEach(im => $('layers').appendChild(im)); }
 function renderIsland() {
   layer('base', true); layer('front', true);
   const next = C.nextProject(state);
-  for (const p of C.PROJECTS) { layer('bld-' + p.id, state.built.includes(p.id)); layer('plot-' + p.id, next?.id === p.id && !state.framed); layer('frame-' + p.id, next?.id === p.id && state.framed); }
+  for (const p of C.PROJECTS) {
+    const cur = next?.id === p.id, up = cur && state.framed;
+    const b = layer('bld-' + p.id, state.built.includes(p.id) || up); layer('plot-' + p.id, cur && !state.framed); layer('frame-' + p.id, up);
+    // v0.19: the building rises inside its scaffolding, part by part, where it stands
+    if (b) { if (up) { b.classList.add('rising'); b.style.clipPath = riseClip(p.id); } else if (!b.classList.contains('rising') || state.built.includes(p.id)) b.style.clipPath = ''; }
+  }
   renderLife(); renderBots();
   renderSign();
 }
@@ -331,7 +351,7 @@ function renderGoal(p) {
   g.querySelector('.gbar i').style.transform = `scaleX(${done / con.length})`;
   const sk = T.objective(state, T.siteKey(state)), sst = sk ? T.status(state, sk) : [];
   // v0.18: the parts are always shown (inspect: tap the chip); when some can go in, a separate button delivers them
-  const html = con.map((n, k) => `<i class="need${n.done ? ' done' : sst[k] === 'ready' || sst[k] === 'stored' ? ' have' : ''}"><img src="${ART(n.c + n.t)}" alt=""></i>`).join('') + (ready ? `<em class="go">${done + take.length >= con.length ? 'Finish' : 'Deliver'}</em>` : '');
+  const html = `<span class="gname">${p.name}</span>` + con.map((n, k) => `<i class="need${n.done ? ' done' : sst[k] === 'ready' || sst[k] === 'stored' ? ' have' : ''}"><img src="${ART(n.c + n.t)}" alt=""></i>`).join('') + (ready ? `<em class="go">${done + take.length >= con.length ? 'Finish' : 'Deliver'}</em>` : '');
   const b = g.querySelector('b'); if (b.dataset.h !== html) { b.innerHTML = html; b.dataset.h = html; }
   g.classList.toggle('ready', ready); g.classList.toggle('framed', state.framed); g.classList.add('plan');
   g.setAttribute('aria-label', `${p.name}: needs ${con.filter(n => !n.done).map(n => C.itemName(n.c, n.t)).join(', ')}${ready ? '. Deliver button: put the ready parts in' : ''}. Tap to see how to make them`);
@@ -346,7 +366,7 @@ function dodgeSign() {
   // (with room for its idle bob)
   if (r.top < a.top + 6) { signEl.style.marginTop = a.top + 6 - r.top + 'px'; r = signEl.getBoundingClientRect(); }
   // never on the level, the coin pill or the goal chip: drop just below them (v0.14: the pin is the opening's first target)
-  for (const h of [$('lvl'), $('coinPill'), $('goal')].filter(e => e && !e.hidden).map(e => e.getBoundingClientRect()).filter(h => h.width)) if (r.left < h.right && r.right > h.left && r.top < h.bottom + 2) { signEl.style.marginTop = (parseFloat(signEl.style.marginTop) || 0) + h.bottom + 3 - r.top + 'px'; r = signEl.getBoundingClientRect(); }
+  for (const h of [$('lvl'), $('coinPill')].filter(e => e && !e.hidden).map(e => e.getBoundingClientRect()).filter(h => h.width)) if (r.left < h.right && r.right > h.left && r.top < h.bottom + 2) { signEl.style.marginTop = (parseFloat(signEl.style.marginTop) || 0) + h.bottom + 3 - r.top + 'px'; r = signEl.getBoundingClientRect(); }
   const hits = [...document.querySelectorAll('.bubble')].map(b => b.getBoundingClientRect()).filter(b => b.right > r.left - 4 && b.left < r.right + 4 && b.bottom > r.top - 4 && b.top < r.bottom + 4);
   if (!hits.length) return;
   const left = Math.min(...hits.map(b => b.left)), right = Math.max(...hits.map(b => b.right));
@@ -1189,8 +1209,10 @@ async function finishBuild(p, r) {
   const site = stagePoint('site-' + p.id), top = stagePoint(p.id + '-top');
   dust(site, 9);
   await wait(500); dust(site, 7); await wait(450);
-  layer('plot-' + p.id, false); layer('frame-' + p.id, false);
+  layer('plot-' + p.id, false);
   const im = layer('bld-' + p.id, true);
+  if (!reduced && im.classList.contains('rising')) { im.style.clipPath = 'inset(0% 0 0 0)'; sfx('frame'); await wait(800); dust(site, 8); }
+  im.classList.remove('rising'); im.style.clipPath = ''; layer('frame-' + p.id, false);
   if (!reduced) { const [ox, oy] = ANCHORS['site-' + p.id]; im.style.transformOrigin = `${ox}% ${oy}%`; im.animate([{ transform: 'translateY(-14%) scale(1, 1.1)', opacity: 0 }, { transform: 'translateY(0) scale(1.06, .9)', opacity: 1, offset: 0.55 }, { transform: 'scale(.97, 1.04)', offset: 0.78 }, { transform: 'none' }], { duration: 650, easing: 'cubic-bezier(.3,0,.4,1)' }); }
   await wait(380); dust(site, 12); shakeScreen(3); confetti(top.x, top.y, 28);
   renderLife();
@@ -1199,12 +1221,13 @@ async function finishBuild(p, r) {
   // back to the board before the new machines fly onto it
   if (peeking) { peek(false); await wait(reduced ? 0 : 360); }
   for (const e of r.events) {
+    if (e.type === 'floor') await growFloor(e);
     if (e.type === 'placed' && e.why !== 'sawmill') { const to = cellPt(e.at); await flyImg(artOf(e.x), top, to, { size: to.w * 1.3, dur: 700, arc: -120, scaleTo: 0.8 }); renderCell(e.at, 'land'); burst(e.at, 3, e.x.c || 'gear', 0.8); sfx('click'); await wait(120); }
     if (e.type === 'powered') { renderCell(e.at, 'born'); burst(e.at, 5, 'power'); sfx('upgrade'); await wait(200); }
     if (e.type === 'upgraded') { renderCell(e.at, 'born'); burst(e.at, 4, 'gear'); sfx('upgrade'); await wait(160); }
     if (e.type === 'benchArrived') { renderCell(e.at, 'born'); burst(e.at, 5, 'power'); sfx('clamp'); tel.moment('benchArrived', { firstBot: state.firstBot }); }
   }
-  renderBoard();
+  renderBoard(); layout(); // the camera moves on to the next lot
   await syncVehicles();
   building = false;
   if (p.id === 'toyshop' && !coachOn()) setTimeout(pressTip, 400);
@@ -1213,6 +1236,18 @@ async function finishBuild(p, r) {
   if (r.events.some(e => e.type === 'choose')) setTimeout(askFocus, 600);
   if (r.events.some(e => e.type === 'benchArrived') && !coachOn()) setTimeout(() => openBlueprint(true), 900);
   renderIsland(); idle();
+}
+// v0.19: a building clears more of the hall: the bench grows, new wells open one after another
+async function growFloor(e) {
+  layout(); renderBoard();
+  if (reduced) return;
+  const g = grid.getBoundingClientRect(), a = appRect();
+  e.opened.forEach((i, n) => { const d = cells[i]; d.classList.remove('opened'); d.style.animationDelay = Math.min(600, n * 18) + 'ms'; void d.offsetWidth; d.classList.add('opened'); setTimeout(() => { d.classList.remove('opened'); d.style.animationDelay = ''; }, 1300); });
+  sfx('upgrade'); buzz('build');
+  const t = document.createElement('div'); t.className = 'floorTag'; t.innerHTML = `The hall grows!<small>${C.floorBox(state).c1 - C.floorBox(state).c0 + 1} x ${C.floorBox(state).r1 - C.floorBox(state).r0 + 1} floor</small>`;
+  t.style.top = g.top - a.top + g.height / 2 + 'px'; fx.appendChild(t);
+  t.animate([{ transform: 'translate(-50%,-50%) scale(.4) rotate(-6deg)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1.08) rotate(-3deg)', opacity: 1, offset: 0.25 }, { transform: 'translate(-50%,-50%) scale(1) rotate(-3deg)', opacity: 1, offset: 0.8 }, { transform: 'translate(-50%,-70%) scale(.9) rotate(-3deg)', opacity: 0 }], { duration: 1700, easing: 'ease-out' }).onfinish = () => t.remove();
+  await wait(700);
 }
 // Step one of a building: the crew pours a slab and raises scaffolding, then leaves a gift.
 async function doFrame(p, r, more = false) {
@@ -1546,13 +1581,10 @@ function markTargets() {
   if (coachCard && ['lesson', 'help', 'note', 'task'].includes(coachCard.mode)) for (const [e, k] of targetEls()) e.classList.add(k);
 }
 // over the top rows of the board, or the bottom rows when the lesson's parts are up there
+// v0.19: guidance always sits in the guide strip under the bench (over the next-building line), never on the parts
 function placeCoach() {
   if (!coachEl || !coachCard) return;
-  const g = grid.getBoundingClientRect(), a = appRect(), h = coachEl.offsetHeight || 70;
-  const rs = targetEls().filter(([e]) => e.classList.contains('cell')).map(([e]) => e.getBoundingClientRect());
-  const top = g.top - a.top + 2, bottom = g.bottom - a.top - h - 2;
-  const hits = y => rs.some(r => r.top - a.top < y + h + 4 && r.bottom - a.top > y - 4);
-  coachEl.style.top = (!hits(top) ? top : !hits(bottom) ? bottom : top) + 'px';
+  const g = $('guide'); coachEl.style.top = g.offsetTop + 'px'; coachEl.style.height = g.offsetHeight + 'px';
 }
 function coachHand() {
   const c = coachCard; if (!c?.live || reduced) return;
@@ -2077,7 +2109,8 @@ coachEl.addEventListener('pointerdown', e => {
   hideCoach(); coachUntil = performance.now() + 1500;
 });
 layout(); renderIsland(); renderBoard(); renderHud(); syncVehicles(false); idle();
-intro(); setInterval(coachTick, 700); setTimeout(coachTick, 300);
+// v0.19: no opening card. The factory is already working when the game opens (the goal lives under ? > The goal).
+setInterval(coachTick, 700); setTimeout(coachTick, 300);
 // the first layout lands without the peek transition (the board must not slide in on load)
 requestAnimationFrame(() => requestAnimationFrame(() => app.classList.add('settled')));
 if (state.choice === 'perk') setTimeout(openPerks, 900); else if (state.choice) setTimeout(askFocus, 800);

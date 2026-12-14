@@ -1,0 +1,153 @@
+/* ================================================================ v0.19 rebuild: one look
+   A walnut workbench under a living street. Parts sit big in round wells pressed into the
+   wood; machines stand on marigold pads. Every piece of interface is paper with an ink
+   outline and a hard shadow: flat colour, no gloss, no gradients on the chrome.
+   (Loaded after game.css: it replaces the look, not the layout logic.) */
+:root {
+  --ink: #1e2430; --ink2: #3b4352; --paper: #f8f0de; --paper2: #efe2c6; --line: 2.5px;
+  --walnut: #6a4428; --walnutL: #7d5232; --walnutD: #4a2e19; --well: #2b1b0f; --wellL: #3a2616;
+  --mari: #f4b73a; --mariD: #c98a1a; --teal: #1f9e94; --tealD: #157269; --coral: #ef5b3f; --ok: #3aa356; --sky: #a9dcf0;
+  --hard: 3px 3px 0 var(--ink);
+}
+body { background: #151a22; color: var(--ink); }
+.app { background: var(--walnutD); box-shadow: 0 0 0 2px #000, 0 0 60px rgba(0,0,0,.55); }
+
+/* ---- the street: sky, then the dock strip (paper with an ink rule) */
+.world { background: var(--sky); }
+.world::after { display: none; }
+.stage { transition: left .9s cubic-bezier(.45,0,.2,1), width .9s cubic-bezier(.45,0,.2,1), height .9s cubic-bezier(.45,0,.2,1), top .9s cubic-bezier(.45,0,.2,1); }
+body.reduced .stage { transition: none; }
+.cloud { background: #fff; filter: none; opacity: .9; }
+.layer.rising { transition: clip-path .9s cubic-bezier(.3,0,.2,1); }
+.riseLine { position: absolute; height: 0; border-top: 3px dashed rgba(255,255,255,.9); transform: translateY(-1px); pointer-events: none; z-index: 2; filter: drop-shadow(0 1px 0 rgba(30,36,48,.5)); transition: top .9s cubic-bezier(.3,0,.2,1); }
+
+.rail { background: var(--paper); box-shadow: inset 0 var(--line) 0 var(--ink), inset 0 calc(-1 * var(--line)) 0 var(--ink); padding: 10px 7px 9px; }
+.rail .slot::before, .rail .slot::after { display: none; }
+.rail .bubble { border-radius: 10px; background: #fff; border: var(--line) solid var(--ink); border-top-width: var(--line); box-shadow: var(--hard); padding: 0 6px; }
+.rail .bubble .need:not(.have) img { opacity: 1; }
+.rail .bubble .need.have::after { background-color: var(--ok); border: 2px solid var(--ink); }
+.rail .bubble .reward { background: var(--ink); color: var(--mari); border-radius: 8px; box-shadow: none; }
+.rail .bubble.ready { background: #e9f7df; box-shadow: var(--hard), 0 0 0 3px var(--ok); animation: readyR 1.2s ease-in-out infinite; }
+.rail .bubble.ready .reward { background: var(--ok); color: #fff; }
+.rail .bubble.vip { background: #fff4d2; box-shadow: var(--hard); }
+.rail .bubble.hot { box-shadow: var(--hard), 0 0 0 3px var(--mari); }
+.rail .bubble .ribbon { border: 2px solid var(--ink); box-shadow: none; }
+.rail .bubble .swapBtn { border: 2px solid var(--ink); box-shadow: none; }
+
+/* ---- the workbench */
+.tray { background: var(--walnut); box-shadow: inset 0 6px 0 var(--walnutL), inset 0 9px 10px rgba(0,0,0,.35); padding: 12px 0 6px; align-items: center; }
+.tray::before { display: none; }
+.tray::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .5;
+  background: repeating-linear-gradient(90deg, transparent 0 46px, rgba(0,0,0,.08) 46px 48px, transparent 48px 97px, rgba(255,255,255,.04) 97px 98px); }
+.grid, .app.short .grid { grid-template-columns: repeat(var(--cols, 7), var(--cell)); background: none; box-shadow: none; border-radius: 0; position: relative; z-index: 1; }
+.cell.off { display: none; }
+/* a round well pressed into the wood */
+.cell, .cell.alt, .cell.box, .cell.iron, .cell.gift { border-radius: 50%; background: var(--wellL); outline: 0;
+  box-shadow: inset 0 calc(var(--cell) * .07) calc(var(--cell) * .1) rgba(0,0,0,.55), 0 1px 0 rgba(255,255,255,.14); }
+.cell.alt { background: var(--wellL); }
+.pc { inset: -11%; width: 122%; height: 122%; filter: drop-shadow(0 calc(var(--cell) * .06) calc(var(--cell) * .03) rgba(0,0,0,.45)); }
+.cell.box .pc { transform: scale(.86); filter: saturate(.6) brightness(.9) drop-shadow(0 3px 2px rgba(0,0,0,.4)); opacity: 1; }
+/* machines stand on marigold pads (the press coral, the bench teal), ink-outlined like everything you touch */
+.cell.gen, .cell.mach, .cell.bench { border-radius: 26%; outline: 0; background: var(--mari);
+  box-shadow: inset 0 0 0 var(--line) var(--ink), 0 calc(var(--cell) * .07) 0 var(--ink); }
+.cell.mach { background: var(--coral); }
+.cell.bench { background: var(--teal); }
+.cell.gen.empty { background: #b7a27c; }
+.cell.gen.empty.fillWant { background: var(--mari); }
+.cell.gen .pc, .cell.mach .pc { inset: -18%; width: 136%; height: 136%; top: -26%; filter: drop-shadow(0 3px 1px rgba(30,36,48,.45)); }
+.cell.gen .lvMark { display: none; }
+.cell.gen .hop { bottom: -7px; height: 14px; border: 2px solid var(--ink); background: var(--paper); box-shadow: none; color: var(--ink); }
+.cell.gen .hop.pips i { background: #d8cbb0; box-shadow: none; }
+.cell.gen .hop.pips i.on { background: var(--ok); box-shadow: none; }
+.cell.gen .hop i.half { background: linear-gradient(90deg, var(--mari) 50%, #d8cbb0 50%); }
+.cell.gen.empty .hop { background: var(--paper); color: var(--ink); }
+.cell.gen.empty.fillWant .hop { background: #fff; color: var(--ink); }
+.cell.gen.free .hop { background: var(--ok); color: #fff; }
+.cell.gen .upg { border: 2px solid var(--ink); background: var(--paper); box-shadow: none; }
+.slots i { border: 2px solid var(--ink); background: var(--paper); }
+.slots i.on { border-color: var(--ink); background: #d8f1cf; }
+/* selection and help glow in marigold light, as if a lamp swung over the bench */
+.cell.sel { box-shadow: inset 0 calc(var(--cell) * .07) calc(var(--cell) * .1) rgba(0,0,0,.55), 0 0 0 3px var(--mari), 0 0 18px 4px rgba(244,183,58,.55); }
+.cell.can { background: #4a3a1e; box-shadow: inset 0 0 0 3px var(--ok), 0 0 16px 4px rgba(90,220,110,.45); }
+.cell.pair { box-shadow: inset 0 calc(var(--cell) * .07) calc(var(--cell) * .1) rgba(0,0,0,.55), 0 0 0 2px rgba(90,220,110,.8); }
+.cell.lift { outline: 0; }
+.cell.lift .pc { opacity: .22; }
+.cell.want::after { background-color: var(--ok); border: 2px solid var(--ink); }
+.cell.t5, .cell.t6, .cell.t7, .cell.gold { overflow: visible; }
+.cell.t7 { background: #4a2d3e; }
+.cell.gold { background: #5a4214; }
+/* the floor grows: new wells are uncovered one after another */
+.cell.opened { animation: wellOpen .55s cubic-bezier(.2,1.4,.4,1) backwards; }
+@keyframes wellOpen { 0% { transform: scale(.2); opacity: 0; } 100% { transform: none; opacity: 1; } }
+
+/* ---- HUD: paper chips with an ink outline */
+.lvl b { background: var(--mari); color: var(--ink); border: var(--line) solid var(--ink); box-shadow: var(--hard); text-shadow: none; font-weight: 800; }
+.xp { background: var(--paper); border: var(--line) solid var(--ink); box-shadow: var(--hard); }
+.xp i { background: var(--ok); }
+.coins { background: var(--paper); color: var(--ink); border: var(--line) solid var(--ink); box-shadow: var(--hard); }
+.coins img { filter: none; }
+.goal { background: var(--paper); color: var(--ink); border: var(--line) solid var(--ink); box-shadow: var(--hard); }
+.goal .gbar { background: var(--paper2); }
+.goal .gbar i { background: var(--ok); }
+.goal .go { background: var(--ok); color: #fff; border: 2px solid var(--ink); }
+.site { background: conic-gradient(var(--ok) calc(var(--k, 0) * 360deg), var(--paper) 0); box-shadow: 0 0 0 var(--line) var(--ink), var(--hard); }
+.site > img { background: #fff; }
+.site.ready { background: var(--ok); box-shadow: 0 0 0 var(--line) var(--ink), var(--hard), 0 0 0 7px rgba(255,255,255,.6); }
+
+/* ---- the console: an ink bar, paper buttons */
+.dock { background: var(--ink); box-shadow: 0 -3px 0 #000; }
+.round, .bin { background: var(--ink2); color: var(--paper); box-shadow: none; border-radius: 12px; }
+.bin { color: #ffb8a6; }
+.bin.hot { background: var(--coral); color: #fff; }
+.mascot::before { background: radial-gradient(ellipse, var(--mari) 58%, var(--ink) 60%, rgba(0,0,0,0) 64%); }
+
+/* ---- toasts, banners, cards, sheets: paper, ink, hard shadow */
+.toast { background: var(--paper); color: var(--ink); border: var(--line) solid var(--ink); border-radius: 12px; box-shadow: var(--hard); }
+.toast small { color: var(--tealD); }
+.banner { background: var(--paper); border: 3px solid var(--ink); box-shadow: 5px 5px 0 var(--ink); }
+.banner span { color: var(--tealD); }
+.coach { background: var(--paper); border: var(--line) solid var(--ink) !important; box-shadow: var(--hard) !important; }
+.bookSheet .sheet, .sheet { background: var(--paper); border: 3px solid var(--ink); box-shadow: 6px 6px 0 var(--ink); }
+.plus { -webkit-text-stroke: 0; color: #fff; text-shadow: 0 2px 0 var(--ink), 2px 0 0 var(--ink), -2px 0 0 var(--ink), 0 -2px 0 var(--ink), 2px 2px 0 var(--ink), -2px 2px 0 var(--ink); }
+.plus.gift, .plus.newItem { background: var(--paper); color: var(--ink); border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); text-shadow: none; padding: 1px 8px; border-radius: 9px; }
+
+/* ---- the merge: a light flash and a ring of paper confetti */
+.mflash { position: absolute; z-index: 29; pointer-events: none; border-radius: 50%; transform: translate(-50%, -50%); background: radial-gradient(circle, #fffbe6 0 30%, rgba(255,240,170,.75) 45%, rgba(255,230,150,0) 70%); }
+.mring { position: absolute; z-index: 29; pointer-events: none; border-radius: 50%; transform: translate(-50%, -50%); border: 4px solid #fff3c2; }
+.mname { position: absolute; z-index: 31; pointer-events: none; transform: translate(-50%, -50%); white-space: nowrap; background: var(--paper); color: var(--ink); border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); border-radius: 9px; padding: 0 8px; font-weight: 800; font-size: 13px; line-height: 20px; }
+.floorTag { position: absolute; z-index: 31; left: 50%; transform: translate(-50%, -50%); pointer-events: none; white-space: nowrap; background: var(--mari); color: var(--ink); border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); border-radius: 12px; padding: 2px 14px; font-weight: 800; font-size: 19px; }
+.floorTag small { display: block; font-size: 12px; font-weight: 700; margin-top: -4px; text-align: center; }
+
+/* ---- the guide strip: the next building (and how close it is) under the bench; any guidance covers
+   exactly this strip, so nothing ever sits on the parts */
+.guide { flex: none; position: relative; z-index: 4; height: 50px; padding: 5px 8px; background: var(--walnutD); box-shadow: inset 0 3px 0 rgba(0,0,0,.25); }
+.app.short .guide { height: 46px; }
+.guide .goal, .guide .goal.ready, .guide .goal.tut { width: 100%; height: 100%; border-radius: 12px; padding: 0 8px 0 4px; gap: 6px; justify-content: flex-start;
+  background: var(--paper); color: var(--ink); border: var(--line) solid var(--ink); box-shadow: none; animation: none; }
+.guide .goal img { width: 38px; height: 38px; margin: -2px 0; flex: none; filter: none; }
+.guide .goal b { flex: 1; min-width: 0; display: flex; align-items: center; gap: 3px; padding: 0; font-size: 14px; }
+.guide .goal .gname { font-weight: 800; font-size: 14px; margin-right: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.guide .goal b .need, .guide .goal b .need img { width: 30px; height: 30px; }
+.guide .goal b .need { border-radius: 8px; background: var(--paper2); }
+.guide .goal .gbar { left: 48px; right: 10px; bottom: 4px; height: 4px; border-radius: 2px; background: var(--paper2); }
+.guide .goal .go { margin-left: 6px; padding: 5px 12px 4px; border-radius: 9px; background: var(--ok); color: #fff; border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); font: 800 14px/1 "Baloo 2", system-ui, sans-serif; animation: goalPulse 1.4s ease-in-out infinite; }
+.guide .goal.ready { background: #e9f7df; }
+
+/* guidance: one compact line in the strip (picture, words, close) */
+.coach, .coach.m-task { left: 8px; right: 8px; bottom: auto; margin: 5px 0; height: auto !important; max-height: 40px; min-height: 40px; box-sizing: border-box; transform: none;
+  display: flex; flex-direction: row; align-items: center; gap: 6px; padding: 2px 4px 2px 6px; border-radius: 12px; background: #fff !important; }
+.app.short .coach { min-height: 36px; max-height: 36px; }
+.coach .demo, .coach .tline { flex: none; display: flex; align-items: center; padding: 0 3px; border-radius: 8px; background: var(--paper2); box-shadow: none; max-width: 46%; overflow: hidden; }
+.coach .demo img, .coach .tline img { width: 26px !important; height: 26px !important; }
+.coach .tline .tn { width: 28px; height: 28px; }
+.coach .tline .tn s { display: none; }
+.coach .tline .tn u { font-size: 9px; }
+.coach .txt { flex: 1; min-width: 0; line-height: 1.05; }
+.coach .txt small { display: none; }
+.coach .txt b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.coach .txt span { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.coach .txt em { display: inline; }
+.coach.m-task .thead { display: contents; }
+.coach.m-task .thead small { display: none; }
+.coach .cskip, .coach.m-task .cskip { order: 9; flex: none; align-self: center; min-width: 30px; height: 28px; padding: 0 6px; border-radius: 8px; background: var(--paper2); color: var(--ink); font-size: 12px; }
+.coach.m-ok { background: #e9f7df !important; }

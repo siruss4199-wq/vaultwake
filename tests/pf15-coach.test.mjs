@@ -143,7 +143,7 @@ test('contextual help covers every tappable thing, and the guide covers every me
 
 test('a full board never loses the Workbench or the Toy Press: they land on the next free cell', () => {
   let s = C.createState({ seed: 21 });
-  s.cells = s.cells.map(x => x || { k: 'item', c: 'gear', t: 1 });
+  s.cells = s.cells.map(x => (x && x.k !== 'lock' ? x : { k: 'item', c: 'gear', t: 1 })); // v0.19: a full hall (no locked floor)
   s.cells[0] = { k: 'item', c: 'crate', t: 2 }; s.cells[1] = { k: 'item', c: 'gear', t: 3 };
   const r = C.build(s); assert.ok(r.ok); s = r.state;
   assert.ok(s.built.includes('toyshop')); assert.ok(!s.cells.some(x => x?.k === 'bench'), 'no room on the full board');
