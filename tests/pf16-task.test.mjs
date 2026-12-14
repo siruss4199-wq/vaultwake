@@ -59,7 +59,7 @@ test('recipes: the producer and every level to the goal; toys show the press rec
 test('following the guidance finishes every building to the Rocket Tower, with only legal moves', () => {
   for (const seed of [21, 4, 77, 1234]) {
     let s = C.createState({ seed }), steps = 0;
-    while (C.nextProject(s)) {
+    while (!s.built.includes('rocket')) {
       const key = T.firstTask(s)?.key || T.siteKey(s);
       const f = finish(s, key, 400); s = f.s; steps += f.steps;
     }

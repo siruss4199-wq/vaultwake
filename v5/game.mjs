@@ -270,6 +270,8 @@ function revealStage() {
 let signEl = null;
 // a few lots sit behind a parked truck: lift their sign clear of the order bubble
 const SIGN_NUDGE = {};
+// v0.17: a rocket launch uses the Rocket Tower's lot
+const sid = p => (p.n ? 'rocket' : p.id);
 function renderSign() {
   const p = C.nextProject(state); renderGoal(p); revealStage();
   if (!p) { signEl?.remove(); signEl = null; return; }
@@ -277,17 +279,17 @@ function renderSign() {
   if (!signEl || signEl.dataset.id !== p.id) {
     signEl?.remove();
     signEl = document.createElement('button'); signEl.type = 'button'; signEl.className = 'site'; signEl.dataset.id = p.id;
-    signEl.innerHTML = `<img src="${ART('icon-' + p.id)}" alt=""><span class="steps"><i></i><i></i></span><span class="bar"><i></i></span><span class="cost"><b></b></span><span class="go"></span>`;
+    signEl.innerHTML = `<img src="${ART(C.projectIcon(p))}" alt=""><span class="steps"><i></i><i></i></span><span class="bar"><i></i></span><span class="cost"><b></b></span><span class="go"></span>`;
     signEl.setAttribute('aria-label', `Build ${p.name}: ${p.does}`);
     signEl.onclick = e => { e.stopPropagation(); doBuild(); };
     $('signs').appendChild(signEl);
   }
   // once the frame is up, the sign rises above the scaffolding so the frame stays in view
-  const [x, y] = ANCHORS[(state.framed ? 'frame-' : 'site-') + p.id], [nx, ny] = SIGN_NUDGE[p.id] || [0, 0];
+  const [x, y] = ANCHORS[(state.framed ? 'frame-' : 'site-') + sid(p)], [nx, ny] = SIGN_NUDGE[sid(p)] || [0, 0];
   pos(signEl, [x + nx, Math.max(16, y + ny - (state.framed ? 4 : 0))]);
   signEl.style.display = '';
   // v0.13: the ring fills with delivered parts; the pin glows when a part on the board fits the site
-  const con = C.contract(state), done = con.filter(n => n.done).length, take = C.siteCells(state), k = done / con.length, ready = take.length > 0;
+  const con = C.contract(state), done = con.filter(n => n.done).length, take = [...C.siteCells(state), ...C.siteStore(state)], k = done / con.length, ready = take.length > 0;
   signEl.querySelector('.bar i').style.width = k * 100 + '%'; signEl.style.setProperty('--k', k);
   signEl.querySelector('.cost b').textContent = `${done}/${con.length}`;
   signEl.querySelector('.go').textContent = done + take.length >= con.length ? 'FINISH' : state.framed ? 'ADD' : 'START';
@@ -312,7 +314,7 @@ function lesson() {
   const s = state;
   const step = a => {
     if (!a) return null;
-    if (a.k === 'build') return { k: 'build', icon: ART('icon-' + C.nextProject(s).id), text: s.framed ? 'Tap the pin: finish the building' : 'Tap the pin: start building' };
+    if (a.k === 'build') return { k: 'build', icon: ART(C.projectIcon(C.nextProject(s))), text: s.framed ? 'Tap the pin: finish the building' : 'Tap the pin: start building' };
     if (a.k === 'merge') { const x = s.cells[a.pair[0]]; return { k: 'merge', icon: ART(x.c + (x.t + 1)), text: `Merge: ${an(C.itemName(x.c, x.t + 1))} for the site`, pair: a.pair }; }
     if (a.k === 'make') return { k: 'make', icon: artOf(s.cells[a.at]), text: `Tap the ${nameOf(s.cells[a.at])} for parts`, at: a.at };
     if (a.k === 'rescue' || a.k === 'refill') return { k: 'refill', icon: ART('world-coin'), text: `Tap the ${nameOf(s.cells[a.at])}: ${a.k === 'rescue' ? 'a free batch' : 'refill'}`, at: a.at };
@@ -342,9 +344,9 @@ function renderGoal(p) {
   }
   if (!p || building) { g.hidden = true; return; }
   g.hidden = false;
-  const im = g.querySelector('img'), src = ART('icon-' + p.id); if (im.dataset.k !== src) { im.src = src; im.dataset.k = src; }
+  const im = g.querySelector('img'), src = ART(C.projectIcon(p)); if (im.dataset.k !== src) { im.src = src; im.dataset.k = src; }
   // v0.13: the next building's contract, part by part (delivered parts are ticked off)
-  const con = C.contract(state), done = con.filter(n => n.done).length, take = C.siteCells(state), ready = take.length > 0;
+  const con = C.contract(state), done = con.filter(n => n.done).length, take = [...C.siteCells(state), ...C.siteStore(state)], ready = take.length > 0;
   g.querySelector('.gbar i').style.transform = `scaleX(${done / con.length})`;
   const sk = T.objective(state, T.siteKey(state)), sst = sk ? T.status(state, sk) : [];
   const html = ready ? (done + take.length >= con.length ? 'Finish' : 'Deliver') : con.map((n, k) => `<i class="need${n.done ? ' done' : sst[k] === 'ready' ? ' have' : ''}"><img src="${ART(n.c + n.t)}" alt=""></i>`).join('');
@@ -516,7 +518,7 @@ mascotEl.addEventListener('click', e => {
   if (C.bench(state) >= 0) openBlueprint(false); else toast(`<img src="${ART('bot-pup')}" alt=""><span>${ghostLine()}</span>`, 2400);
 });
 
-$('goal').addEventListener('click', e => { e.stopPropagation(); unlockAudio(); clearHint(); if (C.siteCells(state).length) return doBuild(); const k = T.siteKey(state); if (k) openTask(k); else openPlan(); });
+$('goal').addEventListener('click', e => { e.stopPropagation(); unlockAudio(); clearHint(); if (C.siteReady(state)) return doBuild(); const k = T.siteKey(state); if (k) openTask(k); else openPlan(); });
 
 // ---------------------------------------------------------------- trucks and orders
 // parking spots along the road (0 = left end, 1 = right end), clear of the build signs
@@ -586,7 +588,7 @@ function updateBubble(b, o, build) {
   }
   const used = new Set();
   b.querySelectorAll('.need').forEach((el, k) => { const n = o.needs[k]; const i = state.cells.findIndex((x, j) => !used.has(j) && x?.k === 'item' && x.c === n.c && x.t === n.t); if (i >= 0) used.add(i); el.classList.toggle('have', i >= 0); });
-  const ready = !!C.orderCells(state, o), was = b.classList.contains('ready');
+  const ready = C.ready(state, o), was = b.classList.contains('ready');
   b.classList.toggle('ready', ready); b._v?.classList.toggle('ready', ready);
   if (ready && !was && !build) { sfx('select'); mascot('look'); }
 }
@@ -612,7 +614,7 @@ function tickOrders() {
   for (const o of state.orders) {
     const age = (orderAge.get(o.id) || 0) + 1; orderAge.set(o.id, age);
     const b = vehicles.get(o.slot)?._b; if (!b || vehicles.get(o.slot).dataset.order !== String(o.id)) continue;
-    const can = (age >= SWAP_AFTER && state.stats.delivered >= 2 || !C.feasible(state, o)) && !o.buyer && !C.orderCells(state, o) && !delivering && !building && !document.querySelector('.disc');
+    const can = (age >= SWAP_AFTER && state.stats.delivered >= 2 || !C.feasible(state, o)) && !o.buyer && !C.ready(state, o) && !delivering && !building && !document.querySelector('.disc');
     if (can && !b.classList.contains('canSwap')) {
       b.classList.add('canSwap'); tel.log('swapOffered', { age });
       if (coachOn()) { /* the swap lesson explains it */ }
@@ -1072,7 +1074,7 @@ function doRefill(i) {
     const need = C.refillCost(state, i) - state.coins;
     const fuelAt = C.bestFuel(state, i);
     if (fuelAt >= 0) { toast(`<img src="${ART(state.cells[fuelAt].c + state.cells[fuelAt].t)}" alt=""><span><small>${need} MORE COIN${need > 1 ? 'S' : ''}, OR FUEL IT</small>Drop ${an(C.itemName('power', state.cells[fuelAt].t))} on it: +${C.FUEL(state.cells[fuelAt].t)} pairs</span>`, 3200); hintFuel(fuelAt, i); return; }
-    toast(`<img src="${ART('world-coin')}" alt=""><span><small>${need} MORE COIN${need > 1 ? 'S' : ''} TO REFILL</small>${state.orders.some(o => C.orderCells(state, o)) ? 'Sell a ready order' : 'Sell a part to a truck'}</span>`, 2600);
+    toast(`<img src="${ART('world-coin')}" alt=""><span><small>${need} MORE COIN${need > 1 ? 'S' : ''} TO REFILL</small>${state.orders.some(o => C.ready(state, o)) ? 'Sell a ready order' : 'Sell a part to a truck'}</span>`, 2600);
     return;
   }
   apply(r); clearHint(); const e = r.events[0], at = cellPt(i);
@@ -1104,7 +1106,7 @@ async function tryDeliver(slot) {
   if (!r.ok) { setTimeout(() => openTask(T.orderKey(state, slot)), 320); sfx('error'); b.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(5px)' }, { transform: 'translateX(-3px)' }, { transform: 'translateX(0)' }], { duration: 300 }); b.querySelectorAll('.need:not(.have) img').forEach(im => im.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.25)' }, { transform: 'scale(1)' }], { duration: 320 })); return; }
   delivering = true; unlockAudio(); clearHint();
   const ev = r.events.find(e => e.type === 'delivered'), target = centerOf(b), vip = !!o.special;
-  await Promise.all(ev.cells.map((i, k) => { const from = cellPt(i), x = state.cells[i]; setArt(i, null); cells[i].classList.remove('want'); return flyImg(ART(x.c + x.t), from, target, { size: from.w, dur: 520, arc: -80, scaleTo: 0.5, delay: k * 90 }); }));
+  await Promise.all([...ev.cells.map((i, k) => { const from = cellPt(i), x = state.cells[i]; setArt(i, null); cells[i].classList.remove('want'); return flyImg(ART(x.c + x.t), from, target, { size: from.w, dur: 520, arc: -80, scaleTo: 0.5, delay: k * 90 }); }), ...(ev.keys || []).map((k, n) => flyImg(ART(k), storePt(), target, { size: storePt().w, dur: 560, arc: -90, scaleTo: 0.5, delay: n * 90 }))]);
   apply(r); renderBoard();
   sfx(vip ? 'vip' : 'ship'); buzz('big'); tel.first('deliver'); tel.count('deliver');
   if (vip) { tel.moment('special', { id: o.special }); confetti(target.x, target.y, 34); plus(`${o.name} shipped!`, { x: target.x, y: target.y - 30 }, 'big vipText'); }
@@ -1182,10 +1184,11 @@ async function doBuild() {
   }
   building = true; unlockAudio(); clearHint();
   // v0.13: the parts fly off the board to the building site
-  const sup = r.events.find(e => e.type === 'supplied'), dest = signEl ? centerOf(signEl) : stagePoint('site-' + p.id);
+  const sup = r.events.find(e => e.type === 'supplied'), dest = signEl ? centerOf(signEl) : stagePoint('site-' + sid(p));
   apply(r); tel.count('supplied');
-  await Promise.all(sup.parts.map((q, n) => { const from = cellPt(q.at); renderCell(q.at); return flyImg(ART(q.c + q.t), from, dest, { size: from.w, dur: 520, arc: -90, delay: n * 90, scaleTo: 0.5 }); }));
-  sfx('clamp'); renderHud(true); signEl?.remove(); signEl = null;
+  await Promise.all(sup.parts.map((q, n) => { const from = q.at >= 0 ? cellPt(q.at) : storePt(); if (q.at >= 0) renderCell(q.at); return flyImg(ART(q.c + q.t), from, dest, { size: from.w, dur: 520, arc: -90, delay: n * 90, scaleTo: 0.5 }); }));
+  sfx('clamp'); renderHud(true); signEl?.remove(); signEl = null; renderFactory();
+  if (p.n) return launchDone(p, r, sup);
   const framed = r.events.some(e => e.type === 'framed'), built = r.events.some(e => e.type === 'built');
   if (framed) await doFrame(p, r, built);
   if (built) await finishBuild(p, r);
@@ -1220,6 +1223,7 @@ async function finishBuild(p, r) {
   building = false;
   if (p.id === 'toyshop' && !coachOn()) setTimeout(pressTip, 400);
   if (p.id === 'rocket') finale();
+  if (['robot', 'machine'].includes(p.id)) setTimeout(() => stageCard(C.stageOf(state)), 700);
   if (r.events.some(e => e.type === 'choose')) setTimeout(askFocus, 600);
   if (r.events.some(e => e.type === 'benchArrived') && !coachOn()) setTimeout(() => openBlueprint(true), 900);
   renderIsland(); idle();
@@ -1256,7 +1260,7 @@ function dust(at, n) {
 }
 function banner(p) {
   const b = document.createElement('div'); b.className = 'banner';
-  b.innerHTML = `<img src="${ART('icon-' + p.id)}" alt=""><div><b>${p.name}</b><span>${p.does}</span></div>`;
+  b.innerHTML = `<img src="${ART(C.projectIcon(p))}" alt=""><div><b>${p.name}</b><span>${p.does}</span></div>`;
   app.appendChild(b); setTimeout(() => b.remove(), 2600);
 }
 function finale() {
@@ -1322,7 +1326,7 @@ function exportPlaytest(how) {
 
 // ---------------------------------------------------------------- input (pointer: touch + mouse)
 let press = null, drag = null, selected = -1;
-const targetAt = (x, y) => { const el = document.elementFromPoint(x, y); if (el?.closest?.('#bin')) return { bin: true }; const b = el?.closest?.('.bubble'); if (b) return { slot: b.dataset.slot }; const c = el?.closest?.('.cell'); return c ? { cell: +c.dataset.i } : {}; };
+const targetAt = (x, y) => { const el = document.elementFromPoint(x, y); if (el?.closest?.('#bin')) return { bin: true }; if (el?.closest?.('#factory') && app.classList.contains('s-lines')) return { store: true }; const b = el?.closest?.('.bubble'); if (b) return { slot: b.dataset.slot }; const c = el?.closest?.('.cell'); return c ? { cell: +c.dataset.i } : {}; };
 addEventListener('pointerdown', () => { lastInputAt = performance.now(); }, true);
 $('world').addEventListener('click', e => {
   if (e.target.closest('.bubble, .site')) return;
@@ -1376,6 +1380,7 @@ function moveDrag(e) {
   if (t.slot) over = true;
   drag.im.classList.toggle('over', over);
   if (t.bin && a?.k === 'item') $('bin').classList.add('hot');
+  $('factory').classList.toggle('hot', !!t.store && a?.k === 'item');
   if (t.slot) vehicles.get(t.slot)?._b?.classList.add('hot');
 }
 let pulled = null, pairRects = null;
@@ -1407,6 +1412,7 @@ function endDrag(e) {
     im.remove(); doDrop(from, t.cell, true); return;
   }
   if (t.bin) { im.remove(); return doRecycle(from); }
+  if (t.store) { $('factory').classList.remove('hot'); im.remove(); return doStash(from); }
   if (t.slot) { im.remove(); renderCell(from); return tryDeliver(t.slot); }
   // dropped on nothing: the part glides home instead of vanishing
   sfx('click');
@@ -1428,6 +1434,7 @@ function tap(i) {
   if (x?.k === 'gift') { clearSel(); return doOpen(i); }
   if (x?.k === 'tool' && x.tool === 'capsule') { clearSel(); const r = C.useTool(state, i); if (r.ok) { apply(r); play(r.events).then(idle); } return; }
   if (x?.k === 'bench' && selected >= 0 && canFeed(state.cells[selected], x)) { const from = selected; clearSel(); doDrop(from, i, false); return; }
+  if (x?.k === 'bench' && C.benchStoreReady(state)) { clearSel(); return benchStore(i); }
   if (x?.k === 'bench') { clearSel(); renderCell(i, 'squash'); return openBlueprint(); }
   if (x?.k === 'box' && helped) { sfx('error'); shake(i); return; } // the help card already says it
   if (x?.k === 'box') { sfx('error'); shake(i); toast(`<img src="${boxArt(x)}" alt=""><span>${x.hp > 1 ? 'Merge next to it twice' : 'Merge next to it to open'}</span>`); return; }
@@ -1529,6 +1536,7 @@ const targetEls = () => {
   if (f.slot) { const b = vehicles.get(f.slot)?._b; if (b) out.push([b, 'tdst']); }
   if (f.bin) out.push([$('bin'), 'tdst']);
   if (f.mascot) out.push([mascotEl, 'tdst']);
+  if (f.factory) out.push([$('factory'), 'tdst']);
   return out;
 };
 function markTargets() {
@@ -1616,6 +1624,7 @@ function openHelp() {
 }
 function showMe(id) {
   tel.log('showMe', { id });
+  if (id === 'factory') return openFactory();
   if (id === 'task') { const k = T.siteKey(state) || T.benchKey(state); return k ? openTask(k) : openPlan(); }
   K.replay(state, id); save(); clearSel();
   const c = K.card(state, id, coachUi());
@@ -1690,7 +1699,7 @@ function stepOk(prev) {
   if (at && !reduced) { const ring = document.createElement('i'); ring.className = 'okRing'; ring.style.left = at.x + 'px'; ring.style.top = at.y + 'px'; fx.appendChild(ring); setTimeout(() => ring.remove(), 900); }
   coachEl.classList.remove('stepok'); void coachEl.offsetWidth; coachEl.classList.add('stepok'); buzz('tap');
 }
-const focusOf = st => ({ from: st.from, at: st.at, pin: !!st.pin, slot: st.slot, bin: !!st.bin });
+const focusOf = st => ({ from: st.from, at: st.at, pin: !!st.pin, slot: st.slot, bin: !!st.bin, factory: st.k === 'take' });
 function showTask(st, sig) {
   const was = coachEl.classList.contains('stepok');
   hideCoach(true);
@@ -1739,7 +1748,7 @@ function stepChain(goal, st) {
   return pressHtml(r, st);
 }
 // ---- the task sheet: every part of a job, how it is made, and where it stands
-const STATUS = { done: ['✓ Delivered', 'done'], ready: ['Ready', 'ready'], missing: ['To make', 'miss'] };
+const STATUS = { done: ['✓ Delivered', 'done'], ready: ['Ready', 'ready'], stored: ['In Storage', 'ready'], missing: ['To make', 'miss'] };
 function openTask(key, { fresh = false } = {}) {
   const o = key && T.objective(state, key); if (!o) return;
   document.querySelector('.taskSheet')?.remove();
@@ -1751,18 +1760,22 @@ function openTask(key, { fresh = false } = {}) {
     const label = st[k] === 'done' && o.kind === 'bench' ? '✓ In' : lab;
     const how = r.kind === 'chain' ? `<span class="tline">${chainHtml(r)}</span>${r.locked ? `<em class="tlock">Unlocks with the ${r.locked}</em>` : ''}`
       : `<span class="tline">${pressHtml(r)}</span>${r.inputs.map(inp => `<span class="tline sub">${chainHtml(inp, null, 'NEED')}</span>`).join('')}${r.locked ? '' : `<em class="tnote">Level ${r.inTier} metal + level ${r.inTier} wood${r.bonus ? `, +${r.bonus} powered` : ''}. Toy level = the lower part</em>`}`;
-    return `<div class="trow s-${cls}"><span class="ttop"><b>${C.itemName(n.c, n.t)}</b><span class="tst">${label}</span>${st[k] !== 'done' ? `<button type="button" data-k="${k}">${st[k] === 'ready' ? 'Deliver' : 'Guide me'}</button>` : ''}</span>${how}</div>`;
+    // v0.17: the production line that can make it for you
+    const line = st[k] === 'missing' && linesOn() && C.jobOpen(state, n.c) ? (() => { const cap = C.targetMax(state), lt = Math.min(cap, n.t), ws = C.workers(state, n.c).length, L = state.lines[n.c], on = L.target === 'auto' ? C.lineTarget(state, n.c) === lt : L.target === lt;
+      return `<em class="tline2"><img src="${ART('icon-robot')}" alt="">${C.LINES[n.c]}${ws ? (on ? ` is making level ${lt}` : `: set it to Lv ${lt}`) : ': give it a robot'}${n.t > cap ? `, then merge up to ${n.t}` : ''}</em>`; })() : '';
+    return `<div class="trow s-${cls}"><span class="ttop"><b>${C.itemName(n.c, n.t)}</b><span class="tst">${label}</span>${st[k] !== 'done' ? `<button type="button" data-k="${k}">${st[k] === 'ready' || st[k] === 'stored' ? 'Deliver' : 'Guide me'}</button>` : ''}</span>${how}${line}</div>`;
   }).join('');
   const plan = o.kind === 'site' ? `<button type="button" data-a="plan" class="tsPlan${state.tut.done.plan ? '' : ' tdst'}"><img src="${ART('icon-rocket')}" alt="">Rocket Plan ${state.built.length}/${C.PROJECTS.length}</button>` : '';
   const d = document.createElement('div'); d.className = 'bookSheet taskSheet';
   d.innerHTML = `<div class="sheet">${fresh ? '<span class="newTag">NEW: ROBOT WORKBENCH</span>' : ''}<header><b><img class="hi" src="${ART(o.icon)}" alt="">${o.name}</b><span>${done}/${o.needs.length}</span></header>` +
-    `<p class="psub">${sub}</p><div class="tlist">${rows}</div><div class="pt">${plan}${st.some(x => x !== 'done') ? '<button type="button" data-a="guide" class="tgo">Guide me</button>' : ''}</div><footer>Tap outside to close</footer></div>`;
+    `<p class="psub">${sub}</p><div class="tlist">${rows}</div><div class="pt">${plan}${linesOn() && st.some(x => x === 'missing') ? `<button type="button" data-a="factory" class="tsFac"><img src="${ART('icon-robot')}" alt="">Factory</button>` : ''}${st.some(x => x !== 'done') ? '<button type="button" data-a="guide" class="tgo">Guide me</button>' : ''}</div><footer>Tap outside to close</footer></div>`;
   app.appendChild(d);
   d.addEventListener('pointerdown', e => {
     const b = e.target.closest?.('button');
     if (!b) { if (!e.target.closest('.sheet')) d.remove(); return; }
     e.stopPropagation(); d.remove();
     if (b.dataset.a === 'plan') return openPlan();
+    if (b.dataset.a === 'factory') return openFactory();
     startTask(key, b.dataset.k !== undefined ? +b.dataset.k : -1);
   });
 }
@@ -1833,6 +1846,202 @@ setInterval(() => tel.tick(1000, !document.hidden), 1000);
 addEventListener('resize', layout);
 
 // ---------------------------------------------------------------- boot
+
+// ---------------------------------------------------------------- v0.17 the factory: lines, Storage, launches
+// The Factory button (bottom bar, from the Robot Line) opens the factory sheet: each
+// production line with its robots, the level it makes, its speed and its Storage, the
+// dispatch dock, and every robot's job. Lines run on a one-second clock (core tick), and
+// on return the time away is caught up in one go (up to four hours, until Storage is full).
+const factoryEl = $('factory');
+factoryEl.querySelector('img').src = ART('icon-robot');
+factoryEl.addEventListener('click', e => { e.stopPropagation(); unlockAudio(); clearHint(); openFactory(); });
+const storePt = () => centerOf(factoryEl);
+const stored = () => Object.values(state.store || {}).reduce((a, b) => a + b, 0);
+const linesOn = () => !!state.lines && state.built.includes('robot');
+const STAGE_ART = ['icon-toyshop', 'icon-robot', 'icon-machine', 'icon-rocket'];
+const fmtSec = x => (x < 90 ? `${Math.round(x)} s` : x < 5400 ? `${Math.round(x / 60)} min` : `${(x / 3600).toFixed(1)} h`);
+function renderFactory() {
+  const on = linesOn(); app.classList.toggle('s-lines', on); if (!on) return;
+  const n = stored(); factoryEl.querySelector('.fbadge').textContent = n ? String(n) : '';
+  const working = C.LINE_IDS.some(c => C.lineRate(state, c) > 0 && !['full', 'inputs', 'idle', 'low'].includes(state.lines[c].wait));
+  factoryEl.classList.toggle('busy', working);
+  // robots with no job: the button asks to be opened
+  factoryEl.classList.toggle('ask', state.robots.some(r => !r.job) || C.LINE_IDS.some(c => state.lines[c].wait === 'full'));
+  factoryEl.setAttribute('aria-label', `Factory: ${n} parts in Storage${working ? ', lines working' : ''}`);
+}
+function lineStatus(c) {
+  const L = state.lines[c], ws = C.workers(state, c);
+  if (!C.jobOpen(state, c)) return c === 'power' ? 'Opens with the Charger' : 'Needs the Toy Press';
+  if (!ws.length) return 'No robot: pick one under Robots';
+  if (L.wait === 'full') return 'Storage full: use, sell or upgrade';
+  if (L.wait === 'idle') return 'Auto: nothing needed right now';
+  if (L.wait === 'inputs' || L.wait === 'low') { const it = C.lineTarget(state, c) - T.bonus(state); return it >= 1 ? `Waiting for level ${it} metal + wood in Storage` : 'Set a higher toy level'; }
+  const t = C.lineTarget(state, c), cost = c === 'toy' ? C.value(Math.max(1, t - T.bonus(state))) : C.value(t), r = C.lineRate(state, c);
+  return `A ${C.itemName(c, t)} every ${fmtSec(cost / r)}`;
+}
+let fsheet = null;
+function openFactory(scroll) {
+  if (!linesOn()) return;
+  sfx('select'); tel.count('factory');
+  if (!state.tut.done.lines) { state.tut.done.lines = 1; save(); onLearned(['lines']); }
+  fsheet?.remove();
+  fsheet = document.createElement('div'); fsheet.className = 'bookSheet factorySheet';
+  fsheet.innerHTML = '<div class="sheet"></div>';
+  app.appendChild(fsheet); drawFactory();
+  if (scroll) fsheet.querySelector(`[data-sec="${scroll}"]`)?.scrollIntoView({ block: 'nearest' });
+  fsheet.addEventListener('pointerdown', e => { if (e.target === fsheet || e.target.closest('footer')) { fsheet.remove(); fsheet = null; renderFactory(); idle(); } });
+  fsheet.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return; e.stopPropagation();
+    const c = b.closest('[data-c]')?.dataset.c, a = b.dataset.a, L = c && state.lines[c];
+    let r = null;
+    if (a === 'take') r = C.takeOut(state, b.dataset.k);
+    if (a === 'minus' || a === 'plus') { const cur = L.target === 'auto' ? C.lineTarget(state, c) || 2 : L.target; r = C.setTarget(state, c, Math.max(1, Math.min(C.targetMax(state), cur + (a === 'plus' ? 1 : -1)))); }
+    if (a === 'auto') r = C.setTarget(state, c, L.target === 'auto' ? (C.lineTarget(state, c) || L.base || 2) : 'auto');
+    if (a === 'up') r = C.upgradeLine(state, c);
+    if (!r) return;
+    if (!r.ok) { sfx('error'); b.animate([{ transform: 'translateX(-3px)' }, { transform: 'translateX(3px)' }, { transform: 'none' }], 200); if (r.reason === 'coins') toast(`<img src="${ART('world-coin')}" alt=""><span><small>${C.lineUpCost(state, c) - state.coins} MORE COINS</small>Sell to trucks, or ship from Storage</span>`); if (r.reason === 'full') toast('<span><small>BOARD FULL</small>Merge or sell first</span>'); return; }
+    apply(r); tel.log('factory', { a, c });
+    if (a === 'take') { const e2 = r.events[0], to = cellPt(e2.to); setArt(e2.to, null); flyImg(ART(e2.c + e2.t), centerOf(b), to, { size: to.w, dur: 420, arc: -60 }).then(() => { renderCell(e2.to, 'land'); markWants(); }); sfx('click'); }
+    if (a === 'up') { sfx('upgrade'); buzz('big'); plus(`${C.LINES[c]} level ${state.lines[c].lv}`, centerOf(b), 'big'); }
+    if (a !== 'take') sfx('select');
+    renderHud(true); drawFactory(); renderFactory(); tickSoon();
+  });
+  fsheet.addEventListener('change', e => {
+    const sel = e.target.closest('select'); if (!sel) return;
+    const r = C.setJob(state, sel.dataset.r, sel.value || null); if (!r.ok) { sfx('error'); drawFactory(); return; }
+    apply(r); sfx('clamp'); tel.log('assign', { id: sel.dataset.r, job: sel.value }); drawFactory(); renderFactory(); renderBots();
+  });
+}
+function drawFactory() {
+  if (!fsheet) return;
+  const st = C.stageOf(state), S = C.STAGES[st], cap = C.storeCap(state), auto = C.autoOpen(state);
+  const bots = r => `<img src="${ART('bot-' + r.id)}" alt="${C.BLUEPRINTS.find(b => b.id === r.id)?.name}" class="${r.g ? 'g' : ''}">`;
+  const line = c => {
+    const L = state.lines[c], open = C.jobOpen(state, c), ws = C.workers(state, c), t = C.lineTarget(state, c), shown = L.target === 'auto' ? t : L.target;
+    const keys = Object.keys(state.store).filter(k => k.replace(/\d+$/, '') === c).sort((a, b) => +b.slice(c.length) - +a.slice(c.length));
+    const up = C.lineUpCost(state, c);
+    return `<div class="fline${open ? '' : ' locked'}${ws.length ? '' : ' empty'}" data-c="${c}">
+      <span class="fhead"><img class="fic" src="${ART(c === 'toy' ? 'mach-press' : 'gen-' + C.CHAINS[c].gen)}" alt=""><span class="fname"><b>${C.LINES[c]}</b><small>${lineStatus(c)}</small></span><span class="fw">${ws.map(bots).join('') || '<i>—</i>'}</span></span>
+      ${open && ws.length ? `<span class="fctl"><span class="ftier"><button type="button" data-a="minus" aria-label="Lower level"${L.target !== 'auto' && L.target <= 1 ? ' disabled' : ''}>−</button>${shown ? `<img src="${ART(c + shown)}" alt="${C.itemName(c, shown)}">` : '<img class="none" src="' + ART(c + '1') + '" alt="">'}<b>Lv ${shown || '–'}</b><button type="button" data-a="plus" aria-label="Higher level"${L.target !== 'auto' && L.target >= C.targetMax(state) ? ' disabled' : ''}>+</button></span>
+        ${auto ? `<button type="button" class="fauto${L.target === 'auto' ? ' on' : ''}" data-a="auto">Auto</button>` : ''}
+        <button type="button" class="fup" data-a="up"${up ? '' : ' disabled'}>${up ? `Speed ${L.lv}→${L.lv + 1}<span><img src="${ART('world-coin')}" alt="">${up}</span>` : `Speed ${L.lv} · max`}</button></span>
+      ` : ''}${open && (ws.length || keys.length) ? `<span class="fstore"><small>${C.storeCount(state, c)}/${cap}</small>${keys.map(k => `<button type="button" data-a="take" data-k="${k}" aria-label="Take a ${C.itemName(c, +k.slice(c.length))} out"><img src="${ART(k)}" alt=""><u>${state.store[k]}</u></button>`).join('')}</span>` : ''}
+    </div>`;
+  };
+  const jobs = [['', 'Own talent only'], ...C.JOBS.filter(j => C.jobOpen(state, j)).map(j => [j, C.JOB_NAME[j]])];
+  const ships = C.workers(state, 'ship');
+  fsheet.querySelector('.sheet').innerHTML = `<header><b>Factory</b><span>Stage ${st + 1}/4</span></header>
+    <p class="fstage"><img src="${ART(STAGE_ART[st])}" alt=""><span><b>${S.name}</b><small>${S.does}</small></span></p>
+    <div class="frobots" data-sec="robots"><b>Robots</b>${state.robots.length ? state.robots.map(r => { const bp = C.BLUEPRINTS.find(b => b.id === r.id); return `<label class="frob">${bots(r)}<span><b>${bp.name}</b><small>${Math.round(r.made || 0)} parts of work made</small></span><select data-r="${r.id}" aria-label="${bp.name}'s job">${jobs.map(([j, nm]) => `<option value="${j}"${(r.job || '') === j ? ' selected' : ''}>${nm}</option>`).join('')}</select></label>`; }).join('') : '<small class="fnote">Build robots at the Workbench: each one runs a line.</small>'}</div>
+    <div class="flines" data-sec="lines">${C.LINE_IDS.map(line).join('')}
+    ${C.jobOpen(state, 'ship') ? `<div class="fline dock" data-c=""><span class="fhead"><img class="fic" src="${ART('veh-truck')}" alt=""><span class="fname"><b>Dispatch</b><small>${ships.length ? `Ships a truck Storage can fill every ${fmtSec(C.SHIP_SEC / ships.reduce((n, r) => n + (r.g ? 1.5 : 1), 0) / (state.perks?.rush ? 2 : 1))}` : 'No robot: trucks wait for you'}</small></span><span class="fw">${ships.map(bots).join('') || '<i>—</i>'}</span></span></div>` : `<p class="fnote">Machine Shop: lines on Auto, and a robot can ship trucks.</p>`}</div>
+    ${Object.keys(state.perks || {}).length ? `<p class="fperks">${Object.entries(state.perks).map(([k, v]) => `<span>${C.PERKS[k].name} ×${v}</span>`).join('')}</p>` : ''}
+    <footer>Lines keep working while you are away (up to 4 h) until Storage is full. Tap a stored part to take it out; drag a spare part onto Factory to store it. Tap here to close</footer>`;
+}
+// Workbench from Storage: the parts fly in from the Factory button
+async function benchStore(i) {
+  const r = C.benchFromStore(state); if (!r.ok) return openBlueprint();
+  const to = cellPt(i), sl = r.events.filter(e => e.type === 'slotted');
+  await Promise.all(sl.map((e, n) => flyImg(ART(e.c + e.t), storePt(), to, { size: to.w, dur: 500, arc: -80, scaleTo: 0.5, delay: n * 100 })));
+  apply(r); sfx('clamp'); renderCell(i, 'squash'); renderFactory();
+  if (r.events.some(e => e.type === 'assembled')) play(r.events.filter(e => e.type !== 'slotted')).then(idle); else { plus(`${sl.length} part${sl.length > 1 ? 's' : ''} in`, to, 'gift'); idle(); }
+}
+// a spare part dragged onto the Factory button goes into Storage
+function doStash(i) {
+  const x = state.cells[i], r = C.stash(state, i);
+  if (!r.ok) { sfx('error'); renderCell(i); toast(r.reason === 'full' ? `<img src="${ART(x.c + x.t)}" alt=""><span><small>STORAGE FULL</small>Use or sell stored parts</span>` : r.reason === 'golden' ? `<img src="${ART(x.c + x.t)}" alt=""><span><small>GOLDEN</small>Golden parts stay on the board</span>` : '<span>Parts only</span>'); return; }
+  const from = cellPt(i); apply(r); renderCell(i);
+  flyImg(artOf(x), from, storePt(), { size: from.w, dur: 380, arc: -40, scaleTo: 0.3 }).then(() => { sfx('click'); renderFactory(); markWants(); });
+}
+// the one-second clock: lines make parts, dispatchers ship trucks
+let pendSec = 0, lastTickAt = performance.now(), saveAt = 0, linesMadeSeen = 0;
+function factoryTick(force) {
+  const now = performance.now(); pendSec += Math.min(5, (now - lastTickAt) / 1000); lastTickAt = now;
+  if (resetting || (document.hidden && !force)) return;
+  if (!linesOn()) { pendSec = 0; state.clock = Date.now(); return; }
+  if (building || delivering || drag || document.querySelector('.disc, .choice')) return; // the clock waits for the animation
+  const r = C.tick(state, pendSec); pendSec = 0; state.clock = Date.now();
+  if (!r.ok) return;
+  state = r.state; K.settle(state);
+  if (Date.now() - saveAt > 4000) { saveAt = Date.now(); save(); }
+  const made = r.events.find(e => e.type === 'lineMade');
+  if (made) {
+    factoryEl.classList.remove('made'); void factoryEl.offsetWidth; factoryEl.classList.add('made');
+    const first = Object.keys(made.made)[0]; if (first && !reduced) { const p = storePt(); flyImg(ART(first), { x: p.x, y: p.y - p.w * 1.4, w: p.w }, p, { size: p.w * 0.8, dur: 380, arc: -20, scaleTo: 0.4 }); }
+  }
+  for (const e of r.events) {
+    if (e.type === 'gift' && e.at >= 0) renderCell(e.at, 'born');
+    if (e.type === 'levelUp') levelUp(e.level);
+    if (e.type === 'discovered') toast(`<img src="${ART(e.c + e.t)}" alt=""><span><small>NEW PART · MADE BY YOUR LINES</small>${C.itemName(e.c, e.t)}</span>`, 2200);
+  }
+  const ships = r.events.filter(e => e.type === 'shipped');
+  if (ships.length) shipFx(ships, r.events);
+  renderHud(); renderFactory(); markWants(); renderSign(); drawFactorySoft(); tickSoon();
+  for (const o of state.orders) { const v = vehicles.get(o.slot); if (v?._b && v.dataset.order === String(o.id)) updateBubble(v._b, o); }
+}
+// the sheet redraws with the clock, except while a job menu is open
+function drawFactorySoft() { if (fsheet && document.activeElement?.tagName !== 'SELECT') drawFactory(); }
+async function shipFx(ships, events) {
+  if (delivering) return;
+  delivering = true;
+  const total = ships.reduce((n, e) => n + (e.net || 0), 0);
+  for (const e of ships) { const v = vehicles.get(e.slot); if (!v?._b) continue; const p = centerOf(v._b); plus(`+${e.net}`, p); coinRain(p, Math.min(8, 2 + Math.floor(e.net / 10))); sfx('ship'); await leave(e.slot); }
+  for (const e of events) if (e.type === 'gift' && e.at >= 0) await giftDrop(e);
+  tel.count('shipped', ships.length); if (total) toast(`<img src="${ART('veh-truck')}" alt=""><span><small>DISPATCH · ${ships.length} TRUCK${ships.length > 1 ? 'S' : ''}</small>+${total} coins from Storage</span>`, 1800);
+  countCoins(); renderHud(true);
+  setTimeout(() => { syncVehicles(); delivering = false; }, 200);
+}
+// back after a while: the time away is worked off in one go, then a summary card
+function awayCatchUp() {
+  const away = state.clock ? (Date.now() - state.clock) / 1000 : 0; state.clock = Date.now();
+  if (!linesOn() || away < 60) return;
+  const r = C.tick(state, away, true); if (!r.ok) { save(); return; }
+  state = r.state; save();
+  const made = r.events.find(e => e.type === 'lineMade')?.made || {}, ships = r.events.filter(e => e.type === 'shipped'), coins = ships.reduce((n, e) => n + (e.net || 0), 0);
+  renderBoard(); renderHud(); renderFactory(); syncVehicles();
+  const full = C.LINE_IDS.filter(c => state.lines[c].wait === 'full');
+  if (!Object.keys(made).length && !ships.length && !(full.length && away >= 600)) return;
+  const d = document.createElement('div'); d.className = 'disc away';
+  d.innerHTML = `<div class="card"><span class="tag">WHILE YOU WERE AWAY · ${fmtSec(Math.min(away, C.AWAY_MAX))}</span><b>${Object.keys(made).length ? 'Your lines kept working' : 'Your lines stopped: Storage was full'}</b>
+    <span class="arow">${Object.entries(made).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, n]) => `<i><img src="${ART(k)}" alt="${C.itemName(k.replace(/\d+$/, ''), +k.replace(/^\D+/, ''))}"><u>×${n}</u></i>`).join('')}</span>
+    ${ships.length ? `<span class="sub">Dispatch shipped ${ships.length} truck${ships.length > 1 ? 's' : ''}: +${coins} coins</span>` : ''}
+    ${full.length ? `<span class="sub warn">${full.map(c => C.LINES[c]).join(', ')}: Storage full. Use it, or upgrade, to keep them busy</span>` : ''}
+    <span class="sub go">Tap to play</span></div>`;
+  app.appendChild(d); sfx('reveal'); tel.moment('away', { away: Math.round(away), parts: Object.values(made).reduce((a, b) => a + b, 0), ships: ships.length });
+  d.addEventListener('pointerdown', () => { d.remove(); idle(); });
+}
+// A stage begins: what changes in how you play
+function stageCard(st, tries = 0) {
+  const S = C.STAGES[st]; if (!S || st < 1) return;
+  // after the level-up and gift moments, never on top of them
+  if (tries < 20 && (building || document.querySelector('.disc, .robotCard, .lvlUp, .levelUp, .choice'))) { setTimeout(() => stageCard(st, tries + 1), 700); return; }
+  const d = document.createElement('div'); d.className = 'disc stage';
+  const how = ['', 'Give your robots a line each. They make parts into Storage; you do the big merges.', 'Set lines to Auto and they follow your plan. Put a robot on Dispatch to ship trucks.', 'Each launch pays coins and a factory upgrade you pick.'][st];
+  d.innerHTML = `<div class="card"><span class="tag">STAGE ${st + 1} OF 4</span><img class="hero" src="${ART(STAGE_ART[st])}" alt=""><b>${S.name}</b><span class="sub">${S.does}</span><span class="sub">${how}</span><button type="button" class="go">Open Factory</button></div>`;
+  app.appendChild(d); sfx('milestone'); tel.moment('stage', { st });
+  d.addEventListener('pointerdown', e => { d.remove(); if (e.target.closest('button')) openFactory(); else idle(); });
+}
+// A rocket launch: the parts are in, the rocket lifts off, coins land, an upgrade to pick
+async function launchDone(p, r, sup) {
+  const done = r.events.find(e => e.type === 'built');
+  if (!done) { const at = stagePoint('site-rocket'); hammer(at); plus(`${sup.left} more part${sup.left > 1 ? 's' : ''}`, at, 'gift'); building = false; renderBoard(); renderIsland(); idle(); return; }
+  tel.moment('launch', { n: done.launch }); sfx('finale'); buzz('milestone');
+  const d = document.createElement('div'); d.className = 'disc finale';
+  d.innerHTML = `<div class="card"><div class="rays"></div><span class="tag">LAUNCH ${done.launch}!</span><img class="hero" src="${ART('icon-rocket')}" alt=""><b>+${done.coins} coins</b><span class="sub">Pick a factory upgrade</span></div>`;
+  app.appendChild(d); for (let k = 0; k < 3; k++) setTimeout(() => confetti(appRect().width * (0.25 + k * 0.25), appRect().height * 0.35, 30), k * 220);
+  await wait(reduced ? 300 : 1700); d.remove();
+  countCoins(); renderHud(true); building = false; renderBoard(); renderIsland();
+  const lv = r.events.filter(e => e.type === 'levelUp' || (e.type === 'gift' && e.why === 'level')); if (lv.length) await play(lv);
+  openPerks();
+}
+function openPerks() {
+  if (state.choice !== 'perk' || document.querySelector('.choice')) return;
+  const offer = C.perkOffer(state);
+  const d = document.createElement('div'); d.className = 'choice perks';
+  d.innerHTML = `<div class="sheet"><header><b>Launch ${state.launches}</b><span>Pick an upgrade</span></header>` + offer.map(k => `<button type="button" data-k="${k}"><img src="${ART({ speed: 'gen-toolbox4', store: 'icon-warehouse', pay: 'world-coin', rush: 'veh-truck' }[k])}" alt=""><b>${C.PERKS[k].name}${state.perks?.[k] ? ` (${state.perks[k] + 1})` : ''}</b><small>${C.PERKS[k].does}</small></button>`).join('') + `</div>`;
+  app.appendChild(d);
+  d.addEventListener('click', ev => { const k = ev.target.closest('button')?.dataset.k; if (!k) return; const r = C.pickPerk(state, k); if (!r.ok) return; d.remove(); apply(r); sfx('upgrade'); banner({ id: 'rocket', icon: 'icon-rocket', name: C.PERKS[k].name, does: C.PERKS[k].does }); renderFactory(); renderSign(); idle(); });
+}
 coachEl = document.createElement('div'); coachEl.className = 'coach'; coachEl.setAttribute('role', 'status'); app.appendChild(coachEl);
 coachEl.addEventListener('pointerdown', e => {
   if (!e.target.closest('.cskip') || !coachCard) return;
@@ -1845,7 +2054,8 @@ layout(); renderIsland(); renderBoard(); renderHud(); syncVehicles(false); idle(
 intro(); setInterval(coachTick, 700); setTimeout(coachTick, 300);
 // the first layout lands without the peek transition (the board must not slide in on load)
 requestAnimationFrame(() => requestAnimationFrame(() => app.classList.add('settled')));
-if (state.choice) setTimeout(askFocus, 800);
+if (state.choice === 'perk') setTimeout(openPerks, 900); else if (state.choice) setTimeout(askFocus, 800);
+renderFactory(); setTimeout(awayCatchUp, 600); setInterval(factoryTick, 1000);
 tel.log('boot', { spawnMode: state.spawnMode, exp: state.exp, level: state.level, built: state.built.length, robots: state.robots.length });
 if (debug) window.__pf5 = {
   get state() { return state; }, C, drop: (a, b) => doDrop(a, b, false), spawn: doSpawn, deliver: tryDeliver, tap, build: doBuild, book: openBook,
@@ -1854,5 +2064,6 @@ if (debug) window.__pf5 = {
   set(patch) { state = { ...state, ...patch }; save(); renderBoard(); renderHud(); renderIsland(); },
   telemetry: () => JSON.parse(tel.export(state)), blueprint: openBlueprint,
   coach: () => coachCard && { id: coachCard.id, mode: coachCard.mode, kind: coachCard.kind, focus: coachCard.focus }, help: openHelp, K, T,
-  task: () => task && { key: task.key, id: task.id, step: coachCard?.mode === 'task' ? coachCard.step : null }, openTask
+  task: () => task && { key: task.key, id: task.id, step: coachCard?.mode === 'task' ? coachCard.step : null }, openTask,
+  factory: openFactory, tick: sec => { pendSec += sec; factoryTick(true); }, away: sec => { state.clock = Date.now() - sec * 1000; awayCatchUp(); }
 };

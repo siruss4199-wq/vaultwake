@@ -24,7 +24,7 @@ const item = x => x.c + x.t;
 const name = (c, t) => C.itemName(c, t);
 const has = (s, id) => s.built.includes(id);
 const empties = s => s.cells.filter(x => !x).length;
-const readyOrder = s => s.orders.find(o => C.orderCells(s, o));
+const readyOrder = s => s.orders.find(o => C.ready(s, o));
 const BOX_ART = { gear: 'box-gear', crate: 'box-crate', power: 'box-power', toy: 'box-toy' };
 export const boxArt = x => (x.hp > 1 ? 'mach-ironbox' : BOX_ART[x.c] || 'world-mystery');
 const PRESS_SIDE = ['gear', 'crate'];
@@ -82,7 +82,7 @@ export const LESSONS = [
     when: s => !!C.nextProject(s) && C.siteCells(s).length > 0,
     done: s => st(s, 'supplied') > 0,
     focus: s => ({ from: C.siteCells(s)[0][1], pin: true }),
-    demo: (s, f) => [item(s.cells[f.from]), '→', 'icon-' + C.nextProject(s).id],
+    demo: (s, f) => [item(s.cells[f.from]), '→', C.projectIcon(C.nextProject(s))],
     text: s => ({ do: 'Tap the pin to deliver it', why: 'Every building is made from parts you craft', get: C.nextProject(s).name }),
     ok: s => { const left = C.contract(s).filter(n => !n.done).length; return s.site && left ? `Delivered! ${left} more part${left > 1 ? 's' : ''}: see the top bar` : 'Built! Each building changes the factory'; }
   },
@@ -153,7 +153,7 @@ export const LESSONS = [
     id: 'truck', kind: 'do', topic: 'trucks',
     when: s => { const o = readyOrder(s); if (!o) return false; return !!C.spareOrder(s) || s.built.length > 0 || gens(s).some(i => !(s.cells[i].n > 0) && !(s.cells[i].h > 0)); },
     done: s => st(s, 'delivered') > 0,
-    focus: s => { const o = C.spareOrder(s) || readyOrder(s); return { slot: o.slot, from: C.orderCells(s, o)[0] }; },
+    focus: s => { const o = C.spareOrder(s) || readyOrder(s); return { slot: o.slot, from: (C.orderCells(s, o) || [-1])[0] }; },
     demo: (s, f) => [item(s.cells[f.from]), '→', 'world-coin'],
     text: (s, f) => { const o = s.orders.find(x => x.slot === f.slot); return { do: 'Tap a ready truck to sell', why: 'Coins pay for refills. Building parts come first', get: `+${o.reward} coins` }; },
     ok: 'Sold! Coins buy refills'
@@ -244,12 +244,22 @@ export const LESSONS = [
     demo: () => ['icon-warehouse', '=', 'mach-ironbox', '+', 'world-coin'],
     text: () => ({ do: 'Warehouse: a third truck', why: 'More orders at once, and iron crates full of parts', get: 'More coins' })
   },
+  // v0.17: the Robot Line opens production lines; robots are workers
+  {
+    id: 'lines', kind: 'do', topic: 'factory',
+    when: s => s.built.includes('robot') && !!s.lines,
+    done: s => st(s, 'assigned') > 0 || !!s.tut.done.lines,
+    focus: () => ({ factory: true }),
+    demo: s => ['bot-' + (s.robots[0]?.id || 'pup'), '→', 'gen-toolbox', '=', 'gear3', 'gear3'],
+    text: () => ({ do: 'Tap Factory: robots run lines', why: 'A robot on a line makes parts into Storage, even while you are away', get: 'Parts without tapping' }),
+    ok: 'Your robots work for you now'
+  },
   {
     id: 'plan', kind: 'info', topic: 'plan',
     when: s => s.built.length > 0 && !!C.nextProject(s) && (s.robots.length > 0 || s.built.length > 1),
     past: s => s.built.length > 2,
     focus: () => ({ goal: true }),
-    demo: s => [...s.built.slice(-1).map(id => 'icon-' + id), '→', 'icon-' + C.nextProject(s).id, '→', 'icon-rocket'],
+    demo: s => [...s.built.slice(-1).map(id => 'icon-' + id), '→', C.projectIcon(C.nextProject(s)), '→', 'icon-rocket'],
     text: s => ({ do: 'Top bar, then Rocket Plan', why: 'Six buildings to a rocket', get: `Next: ${C.nextProject(s).name}` }),
     ok: 'The top bar always has the plan'
   },
@@ -376,6 +386,7 @@ export const GUIDE = [
   { id: 'power', title: 'Power and fuel', demo: ['power2', '→', 'gen-toolbox'], text: 'The Charger makes power parts. Drop one on an empty metal or wood machine to refuel it.', replay: 'power', unlock: 'power' },
   { id: 'crates', title: 'Specials, crates and tools', demo: ['box-crate', '→', 'crate2', '+', 'mach-wrench'], text: 'Golden trucks pay more and leave a gift. Merge beside crates to open them. A Wild Wrench lifts any part a level.', replay: 'box' },
   { id: 'advanced', title: 'Advanced factory', demo: ['gen-toolbox3', '=', 'gen-toolbox4', '→', 'mach-wrench'], text: 'Robot Line: an arm merges stray parts. Machine Shop: level 4 trades. Warehouse: a third truck.', replay: 'arm', unlock: 'robot' },
+  { id: 'factory', title: 'Factory lines', demo: ['bot-pup', '→', 'gen-toolbox', '=', 'gear3'], text: 'Robots run lines: each makes parts of the level you set into Storage. Storage feeds buildings, the Workbench and trucks. Coins make lines faster. Auto follows your plan (Machine Shop).', replay: 'factory', unlock: 'robot' },
   { id: 'plan', title: 'Rocket Plan', demo: ['icon-toyshop', '→', 'icon-power', '→', 'icon-rocket'], text: 'Six buildings, one rocket. Each building makes the factory better. Top bar, then Rocket Plan.', replay: 'plan' }
 ];
 export const unlocked = (s, g) => !g.unlock || s.built.includes(g.unlock);

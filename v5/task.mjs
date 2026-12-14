@@ -31,7 +31,7 @@ export const unlockName = c => C.PROJECTS.find(p => p.id === UNLOCK[c])?.name ||
 // the building (the main goal), the robot on the Workbench, then the trucks (optional).
 export function objectives(s) {
   const out = [], p = C.nextProject(s);
-  if (p) out.push({ kind: 'site', key: 'site:' + p.id, name: p.name, icon: 'icon-' + p.id, needs: C.contract(s).map(n => ({ c: n.c, t: n.t, done: n.done })) });
+  if (p) out.push({ kind: 'site', key: 'site:' + p.id, name: p.name, icon: C.projectIcon(p), needs: C.contract(s).map(n => ({ c: n.c, t: n.t, done: n.done })) });
   const bi = C.bench(s);
   if (bi >= 0) { const bp = C.blueprint(s), load = s.cells[bi].load || []; out.push({ kind: 'bench', key: 'bench:' + s.bp, name: (bp.gold ? 'Golden ' : '') + bp.name, icon: 'bot-' + bp.id, role: bp.role, perk: bp.perk, gold: bp.gold, needs: bp.needs.map((n, k) => ({ c: n.c, t: n.t, done: !!load[k] })) }); }
   for (const o of s.orders) out.push({ kind: 'order', key: 'order:' + o.id, slot: o.slot, name: o.special ? o.name : o.slot === 'truck' ? 'Truck' : o.slot === 'van' ? 'Van' : 'Pickup', icon: o.slot === 'truck' ? 'veh-truck' : 'veh-van', reward: o.reward, special: !!o.special, needs: o.needs.map(n => ({ c: n.c, t: n.t, done: false })) });
@@ -44,18 +44,23 @@ export const orderKey = (s, slot) => { const o = s.orders.find(x => x.slot === s
 
 // The board cell that answers each need (or -1): exact level; on the Workbench a
 // golden part may fit up to two levels early (the same rule as the bench itself).
+// v0.17: STORE (-2) when the part is waiting in Storage instead (the site, the Workbench
+// and the trucks take it from there directly).
+export const STORE = -2;
 export function alloc(s, o) {
-  const used = new Set();
-  return o.needs.map((n, k) => {
+  const used = new Set(), left = { ...(s.store || {}) };
+  const al = o.needs.map((n, k) => {
     if (n.done) return -1;
     const fit = (x, i) => !used.has(i) && (o.kind === 'bench' ? C.fits(x, n, o.gold && k === 0) : isItem(x) && x.c === n.c && x.t === n.t);
     let i = s.cells.findIndex((x, j) => fit(x, j) && (o.kind === 'order' ? x.g : !x.g)); if (i < 0) i = s.cells.findIndex(fit);
     if (i >= 0) used.add(i);
     return i;
   });
+  o.needs.forEach((n, k) => { if (n.done || al[k] >= 0 || (o.kind === 'bench' && o.gold && k === 0)) return; if (left[n.c + n.t] > 0) { left[n.c + n.t]--; al[k] = STORE; } });
+  return al;
 }
-// delivered, ready on the board, or still to make
-export const status = (s, o) => { const al = alloc(s, o); return o.needs.map((n, k) => (n.done ? 'done' : al[k] >= 0 ? 'ready' : 'missing')); };
+// delivered, ready on the board, waiting in Storage, or still to make
+export const status = (s, o) => { const al = alloc(s, o); return o.needs.map((n, k) => (n.done ? 'done' : al[k] >= 0 ? 'ready' : al[k] === STORE ? 'stored' : 'missing')); };
 
 // ---------------------------------------------------------------- recipes
 // How a part is made, as pictures: for a metal, wood or power part the producer and
@@ -117,12 +122,15 @@ export function makeStep(s, c, t, res = new Set(), depth = 0) {
     const it = t - bonus(s); if (it < 1) return { k: 'locked', c, t, why: 'crates' };
     const load = s.cells[pi].load || {};
     for (const ic of C.PRESS_INPUTS) { if (load[ic]) continue; const i = findPart(s, ic, it, res); if (i >= 0) return { k: 'press', from: i, at: pi, c: ic, t: it, toy: t }; }
+    for (const ic of C.PRESS_INPUTS) if (!load[ic] && C.inStore(s, ic, it) > 0 && C.nearestEmpty(s, 31) >= 0) return { k: 'take', key: ic + it, c: ic, t: it, toy: t, side: ic };
     for (const ic of C.PRESS_INPUTS) if (!load[ic]) { const st = makeStep(s, ic, it, res, depth + 1); return { ...st, toy: t, side: ic }; }
     return { k: 'stuck' };
   }
   const gi = genOf(s, c); if (gi < 0) return { k: 'locked', c, t, why: unlockName(c) || 'later' };
   // merge the highest pair below the target: every such merge is progress, none overshoots
   for (let k = t - 1; k >= 1; k--) { const pr = pairOf(s, c, k, res); if (pr) return { k: 'merge', from: pr[0], at: pr[1], c, t: k }; }
+  // v0.17: a smaller part of this line waiting in Storage: take it out and merge it up (the biggest first)
+  for (let k = t - 1; k >= 1; k--) if (C.inStore(s, c, k) > 0 && C.nearestEmpty(s, 31) >= 0) return { k: 'take', key: c + k, c, t: k };
   const g = s.cells[gi], gift = s.cells.findIndex(x => x?.k === 'gift');
   // a gift crate on the floor is a free part: open it before making more (not in the very
   // first task, which teaches the machine; always once the machine is empty)
@@ -143,18 +151,22 @@ function planCells(s) {
 // (built, sold, assembled). first: the need the player asked about, tried first.
 export function nextStep(s, key, first = -1) {
   const o = objective(s, key); if (!o) return { k: 'done' };
-  const al = alloc(s, o), st = o.needs.map((n, k) => (n.done ? 'done' : al[k] >= 0 ? 'ready' : 'missing'));
-  const base = { key, kind: o.kind, name: o.name, total: o.needs.length, left: st.filter(x => x !== 'done').length, ready: st.filter(x => x === 'ready').length };
+  const al = alloc(s, o), st = status(s, o);
+  const base = { key, kind: o.kind, name: o.name, total: o.needs.length, left: st.filter(x => x !== 'done').length, ready: st.filter(x => x === 'ready' || x === 'stored').length };
   // what is ready goes in now: the site and the Workbench take parts one by one, a truck takes the whole order
-  if (o.kind === 'site') { const k = al.findIndex(i => i >= 0); if (k >= 0) return { ...base, k: 'site', need: k, from: al[k], pin: true, c: o.needs[k].c, t: o.needs[k].t }; }
+  if (o.kind === 'site') { const k = al.findIndex(i => i >= 0 || i === STORE); if (k >= 0) return { ...base, k: 'site', need: k, from: al[k], pin: true, c: o.needs[k].c, t: o.needs[k].t, store: al[k] === STORE }; }
   if (o.kind === 'bench') { const k = al.findIndex(i => i >= 0); if (k >= 0) return { ...base, k: 'bench', need: k, from: al[k], at: C.bench(s), c: s.cells[al[k]].c, t: s.cells[al[k]].t }; }
-  if (o.kind === 'order' && st.every(x => x === 'ready')) return { ...base, k: 'truck', slot: o.slot, from: al[0], reward: o.reward, need: 0, c: o.needs[0].c, t: o.needs[0].t };
+  if (o.kind === 'bench') { const k = al.findIndex(i => i === STORE); if (k >= 0) return { ...base, k: 'benchStore', need: k, from: -1, at: C.bench(s), c: o.needs[k].c, t: o.needs[k].t, store: true }; }
+  if (o.kind === 'order' && st.every(x => x === 'ready' || x === 'stored')) return { ...base, k: 'truck', slot: o.slot, from: al[0], reward: o.reward, need: 0, c: o.needs[0].c, t: o.needs[0].t };
   const res = new Set([...al.filter(i => i >= 0), ...(o.kind === 'order' ? planCells(s) : [])]);
   const todo = o.needs.map((_, k) => k).filter(k => st[k] === 'missing');
   if (first >= 0 && todo.includes(first)) todo.unshift(...todo.splice(todo.indexOf(first), 1));
   let held = null;
   for (const k of todo) {
-    const n = o.needs[k], step = makeStep(s, n.c, n.t, res);
+    const n = o.needs[k];
+    // a golden edition's first slot takes only a golden part: those turn up by chance, they cannot be made
+    if (o.kind === 'bench' && o.gold && k === 0) { held ||= { ...base, k: 'golden', c: n.c, t: n.t, need: k, goal: { c: n.c, t: n.t } }; continue; }
+    const step = makeStep(s, n.c, n.t, res);
     const out = { ...base, ...step, need: k, goal: { c: n.c, t: n.t } };
     if (step.k !== 'locked' && step.k !== 'stuck') return out;
     held ||= out;
@@ -170,7 +182,8 @@ export function stepText(s, st) {
     case 'merge': return `Merge two ${plural(name(st.c, st.t))}`;
     case 'make': return `Tap the ${genName(g)} for ${plural(name(st.c, st.t))}`;
     case 'press': return `Drop the ${name(st.c, st.t)} in the Toy Press`;
-    case 'site': return `Tap the pin: deliver the ${name(st.c, st.t)}`;
+    case 'site': return `Tap the pin: deliver the ${name(st.c, st.t)}${st.store ? ' from Storage' : ''}`;
+    case 'benchStore': return `Tap the Workbench: fit the ${name(st.c, st.t)} from Storage`;
     case 'bench': return `Drop the ${name(st.c, st.t)} on the Workbench`;
     case 'truck': return `Tap the ${st.name.toLowerCase()}: sell for ${st.reward} coins`;
     case 'fuel': return `Drop the ${name(st.c, st.t)} on the ${genName(g)}`;
@@ -179,6 +192,8 @@ export function stepText(s, st) {
     case 'room': return `Board full: merge two ${plural(name(st.c, st.t))}`;
     case 'bin': return 'Board full: drag a spare part to the bin';
     case 'open': return 'Tap the gift crate: a free part';
+    case 'take': return `Take the ${name(st.c, st.t)} out of Storage`;
+    case 'golden': return `Needs a golden ${name(st.c, st.t)}: they turn up in merges and gifts`;
     case 'locked': return st.why === 'crates' ? 'Find it in crates and gifts' : `Unlocks with the ${st.why}`;
     default: return 'Keep merging';
   }
@@ -187,11 +202,11 @@ export function stepText(s, st) {
 export function stepGets(s, st) {
   switch (st.k) {
     case 'merge': case 'room': return st.c + (st.t + 1);
-    case 'make': return st.c + st.t;
+    case 'make': case 'take': return st.c + st.t;
     case 'open': return 'mach-gift';
     case 'press': return 'toy' + (st.toy || st.t + bonus(s));
     case 'site': return 'icon-' + st.key.split(':')[1];
-    case 'bench': return 'mach-bench';
+    case 'bench': case 'benchStore': return 'mach-bench';
     case 'truck': return 'world-coin';
     case 'fuel': case 'rescue': case 'refill': { const g = s.cells[st.at]; return g ? C.GENS[g.g] + C.outTier(g) : 'world-coin'; }
     default: return null;
@@ -205,6 +220,7 @@ export const TEACH = {
   site: ['build', 'Buildings are made from the parts you craft'],
   press: ['press', 'Metal + wood make a toy. Toy level = the lower part'],
   bench: ['bench', 'Fill every slot and a robot helper is built'],
+  benchStore: ['bench', 'Fill every slot and a robot helper is built'],
   truck: ['truck', 'Coins pay for refills. Trucks are optional'],
   rescue: ['rescue', 'You can never get stuck: this batch is free'],
   refill: ['refill', 'Coins buy a full batch'],
@@ -267,7 +283,7 @@ export function easiestOrder(s) {
   let best = null, bw = Infinity;
   for (const o of objectives(s)) {
     if (o.kind !== 'order') continue;
-    const st = status(s, o), w = o.needs.reduce((n, q, k) => n + (st[k] === 'missing' ? C.value(q.t) * (q.c === 'toy' ? 2 : 1) : 0), 0) + (o.special ? 4 : 0) + (st.every(x => x === 'ready') ? 100 : 0);
+    const st = status(s, o), w = o.needs.reduce((n, q, k) => n + (st[k] === 'missing' ? C.value(q.t) * (q.c === 'toy' ? 2 : 1) : 0), 0) + (o.special ? 4 : 0) + (st.every(x => x !== 'missing') ? 100 : 0);
     if (w < bw) { bw = w; best = o.key; }
   }
   return best;

@@ -227,9 +227,9 @@ test('Warehouse: a third order, iron-bound crates need two nearby merges', () =>
   r = C.drop(s, far, n); assert.ok(r.events.some(e => e.type === 'revealed' && e.at === iron));
 });
 
-test('Rocket Tower finishes the factory: gifts land, nothing left to build', () => {
+test('Rocket Tower finishes the six buildings: gifts land, rocket launches follow (v0.17)', () => {
   const s = withBuilt(C.PROJECTS.map(p => p.id));
-  assert.equal(C.nextProject(s), null); assert.equal(C.build(s).reason, 'done');
+  assert.equal(C.nextProject(s).id, 'launch1'); assert.equal(C.build(s).reason, 'parts');
   assert.ok(s.cells.filter(x => x?.k === 'gift').length >= 1);
   assert.ok(C.validate(JSON.stringify(s)));
 });
@@ -334,7 +334,7 @@ test('Workbench: the Toy Workshop places it (assembly only); parts slot in; a ro
   let r = C.drop(s, 0, bi); assert.ok(r.ok); assert.equal(r.events[0].type, 'slotted'); assert.equal(r.events[0].n, 1);
   r = C.drop(r.state, 1, bi); const e = r.events.find(x => x.type === 'assembled');
   assert.ok(e && e.id === 'pup' && !e.g && e.coins > 0 && e.first);
-  assert.deepEqual(r.state.robots, [{ id: 'pup', g: 0 }]); assert.ok(C.hasBot(r.state, 'pup'));
+  assert.deepEqual(r.state.robots.map(x => ({ id: x.id, g: x.g })), [{ id: 'pup', g: 0 }]); assert.ok(C.hasBot(r.state, 'pup'));
   assert.equal(C.blueprint(r.state).id, 'sorter'); assert.ok(r.state.cells[bi].load.every(x => x === null));
   assert.ok(r.events.some(x => x.type === 'gift' && x.why === 'robot'), 'a robot gift lands');
   assert.ok(C.validate(JSON.stringify(r.state)));
@@ -346,7 +346,7 @@ test('golden parts fit a robot slot up to two levels early and make the robot go
   assert.equal(C.benchSlot(s, s.cells[0]), 0, 'a golden Hex Nut fills the Brass Gear slot');
   assert.equal(C.benchSlot(s, item('gear', 2)), -1, 'plain parts must match exactly');
   s = C.drop(s, 0, bi).state; const r = C.drop(s, 2, bi);
-  assert.ok(r.events.find(e => e.type === 'assembled').g); assert.deepEqual(r.state.robots, [{ id: 'pup', g: 1 }]);
+  assert.ok(r.events.find(e => e.type === 'assembled').g); assert.deepEqual(r.state.robots.map(x => ({ id: x.id, g: x.g })), [{ id: 'pup', g: 1 }]);
 });
 
 test('robots have jobs in the factory: the Pup runs a machine, the Sorter merges, the Crane loads the press, the Courier pays more', () => {
