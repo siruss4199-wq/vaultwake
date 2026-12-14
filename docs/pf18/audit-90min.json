@@ -1,0 +1,191 @@
+{
+ "minutes": 90,
+ "seeds": [
+  21,
+  4,
+  77
+ ],
+ "samples": 6446,
+ "reached": [
+  {
+   "seed": 21,
+   "built": 6,
+   "launches": 17,
+   "robots": 6,
+   "moves": 2167,
+   "idleWaits": 10,
+   "stall": {
+    "hint:merge": 3,
+    "hint:open": 1,
+    "hint:refill": 1,
+    "hint:take": 3,
+    "hint:fuel": 1,
+    "build:site": 1
+   },
+   "miles": [
+    "0.3m toyshop",
+    "2.0m power",
+    "3.8m robot",
+    "7.3m machine",
+    "15.0m warehouse",
+    "23.2m rocket",
+    "25.2m launch 1",
+    "31.3m launch 2",
+    "34.0m launch 3",
+    "37.9m launch 4",
+    "40.5m launch 5",
+    "42.7m launch 6"
+   ]
+  },
+  {
+   "seed": 4,
+   "built": 6,
+   "launches": 18,
+   "robots": 6,
+   "moves": 2152,
+   "idleWaits": 15,
+   "stall": {
+    "hint:take": 9,
+    "hint:fuel": 2,
+    "hint:merge": 1,
+    "hint:refill": 1,
+    "hint:press": 1,
+    "build:site": 1
+   },
+   "miles": [
+    "0.3m toyshop",
+    "1.4m power",
+    "3.7m robot",
+    "7.9m machine",
+    "12.4m warehouse",
+    "18.4m rocket",
+    "19.7m launch 1",
+    "26.1m launch 2",
+    "27.6m launch 3",
+    "30.1m launch 4",
+    "34.4m launch 5",
+    "38.9m launch 6"
+   ]
+  },
+  {
+   "seed": 77,
+   "built": 6,
+   "launches": 14,
+   "robots": 6,
+   "moves": 2157,
+   "idleWaits": 12,
+   "stall": {
+    "hint:take": 5,
+    "hint:merge": 3,
+    "hint:fuel": 1,
+    "hint:make": 1,
+    "build:site": 1,
+    "hint:open": 1
+   },
+   "miles": [
+    "0.3m toyshop",
+    "2.3m power",
+    "4.7m robot",
+    "6.8m machine",
+    "13.6m warehouse",
+    "22.1m rocket",
+    "24.9m launch 1",
+    "32.8m launch 2",
+    "34.3m launch 3",
+    "37.8m launch 4",
+    "42.3m launch 5",
+    "45.5m launch 6"
+   ]
+  }
+ ],
+ "conflicts": {
+  "v017": {
+   "readyBuild": 165,
+   "needlessPay": 49,
+   "usesPlan": 389,
+   "offPlanMake": 5,
+   "planSale": 2,
+   "overMerge": 7
+  },
+  "v018": {}
+ },
+ "examples": {
+  "v017": {
+   "readyBuild": {
+    "t": 0.5,
+    "built": "toyshop",
+    "says": "first bench",
+    "ready": true,
+    "part": "gear3",
+    "goal": null,
+    "obj": null,
+    "om": null
+   },
+   "needlessPay": {
+    "t": 1,
+    "built": "toyshop",
+    "says": "lesson:refill refill",
+    "ready": false,
+    "part": null,
+    "goal": null,
+    "obj": null,
+    "om": null
+   },
+   "usesPlan": {
+    "t": 1.8,
+    "built": "toyshop",
+    "says": "lesson:upgrade upgrade",
+    "ready": false,
+    "part": "gear2",
+    "goal": null,
+    "obj": null,
+    "om": null
+   }
+  },
+  "v018": [
+   {},
+   {},
+   {}
+  ]
+ },
+ "silentWithHandStep": [
+  {
+   "n": 0,
+   "ex": null
+  },
+  {
+   "n": 0,
+   "ex": null
+  },
+  {
+   "n": 0,
+   "ex": null
+  }
+ ],
+ "decisions": [
+  {
+   "first": 15,
+   "build": 143,
+   "task": 163,
+   "bench": 38,
+   "lesson": 18,
+   "hint": 1777
+  },
+  {
+   "first": 27,
+   "build": 137,
+   "bench": 33,
+   "lesson": 19,
+   "hint": 1716,
+   "task": 211
+  },
+  {
+   "first": 12,
+   "build": 127,
+   "bench": 36,
+   "task": 159,
+   "lesson": 21,
+   "hint": 1794
+  }
+ ]
+}
