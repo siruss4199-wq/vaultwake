@@ -1463,7 +1463,8 @@ function coachTick() {
   // timed cards (a confirmation, a note, contextual help, an info lesson) run their clock only while seen
   if (coachCard?.ms && !coachTimer) coachTimer = setTimeout(() => { const c = coachCard; coachTimer = null; if (c?.kind === 'info' && c.mode === 'lesson') { K.skip(state, c.id); save(); } hideCoach(); coachUntil = performance.now() + 500; coachTick(); }, coachCard.ms);
   if (coachCard && coachCard.mode !== 'lesson' && coachCard.mode !== 'task') return;
-  if (noteQ.length && coachOn()) return showCoach(noteQ.shift());
+  // a note (something new happened by itself) waits while the card asks for a delivery: that comes first
+  if (noteQ.length && coachOn() && !(coachCard?.mode === 'task' && ['site', 'truck', 'bench', 'benchStore'].includes(coachCard.step?.k))) return showCoach(noteQ.shift());
   if (coachCard?.forced) return forcedTick();
   if (performance.now() < coachUntil) return;
   // v0.18: one guide decides (guide.mjs): a chosen task, a building ready to finish, a part
@@ -1719,7 +1720,8 @@ function showTask(st, sig) {
   const why = o.kind === 'order' ? '' : st.goal && (st.goal.c !== st.c || st.goal.t !== st.t) ? `for the ${C.itemName(st.goal.c, st.goal.t)}` : '';
   coachEl.className = `coach show m-task k-do t-${o.kind}` + (was ? ' stepok' : '');
   coachEl.innerHTML = `<span class="thead"><small>${head}</small><button type="button" class="cskip" aria-label="Hide the guide">✕</button></span>` +
-    `<span class="tline">${stepChain(goal, st)}</span><span class="txt"><b>${T.stepText(state, st)}</b>${learn ? `<span>${learn}</span>` : why ? `<span>${why}</span>` : ''}</span>`;
+    // a delivery needs no recipe: the chain row is only for steps that make something
+    (['site', 'truck', 'bench', 'benchStore'].includes(st.k) ? '' : `<span class="tline">${stepChain(goal, st)}</span>`) + `<span class="txt"><b>${T.stepText(state, st)}</b>${learn ? `<span>${learn}</span>` : why ? `<span>${why}</span>` : ''}</span>`;
   coachEl.dataset.id = 'task'; coachEl.setAttribute('aria-label', [T.stepText(state, st), learn, T.purpose(state, st)].filter(Boolean).join('. '));
   markTargets(); markChain(goal); placeCoach();
   if (!reduced) setTimeout(() => { if (coachCard?.mode === 'task' && coachCard.sig === sig) coachHand(); }, 350);
