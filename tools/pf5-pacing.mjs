@@ -15,7 +15,7 @@ const MOMENT = new Set(['discovered', 'opened', 'framed', 'built', 'levelUp', 'g
 export function simulate({ minutes = 35, cost = COST, spawnMode = 'pair', seed = 12345, exp = 'assembly', firstBot = 'early', swapAfter = 2, upgrades = 0.2 } = {}) {
   let s = C.createState({ spawnMode, seed, exp, firstBot });
   let t = 0; const log = { builds: {}, frames: {}, levels: {}, at: {}, counts: {}, spawnStreak: 0, stuck: 0, perMin: [], moments: [], ev: {} };
-  let streak = 0, turn = 0, uturn = 0;
+  let streak = 0, turn = 0, uturn = 0, cturn = 0;
   const marks = [1, 5, 10, 20, 30];
   const act = (kind, r) => {
     if (!r.ok) return false;
@@ -29,7 +29,7 @@ export function simulate({ minutes = 35, cost = COST, spawnMode = 'pair', seed =
   const orderUse = () => { const r = new Set(); for (const o of s.orders) (C.orderCells(s, o) || []).forEach(i => r.add(i)); return r; };
   const items = (c, k) => s.cells.map((x, i) => (x?.k === 'item' && x.c === c && x.t === k ? i : -1)).filter(i => i >= 0);
   const genOf = c => s.cells.findIndex(x => x?.k === 'gen' && C.GENS[x.g] === c);
-  const reserved = () => { const r = new Set(); for (const o of s.orders) for (const n of o.needs) s.cells.forEach((x, i) => { if (x?.k === 'item' && x.c === n.c && x.t <= n.t) r.add(i); }); return r; };
+  const reserved = () => { const r = new Set(); for (const n of [...s.orders.flatMap(o => o.needs), ...C.contract(s).filter(n => !n.done)]) s.cells.forEach((x, i) => { if (x?.k === 'item' && x.c === n.c && x.t <= n.t) r.add(i); }); return r; };
   function work(c, k, depth = 0) {
     if (depth > 8) return null;
     const have = items(c, k);
@@ -63,9 +63,12 @@ export function simulate({ minutes = 35, cost = COST, spawnMode = 'pair', seed =
     for (const m of marks) if (t >= m * 60 && !log.at[m]) log.at[m] = { level: s.level, built: s.built.length, coins: s.coins };
     // the first lesson: the first part that fits a machine goes into it (the game asks for this before the first sale)
     if (!s.stats.upgrades) { const g = s.cells.findIndex(x => x?.k === 'gen'), i = s.cells.findIndex(x => C.fitsMachine(s, x, g)); if (i >= 0 && act('invest', C.drop(s, i, g))) continue; }
+    // v0.13: a part the building site needs goes there before a truck gets it, unless coins are short
+    if (C.nextProject(s) && C.siteCells(s).length && s.coins >= 20 && act('build', C.build(s))) continue;
     const ready = s.orders.find(o => C.orderCells(s, o));
     if (ready && act('deliver', C.deliver(s, ready.id))) { log.orders.push({ wait: +((t - born[ready.id]) / 60).toFixed(2), needs: ready.needs.map(n => n.c + n.t).join('+'), special: ready.special || '', at: +(t / 60).toFixed(1) }); continue; }
-    if (C.nextProject(s) && s.coins >= C.stepCost(s) && act('build', C.build(s))) continue;
+    // v0.13: a part the building site needs goes to the site (tap the sign)
+    if (C.nextProject(s) && C.siteCells(s).length && act('build', C.build(s))) continue;
     // invest: a part that fits a machine's next ability, and no truck is waiting for it, goes into the machine
     if (upgrades) { const use = orderUse(); let done = false; for (const g of s.cells.map((x, i) => (x?.k === 'gen' ? i : -1)).filter(i => i >= 0)) { const i = s.cells.findIndex((x, k) => !use.has(k) && C.fitsMachine(s, x, g)); if (i >= 0 && act('invest', C.drop(s, i, g))) { done = true; break; } } if (done) continue; }
     // a long order: swap the truck (free) for a quicker job
@@ -86,6 +89,9 @@ export function simulate({ minutes = 35, cost = COST, spawnMode = 'pair', seed =
     const needs = [];
     for (const o of s.orders) { const used = new Set(); for (const n of o.needs) { const i = s.cells.findIndex((x, k) => !used.has(k) && x?.k === 'item' && x.c === n.c && x.t === n.t); if (i >= 0) used.add(i); else needs.push(n); } }
     needs.sort((a, b) => C.value(a.t) - C.value(b.t));
+    // the next building's contract is the main goal: every other decision works toward it
+    const cn = C.contract(s).filter(n => !n.done);
+    if (++cturn % 2 === 0) needs.unshift(...cn); else needs.push(...cn);
     // a player splits their effort: about one decision in three goes to the robot on the Workbench
     if (bi >= 0) { const bp = C.blueprint(s), load = s.cells[bi].load, bn = bp.needs.filter((n, k) => !load[k]); if (++turn % 3 === 0) needs.unshift(...bn); else needs.push(...bn); }
     // machine abilities are goals too: about one decision in three works toward the next one

@@ -34,7 +34,12 @@ function load() {
 }
 const tel = createTelemetry('pf9-telemetry', C.VERSION, { spawnMode: state.spawnMode, exp: state.exp, firstBot: state.firstBot, sound: prefs.sound });
 function save() { try { localStorage.setItem(C.SAVE_KEY, JSON.stringify(state)); } catch { /* storage full: play on */ } tel.save(); }
-function apply(r) { state = r.state; save(); }
+function apply(r) {
+  state = r.state; save();
+  // v0.13: no truck was doable, so one was replaced at once by a job you can do now
+  const sw = r.events?.find(e => e.type === 'orderSwapped' && e.auto);
+  if (sw) { tel.count('autoSwap'); setTimeout(() => { if (!delivering) syncVehicles(); const n = state.orders.find(o => o.slot === sw.slot); if (n) toast(`<img src="${ART(n.needs[0].c + n.needs[0].t)}" alt=""><span><small>${n.buyer ? 'A BUYER ARRIVED' : 'NEW TRUCK'}</small>${n.buyer ? 'It buys a part you already have' : 'A job you can do right now'}</span>`, 2600); }, 450); }
+}
 const an = w => (/^[aeiou]/i.test(w) ? 'an ' : 'a ') + w;
 const artOf = x => !x ? '' : x.k === 'gen' ? ART('gen-' + x.g + (x.lv >= 2 ? Math.min(4, x.lv) : '')) : x.k === 'mach' ? ART(state.powered ? 'mach-press2' : 'mach-press') : x.k === 'bench' ? ART('mach-bench') : x.k === 'tool' ? ART('mach-' + x.tool)
   : x.k === 'box' ? boxArt(x) : x.k === 'gift' ? ART('mach-gift') : ART(x.c + x.t);
@@ -155,7 +160,7 @@ function renderCell(i, cls) {
 function genTag(i) {
   const d = cells[i], x = state.cells[i], tag = d.querySelector('.hop'); if (!tag || x?.k !== 'gen') return;
   const cap = C.HOPPER[x.lv], n = x.n, owed = x.h > 0, empty = n <= 0 && !owed, cost = C.refillCost(state, i);
-  const free = C.rescue(state, i), poor = empty && state.coins < cost && !free;
+  const free = C.rescue(state, i), poor = false; // v0.13: never too poor to produce
   // pips: the pairs left; a half pip is a pull the board could not take yet (it comes out first)
   const html = !empty ? (owed ? '<i class="on half"></i>' : '') + '<i class="on"></i>'.repeat(n) + '<i></i>'.repeat(Math.max(0, cap - n)) : free ? '<b>Free refill</b>' : `<b>↻</b><img src="${ART('world-coin')}" alt="">${cost}`;
   if (tag.dataset.h !== html) { tag.innerHTML = html; tag.dataset.h = html; }
@@ -255,7 +260,7 @@ function renderSign() {
   if (!signEl || signEl.dataset.id !== p.id) {
     signEl?.remove();
     signEl = document.createElement('button'); signEl.type = 'button'; signEl.className = 'site'; signEl.dataset.id = p.id;
-    signEl.innerHTML = `<img src="${ART('icon-' + p.id)}" alt=""><span class="steps"><i></i><i></i></span><span class="bar"><i></i></span><span class="cost"><img src="${ART('world-coin')}" alt=""><b></b></span><span class="go"></span>`;
+    signEl.innerHTML = `<img src="${ART('icon-' + p.id)}" alt=""><span class="steps"><i></i><i></i></span><span class="bar"><i></i></span><span class="cost"><b></b></span><span class="go"></span>`;
     signEl.setAttribute('aria-label', `Build ${p.name}: ${p.does}`);
     signEl.onclick = e => { e.stopPropagation(); doBuild(); };
     $('signs').appendChild(signEl);
@@ -264,10 +269,12 @@ function renderSign() {
   const [x, y] = ANCHORS[(state.framed ? 'frame-' : 'site-') + p.id], [nx, ny] = SIGN_NUDGE[p.id] || [0, 0];
   pos(signEl, [x + nx, Math.max(16, y + ny - (state.framed ? 4 : 0))]);
   signEl.style.display = '';
-  const cost = C.stepCost(state), k = Math.min(1, state.coins / cost), ready = k >= 1;
+  // v0.13: the ring fills with delivered parts; the pin glows when a part on the board fits the site
+  const con = C.contract(state), done = con.filter(n => n.done).length, take = C.siteCells(state), k = done / con.length, ready = take.length > 0;
   signEl.querySelector('.bar i').style.width = k * 100 + '%'; signEl.style.setProperty('--k', k);
-  signEl.querySelector('.cost b').textContent = ready ? cost : `${state.coins}/${cost}`;
-  signEl.querySelector('.go').textContent = state.framed ? 'FINISH' : 'START';
+  signEl.querySelector('.cost b').textContent = `${done}/${con.length}`;
+  signEl.querySelector('.go').textContent = done + take.length >= con.length ? 'FINISH' : state.framed ? 'ADD' : 'START';
+  signEl.setAttribute('aria-label', `${p.name}: ${done} of ${con.length} parts delivered${ready ? ', tap to deliver' : ''}`);
   signEl.querySelectorAll('.steps i').forEach((el, n) => el.classList.toggle('on', n < (state.framed ? 1 : 0)));
   signEl.classList.toggle('framed', state.framed);
   // the building that brings the Workbench shows the robot it will let you make
@@ -300,6 +307,9 @@ function lesson() {
   if (!s.stats.fueled && s.built.includes('power')) { const g = s.cells.findIndex((x, i) => x?.k === 'gen' && x.g !== 'charger' && x.n <= 0 && !(x.h > 0)); const f = g >= 0 ? C.bestFuel(s, g) : -1; if (f >= 0 && s.cells[f].t <= 3) return { k: 'fuel', icon: ART(s.cells[f].c + s.cells[f].t), text: `Power is fuel: drop it on the ${nameOf(s.cells[g])}`, from: f, at: g }; }
   const pi = C.press(s);
   if (pi >= 0 && !s.stats.toys && s.orders.some(o => o.needs.some(n => n.c === 'toy'))) return { k: 'press', icon: ART('toy1'), text: 'Nut + Plank → press' };
+  // v0.13: out of coins and out of useful moves: say plainly where the next parts come from
+  const a = C.nextAction(s);
+  if (a?.k === 'rescue') return { k: 'refill', icon: ART('world-coin'), text: `Tap the ${nameOf(s.cells[a.at])}: a free batch`, at: a.at };
   return null;
 }
 // The next objective, always in the same place at the top: a lesson step, or the next building and how close you are.
@@ -308,16 +318,18 @@ function renderGoal(p) {
   g.classList.toggle('tut', !!l);
   if (l) {
     g.hidden = false; const im = g.querySelector('img'); if (im.dataset.k !== l.icon) { im.src = l.icon; im.dataset.k = l.icon; }
-    g.querySelector('b').textContent = l.text; g.classList.remove('ready', 'framed'); g.dataset.k = l.k; g.setAttribute('aria-label', l.text); return;
+    const lb = g.querySelector('b'); lb.textContent = l.text; lb.dataset.h = ''; g.classList.remove('ready', 'framed', 'plan'); g.dataset.k = l.k; g.setAttribute('aria-label', l.text); return;
   }
   if (!p || building) { g.hidden = true; return; }
   g.hidden = false;
   const im = g.querySelector('img'), src = ART('icon-' + p.id); if (im.dataset.k !== src) { im.src = src; im.dataset.k = src; }
-  const cost = C.stepCost(state), k = Math.min(1, state.coins / cost), ready = k >= 1;
-  g.querySelector('.gbar i').style.transform = `scaleX(${k})`;
-  g.querySelector('b').textContent = ready ? (state.framed ? 'Finish' : 'Build') : `${state.coins}/${cost}`;
-  g.classList.toggle('ready', ready); g.classList.toggle('framed', state.framed);
-  g.setAttribute('aria-label', `${state.framed ? 'Finish' : 'Build'} ${p.name}: ${state.coins} of ${cost} coins`);
+  // v0.13: the next building's contract, part by part (delivered parts are ticked off)
+  const con = C.contract(state), done = con.filter(n => n.done).length, take = C.siteCells(state), ready = take.length > 0;
+  g.querySelector('.gbar i').style.transform = `scaleX(${done / con.length})`;
+  const html = ready ? (done + take.length >= con.length ? 'Finish' : 'Deliver') : con.map(n => `<i class="need${n.done ? ' done' : ''}"><img src="${ART(n.c + n.t)}" alt=""></i>`).join('');
+  const b = g.querySelector('b'); if (b.dataset.h !== html) { b.innerHTML = html; b.dataset.h = html; }
+  g.classList.toggle('ready', ready); g.classList.toggle('framed', state.framed); g.classList.add('plan');
+  g.setAttribute('aria-label', `${p.name}: needs ${con.filter(n => !n.done).map(n => C.itemName(n.c, n.t)).join(', ')}${ready ? '. Tap to deliver' : '. Tap for the Rocket Plan'}`);
 }
 // The sign must never sit on an order bubble (it would also steal its taps):
 // slide it sideways, toward the side with more room, until it clears every bubble.
@@ -364,7 +376,7 @@ const PERSONA = {
   lucky: { walk: 11000, voice: 'chime', act: 'spin', line: 'Ding! I polish: golden parts turn up twice as often.' },
   titan: { walk: 17000, voice: 'horn', act: 'stomp', line: 'HONK! I bring special orders more often.' }
 };
-const benchProject = () => ({ start: null, early: 'power', late: 'robot' })[state.firstBot || 'late'];
+const benchProject = () => ({ start: null, early: 'toyshop', late: 'robot' })[state.firstBot || 'late'];
 function ghostLine() {
   if (C.bench(state) >= 0) return 'Fill the Workbench to build me!';
   const p = C.PROJECTS.find(x => x.id === benchProject());
@@ -483,7 +495,7 @@ mascotEl.addEventListener('click', e => {
   if (C.bench(state) >= 0) openBlueprint(false); else toast(`<img src="${ART('bot-pup')}" alt=""><span>${ghostLine()}</span>`, 2400);
 });
 
-$('goal').addEventListener('click', e => { e.stopPropagation(); unlockAudio(); if (lesson()) { clearHint(); showHint(); return; } doBuild(); });
+$('goal').addEventListener('click', e => { e.stopPropagation(); unlockAudio(); if (lesson()) { clearHint(); showHint(); return; } if (C.siteCells(state).length) doBuild(); else openPlan(); });
 
 // ---------------------------------------------------------------- trucks and orders
 // parking spots along the road (0 = left end, 1 = right end), clear of the build signs
@@ -579,17 +591,16 @@ function tickOrders() {
   for (const o of state.orders) {
     const age = (orderAge.get(o.id) || 0) + 1; orderAge.set(o.id, age);
     const b = vehicles.get(o.slot)?._b; if (!b || vehicles.get(o.slot).dataset.order !== String(o.id)) continue;
-    const can = (age >= SWAP_AFTER && state.stats.delivered >= 2 || sellOff()) && !o.buyer && !C.orderCells(state, o) && !delivering && !building && !document.querySelector('.disc');
+    const can = (age >= SWAP_AFTER && state.stats.delivered >= 2 || !C.feasible(state, o)) && !o.buyer && !C.orderCells(state, o) && !delivering && !building && !document.querySelector('.disc');
     if (can && !b.classList.contains('canSwap')) {
       b.classList.add('canSwap'); tel.log('swapOffered', { age });
-      if (!localStorage.getItem('pf9-swapTip')) { localStorage.setItem('pf9-swapTip', '1'); toast(`<span class="swapIcon">↻</span><span><small>TAKING TOO LONG?</small>Tap ↻ for a quicker order</span>`, 3400); }
+      if (!C.feasible(state, o) && !localStorage.getItem('pf13-swapTip')) { localStorage.setItem('pf13-swapTip', '1'); toast(`<span class="swapIcon">↻</span><span><small>OUT OF REACH FOR NOW?</small>Tap ↻ for a job you can do</span>`, 3400); }
+      else if (!localStorage.getItem('pf9-swapTip')) { localStorage.setItem('pf9-swapTip', '1'); toast(`<span class="swapIcon">↻</span><span><small>TAKING TOO LONG?</small>Tap ↻ for a quicker order</span>`, 3400); }
     } else if (!can && b.classList.contains('canSwap')) b.classList.remove('canSwap', 'armed');
   }
   for (const id of orderAge.keys()) if (!state.orders.some(o => o.id === id)) orderAge.delete(id);
 }
 setInterval(tickOrders, 1000);
-// out of coins and out of moves, but parts in hand: a swapped truck becomes a buyer for one of them
-const sellOff = () => C.stuck(state) && C.sellable(state).length > 0;
 function swapTap(slot) {
   const o = state.orders.find(x => x.slot === slot), b = vehicles.get(slot)?._b; if (!o || !b) return;
   unlockAudio();
@@ -1035,7 +1046,6 @@ function doRefill(i) {
     const need = C.refillCost(state, i) - state.coins;
     const fuelAt = C.bestFuel(state, i);
     if (fuelAt >= 0) { toast(`<img src="${ART(state.cells[fuelAt].c + state.cells[fuelAt].t)}" alt=""><span><small>${need} MORE COIN${need > 1 ? 'S' : ''}, OR FUEL IT</small>Drop ${an(C.itemName('power', state.cells[fuelAt].t))} on it: +${C.FUEL(state.cells[fuelAt].t)} pairs</span>`, 3200); hintFuel(fuelAt, i); return; }
-    if (sellOff()) { tickOrders(); toast(`<span class="swapIcon">↻</span><span><small>${need} MORE COIN${need > 1 ? 'S' : ''}</small>Tap ↻ on a truck to sell a part</span>`, 3200); return; }
     toast(`<img src="${ART('world-coin')}" alt=""><span><small>${need} MORE COIN${need > 1 ? 'S' : ''} TO REFILL</small>${state.orders.some(o => C.orderCells(state, o)) ? 'Sell a ready order' : 'Sell a part to a truck'}</span>`, 2600);
     return;
   }
@@ -1044,7 +1054,10 @@ function doRefill(i) {
   if (e.cost) {
     plus(`−${e.cost}`, { x: at.x, y: at.y - at.w * 0.3 }, 'cost'); countCoins(); bump($('coinPill')); $('coinPill').classList.add('spend'); setTimeout(() => $('coinPill').classList.remove('spend'), 400);
     if (!reduced) flyImg(ART('world-coin'), centerOf($('coinPill')), at, { size: 26, dur: 320, arc: -30, scaleTo: 0.5 });
-  } else plus('Free refill', { x: at.x, y: at.y - at.w * 0.5 }, 'gift');
+  } else {
+    plus('Free refill', { x: at.x, y: at.y - at.w * 0.5 }, 'gift');
+    if (!localStorage.getItem('pf13-rescueTip')) { localStorage.setItem('pf13-rescueTip', '1'); toast(`<img src="${ART('world-coin')}" alt=""><span><small>SHORT OF COINS? NEVER STUCK</small>A small batch, free. Sell to trucks for full ones</span>`, 3600); }
+  }
   renderCell(i, 'squash'); fillFx(i); sfx('upgrade'); buzz('tap'); renderHud(true); markWants(); idle();
 }
 // What this machine wants next, and what it will learn (tap the badge, or drop a part that does not fit)
@@ -1135,17 +1148,25 @@ function doRecycle(i) {
 let building = false;
 async function doBuild() {
   const p = C.nextProject(state); if (!p || building) return;
-  const step = state.framed ? 'built' : 'framed', cost = C.stepCost(state);
   const r = C.build(state);
   if (!r.ok) {
     sfx('error'); if (signEl) { signEl.classList.remove('nope'); void signEl.offsetWidth; signEl.classList.add('nope'); }
-    if (r.reason === 'coins') toast(`<img src="${ART('icon-' + p.id)}" alt=""><span><small>${p.name.toUpperCase()}</small>${cost - state.coins} more coins</span>`);
-    if (r.reason === 'full') toast(`<span style="padding-left:8px">Make some room on the board first</span>`);
+    if (r.reason === 'parts') { const need = C.contract(state).filter(n => !n.done); toast(`<img src="${ART(need[0].c + need[0].t)}" alt=""><span><small>${p.name.toUpperCase()} NEEDS</small>${need.map(n => C.itemName(n.c, n.t)).join(' + ')}</span>`, 2600); }
     return;
   }
   building = true; unlockAudio(); clearHint();
-  apply(r); countCoins(); renderHud(true); signEl?.remove(); signEl = null;
-  if (step === 'framed') return doFrame(p, r);
+  // v0.13: the parts fly off the board to the building site
+  const sup = r.events.find(e => e.type === 'supplied'), dest = signEl ? centerOf(signEl) : stagePoint('site-' + p.id);
+  apply(r); tel.count('supplied');
+  await Promise.all(sup.parts.map((q, n) => { const from = cellPt(q.at); renderCell(q.at); return flyImg(ART(q.c + q.t), from, dest, { size: from.w, dur: 520, arc: -90, delay: n * 90, scaleTo: 0.5 }); }));
+  sfx('clamp'); renderHud(true); signEl?.remove(); signEl = null;
+  const framed = r.events.some(e => e.type === 'framed'), built = r.events.some(e => e.type === 'built');
+  if (framed) await doFrame(p, r, built);
+  if (built) await finishBuild(p, r);
+  if (!built) { if (!framed) { const at = stagePoint('site-' + p.id); hammer(at); plus(`${sup.left} more part${sup.left > 1 ? 's' : ''}`, at, 'gift'); } building = false; renderBoard(); renderIsland(); idle(); }
+  const lv = r.events.filter(e => e.type === 'levelUp' || (e.type === 'gift' && e.why === 'level')); if (lv.length) play(lv);
+}
+async function finishBuild(p, r) {
   tel.moment('build', { id: p.id }); tel.first('build_' + p.id);
   sfx('build'); buzz('build');
   // the street zooms in on the lot, so the new building goes up big in front of you
@@ -1163,7 +1184,7 @@ async function doBuild() {
   // back to the board before the new machines fly onto it
   if (peeking) { peek(false); await wait(reduced ? 0 : 360); }
   for (const e of r.events) {
-    if (e.type === 'placed') { const to = cellPt(e.at); await flyImg(artOf(e.x), top, to, { size: to.w * 1.3, dur: 700, arc: -120, scaleTo: 0.8 }); renderCell(e.at, 'land'); burst(e.at, 3, e.x.c || 'gear', 0.8); sfx('click'); await wait(120); }
+    if (e.type === 'placed' && e.why !== 'sawmill') { const to = cellPt(e.at); await flyImg(artOf(e.x), top, to, { size: to.w * 1.3, dur: 700, arc: -120, scaleTo: 0.8 }); renderCell(e.at, 'land'); burst(e.at, 3, e.x.c || 'gear', 0.8); sfx('click'); await wait(120); }
     if (e.type === 'powered') { renderCell(e.at, 'born'); burst(e.at, 5, 'power'); sfx('upgrade'); await wait(200); }
     if (e.type === 'upgraded') { renderCell(e.at, 'born'); burst(e.at, 4, 'gear'); sfx('upgrade'); await wait(160); }
     if (e.type === 'benchArrived') { renderCell(e.at, 'born'); burst(e.at, 5, 'power'); sfx('clamp'); tel.moment('benchArrived', { firstBot: state.firstBot }); }
@@ -1178,7 +1199,7 @@ async function doBuild() {
   renderIsland(); idle();
 }
 // Step one of a building: the crew pours a slab and raises scaffolding, then leaves a gift.
-async function doFrame(p, r) {
+async function doFrame(p, r, more = false) {
   tel.moment('frame', { id: p.id }); tel.first('frame_' + p.id);
   sfx('frame'); buzz('build');
   peekAt = ANCHORS['site-' + p.id][0]; peek(true, 3000); await wait(reduced ? 0 : 400);
@@ -1190,11 +1211,12 @@ async function doFrame(p, r) {
   await wait(300); dust(site, 6); hammer(stagePoint('frame-' + p.id));
   plus('Construction started!', { x: site.x, y: site.y - site.w * 0.6 }, 'gift');
   await wait(reduced ? 0 : 500); if (peeking) { peek(false); await wait(reduced ? 0 : 360); }
-  for (const e of r.events) if (e.type === 'gift') { await wait(250); await giftDrop(e); }
-  for (const e of r.events) if (e.type === 'placed') { // the workshop needs wood: the Sawmill flies in from the lot
+  for (const e of r.events) if (e.type === 'gift' && e.why === 'frame') { await wait(250); await giftDrop(e); }
+  for (const e of r.events) if (e.type === 'placed' && e.why === 'sawmill') { // the workshop needs wood: the Sawmill flies in from the lot
     await wait(200); const to = cellPt(e.at); await flyImg(artOf(e.x), site, to, { size: to.w * 1.3, dur: 700, arc: -120, scaleTo: 0.8 });
     renderCell(e.at, 'land'); burst(e.at, 3, 'crate', 0.8); sfx('click'); plus(`New: ${nameOf(e.x)}`, to, 'gift'); }
-  if (r.events.some(e => e.type === 'newOrder')) syncVehicles();
+  if (r.events.some(e => e.type === 'newOrder') && !more) syncVehicles();
+  if (more) { await wait(reduced ? 0 : 300); return; }
   building = false; renderBoard(); renderIsland(); idle();
 }
 function hammer(at) {
@@ -1214,7 +1236,7 @@ function banner(p) {
 function finale() {
   sfx('finale'); buzz('milestone'); tel.moment('finale');
   const d = document.createElement('div'); d.className = 'disc finale';
-  d.innerHTML = `<div class="card"><div class="rays"></div><span class="tag">COMPLETE!</span><img class="hero" src="${ART('icon-rocket')}" alt=""><b>Toy Factory finished</b><span class="sub">Bigger orders keep coming. Collect every toy!</span></div>`;
+  d.innerHTML = `<div class="card"><div class="rays"></div><span class="tag">LIFT-OFF!</span><img class="hero" src="${ART('icon-rocket')}" alt=""><b>Your factory built a rocket</b><span class="sub">From one Toolbox to a rocket factory. Orders and robots keep coming: collect every toy!</span></div>`;
   app.appendChild(d); for (let k = 0; k < 3; k++) setTimeout(() => confetti(appRect().width * (0.25 + k * 0.25), appRect().height * 0.35, 36), k * 250);
   d.addEventListener('pointerdown', () => d.remove());
 }
@@ -1232,6 +1254,32 @@ function openBook() {
     (params.has('playtest') ? `<div class="pt"><button type="button" data-a="copy">Copy playtest data</button><button type="button" data-a="save">Save file</button></div>` : '') + `<footer>Tap to close</footer></div>`;
   app.appendChild(d);
   d.addEventListener('pointerdown', e => { const a = e.target.closest?.('button')?.dataset.a; if (a) { e.stopPropagation(); exportPlaytest(a); return; } d.remove(); });
+}
+// v0.13 Rocket Plan: the whole goal on one sheet. Six buildings, each a contract
+// for parts you make; each one changes how the factory works; the last launches a rocket.
+function openPlan() {
+  sfx('select'); tel.count('plan');
+  const next = C.nextProject(state)?.id;
+  const d = document.createElement('div'); d.className = 'bookSheet planSheet';
+  d.innerHTML = `<div class="sheet"><header><b>Rocket Plan</b><span>${state.built.length}/${C.PROJECTS.length}</span></header>` +
+    `<p class="psub">Make the parts, then tap the pin over the lot to deliver them.</p>` +
+    C.PROJECTS.map(p => {
+      const built = state.built.includes(p.id), cur = p.id === next, con = cur ? C.contract(state) : p.needs.map(([c, t]) => ({ c, t, done: built }));
+      return `<div class="prow${built ? ' built' : ''}${cur ? ' cur' : ''}"><img class="pic" src="${ART('icon-' + p.id)}" alt=""><span class="pt"><b>${p.name}</b><small>${p.does}</small></span><span class="pn">${con.map(q => `<i class="${q.done ? 'done' : ''}"><img src="${ART(q.c + q.t)}" alt="${C.itemName(q.c, q.t)}" title="${C.itemName(q.c, q.t)}"></i>`).join('')}</span></div>`;
+    }).join('') + `<footer>Tap to close</footer></div>`;
+  app.appendChild(d);
+  d.addEventListener('pointerdown', () => d.remove());
+}
+// The first second: what the whole game is for, before the first tap.
+function intro() {
+  if (localStorage.getItem('pf13-intro') || state.stats.taps || state.built.length || params.has('nointro')) return;
+  localStorage.setItem('pf13-intro', '1'); tel.moment('intro');
+  const d = document.createElement('div'); d.className = 'disc intro';
+  d.innerHTML = `<div class="card"><div class="rays"></div><span class="tag">THE PLAN</span><img class="hero" src="${ART('icon-rocket')}" alt=""><b>Build a rocket factory</b>` +
+    `<span class="sub">Grow this workshop into a factory that builds a Toy Rocket. Every building is made from parts you craft.</span>` +
+    `<div class="tiers">${C.PROJECTS.map(p => `<i><img src="${ART('icon-' + p.id)}" alt="${p.name}"></i>`).join('')}</div><span class="sub go">Tap to start</span></div>`;
+  app.appendChild(d);
+  d.addEventListener('pointerdown', () => { d.remove(); unlockAudio(); idle(); });
 }
 // Playtest export (only with ?playtest): the observer copies or saves the local log by hand.
 function exportPlaytest(how) {
@@ -1373,7 +1421,7 @@ function showHint() {
   const p = C.nextProject(state), l = lesson();
   const ready = state.orders.find(o => C.orderCells(state, o));
   if (ready && state.stats.delivered < 3) { const b = vehicles.get(ready.slot)?._b; if (b) return pointHand(centerOf(b), null); }
-  if (p && state.coins >= C.stepCost(state) && state.built.length < 3 && signEl && !app.classList.contains('s-fresh')) return pointHand(centerOf(signEl), null);
+  if (p && C.siteCells(state).length && state.built.length < 3 && signEl && !app.classList.contains('s-fresh')) return pointHand(centerOf(signEl), null);
   // nothing to merge yet: the producer is where it starts (and where an empty one refills)
   if ((l?.k === 'make' || l?.k === 'refill') && l.at >= 0) { hinted = [l.at]; cells[l.at].classList.add('hint'); return pointHand(cellPt(l.at), null); }
   // the first part that makes a machine stronger: show it going in
@@ -1388,10 +1436,14 @@ function showHint() {
   // the Workbench is new: show a fitting part going in
   const bi = C.bench(state);
   if (bi >= 0 && state.stats.slotted < 2) { const src = state.cells.findIndex(x => C.benchSlot(state, x) >= 0); if (src >= 0) { hinted = [src, bi]; hinted.forEach(i => cells[i].classList.add('hint')); return pointHand(cellPt(src), cellPt(bi)); } }
-  const pair = C.hintPair(state);
-  if (!pair) return;
-  hinted = pair; pair.forEach(i => cells[i].classList.add('hint'));
-  if (state.stats.merges < 3) pointHand(cellPt(pair[0]), cellPt(pair[1]));
+  // v0.13: otherwise the next useful move (toward a truck, the building site or the robot), never a random merge
+  const a = C.nextAction(state);
+  if (!a) return;
+  if (a.k === 'sell') { const b = vehicles.get(a.slot)?._b; if (b) { hinted = []; return pointHand(centerOf(b), null); } return; }
+  if (a.k === 'build') { if (signEl) return pointHand(centerOf(signEl), null); return; }
+  if (a.k === 'merge') { hinted = a.pair; a.pair.forEach(i => cells[i].classList.add('hint')); if (state.stats.merges < 3) pointHand(cellPt(a.pair[0]), cellPt(a.pair[1])); return; }
+  if (a.k === 'bench' || a.k === 'press') { hinted = [a.from, a.at]; hinted.forEach(i => cells[i].classList.add('hint')); return pointHand(cellPt(a.from), cellPt(a.at)); }
+  hinted = [a.at]; cells[a.at].classList.add('hint'); if (a.k !== 'make' || state.stats.taps < 8) pointHand(cellPt(a.at), null);
 }
 function pointHand(a, b) {
   if (reduced) return;
@@ -1419,6 +1471,7 @@ addEventListener('resize', layout);
 
 // ---------------------------------------------------------------- boot
 layout(); renderIsland(); renderBoard(); renderHud(); syncVehicles(false); idle();
+intro();
 // the first layout lands without the peek transition (the board must not slide in on load)
 requestAnimationFrame(() => requestAnimationFrame(() => app.classList.add('settled')));
 if (state.choice) setTimeout(askFocus, 800);

@@ -34,6 +34,10 @@ async function play(browser, name, opts, mode, url) {
       await p.mouse.up();
     } else { await p.locator(`.cell[data-i="${a}"]`).tap(); await p.locator(`.cell[data-i="${b}"]`).tap(); }
   };
+  // v0.13: the first screen says what the game is for: a rocket factory, six buildings
+  await p.waitForSelector('.disc.intro'); assert.match(await p.locator('.disc.intro').textContent(), /rocket factory/i);
+  assert.equal(await p.locator('.disc.intro .tiers i').count(), 6);
+  await p.locator('.disc.intro').dispatchEvent('pointerdown'); assert.equal(await p.locator('.disc.intro').count(), 0);
   assert.equal(await goal(), 'Tap the Toolbox'); assert.equal(await p.locator('.bubble').count(), 1, 'one truck');
   for (const id of ['lvl', 'bin', 'book', 'mascot']) assert.equal(await p.evaluate(k => getComputedStyle(document.getElementById(k)).visibility, id), 'hidden', `${name}: ${id} hidden at first`);
   assert.equal(await pips(), 3, 'a batch of three pairs'); assert.ok(await p.evaluate(g => { const src = document.querySelector(`.cell[data-i="${g}"] .upg img`).getAttribute('src'); return src === globalThis.PF_ASSETS?.gear2 || /gear2\.webp$/.test(src); }, G), 'the Toolbox shows the Bolt it wants');
@@ -64,33 +68,40 @@ async function play(browser, name, opts, mode, url) {
   for (const id of ['lvl', 'bin']) assert.equal(await p.evaluate(k => getComputedStyle(document.getElementById(k)).visibility, id), 'visible', `${name}: ${id} shows after the first sale`);
   const keep = await p.evaluate(() => JSON.stringify(__pf5.state));
   const setGen = patch => p.evaluate(([g, patch]) => { const s = structuredClone(__pf5.state); Object.assign(s.cells[g], patch.gen); if (patch.clear) s.cells = s.cells.map(x => (x?.k === 'gen' ? x : null)); if (patch.items) patch.items.forEach((x, k) => { s.cells[k] = x; }); s.coins = patch.coins; __pf5.set(s); }, [G, patch]);
-  // an empty hopper shows its refill price; too few coins (with moves left): it says why, nothing is spent
-  await setGen({ gen: { n: 0 }, coins: 3, items: [{ k: 'item', c: 'crate', t: 1 }, { k: 'item', c: 'crate', t: 1 }] });
-  await p.waitForSelector(`.cell[data-i="${G}"].poor`); assert.match(await p.locator(`.cell[data-i="${G}"] .hop`).textContent(), /20/);
-  await tapCell(G); await p.waitForFunction(() => /MORE COIN/.test(document.getElementById('toast').textContent)); assert.equal((await S(p)).coins, 3);
-  // nothing to merge, ship or open and no coins: the refill is free (a small batch), never a dead end
-  await setGen({ gen: { n: 0 }, coins: 2, clear: true });
+  // v0.13: too few coins is never a wall: the refill is a small free batch even with merges left on the board
+  await setGen({ gen: { n: 0 }, coins: 3, items: [{ k: 'item', c: 'gear', t: 1 }, { k: 'item', c: 'gear', t: 1 }] });
   await p.waitForSelector(`.cell[data-i="${G}"].free`); assert.match(await p.locator(`.cell[data-i="${G}"] .hop`).textContent(), /Free refill/);
-  await tapCell(G); await p.waitForFunction(g => __pf5.state.cells[g].n === 2 && __pf5.state.coins === 2, G);
+  assert.equal(await p.locator('.cell.poor').count(), 0);
+  await tapCell(G); await p.waitForFunction(g => __pf5.state.cells[g].n === 2 && __pf5.state.coins === 3, G);
+  await p.waitForFunction(() => /NEVER STUCK/.test(document.getElementById('toast').textContent), null, { timeout: 3000 });
   // a paid refill: one tap, the whole batch
-  await setGen({ gen: { n: 0 }, coins: 30 }); await p.waitForSelector(`.cell[data-i="${G}"].empty`);
+  await setGen({ gen: { n: 0 }, coins: 30 }); await p.waitForSelector(`.cell[data-i="${G}"].empty`); assert.match(await p.locator(`.cell[data-i="${G}"] .hop`).textContent(), /20/);
   await tapCell(G); await p.waitForFunction(g => __pf5.state.cells[g].n === 6 && __pf5.state.coins === 10, G);
   await p.evaluate(k => { const s = JSON.parse(k); __pf5.set(s); }, keep); await p.waitForTimeout(300);
   // the factory: build sign in view, the Toy Workshop builds and drops the press on the board
   const sign = await p.locator('.site').boundingBox();
   assert.ok(sign && sign.y >= 0 && sign.x >= 0 && sign.x + sign.width <= vp.width + 1, `${name}: build sign on screen`);
   for (const b of await p.locator('.bubble').all()) { const r = await b.boundingBox(); assert.ok(r.y >= 0 && r.x >= -1 && r.x + r.width <= vp.width + 1, `${name}: order bubble on screen`); }
-  // two steps: START raises the frame (and a crew gift lands), FINISH completes it
-  await p.evaluate(() => __pf5.set({ coins: 60 }));
-  await p.waitForSelector('.site.ready');
+  // v0.13: the building is a contract for parts; the goal chip lists them, coins do nothing for it
+  await p.waitForFunction(() => document.querySelectorAll('#goal .need').length === 2, null, { timeout: 4000 });
+  await p.evaluate(() => __pf5.set({ coins: 999 })); await p.waitForTimeout(200); assert.equal(await p.locator('.site.ready').count(), 0, 'coins do not raise buildings');
+  await p.locator('#goal').click(); await p.waitForSelector('.planSheet'); assert.equal(await p.locator('.planSheet .prow').count(), 6); assert.equal(await p.locator('.planSheet .prow.cur').count(), 1);
+  await p.locator('.planSheet').dispatchEvent('pointerdown');
+  const putItem = x => p.evaluate(x => { const s = structuredClone(__pf5.state); s.cells[s.cells.findIndex((y, k) => !y && k > 20)] = x; s.coins = 0; __pf5.set(s); }, x);
+  // the first part (Twin Gears) raises the frame: the Sawmill and the van arrive
+  await putItem({ k: 'item', c: 'gear', t: 3 }); await p.waitForSelector('.site.ready');
   assert.equal((await p.locator('.site .go').textContent()).trim(), 'START');
   await p.locator('.site').click({ force: true });
   await p.waitForFunction(() => __pf5.state.framed && document.querySelector('.layer[data-layer="frame-toyshop"]'));
+  assert.ok((await S(p)).cells.some(x => x?.k === 'gen' && x.g === 'lumber'), 'the frame brought the Sawmill'); await p.waitForFunction(() => document.querySelectorAll('.bubble').length === 2, null, { timeout: 5000 });
+  await p.waitForFunction(() => document.querySelectorAll('#goal .need.done').length === 1, null, { timeout: 6000 });
+  // the last part (a Plank Bundle) finishes it: the press and the robot Workbench land
+  await putItem({ k: 'item', c: 'crate', t: 2 });
   await p.waitForFunction(() => document.querySelector('.site.ready .go')?.textContent === 'FINISH', null, { timeout: 8000 });
-  assert.ok((await S(p)).cells.some(x => x?.k === 'gen' && x.g === 'lumber'), 'the frame brought the Sawmill'); assert.equal(await p.locator('.bubble').count(), 2, 'and the van');
   await p.locator('.site').click({ force: true });
   await p.waitForFunction(() => __pf5.state.built.includes('toyshop') && document.querySelector('.layer[data-layer="bld-toyshop"]') && !document.querySelector('.layer[data-layer="frame-toyshop"]'));
-  await p.waitForFunction(() => document.querySelector('.cell.mach .pc'), null, { timeout: 8000 });
+  await p.waitForFunction(() => document.querySelector('.cell.mach .pc') && document.querySelector('.cell.bench'), null, { timeout: 8000 });
+  await p.waitForSelector('.bpSheet', { timeout: 5000 }); await p.locator('.bpSheet').dispatchEvent('pointerdown');
   // feed the press with a metal part and a wood part (tap-tap or drag) -> a toy appears
   const st = await S(p); const press = st.cells.findIndex(x => x?.k === 'mach');
   const g = st.cells.findIndex(x => x?.k === 'item' && x.c === 'gear'), c = st.cells.findIndex(x => x?.k === 'item' && x.c === 'crate');
@@ -102,12 +113,12 @@ async function play(browser, name, opts, mode, url) {
   await p.waitForFunction(() => __pf5.state.stats.toys === 1, null, { timeout: 5000 });
   assert.ok((await S(p)).cells.some(x => x?.k === 'item' && x.c === 'toy'), 'a toy came out of the press');
   await p.evaluate(() => document.querySelectorAll('.disc').forEach(d => d.dispatchEvent(new Event('pointerdown'))));
-  // v0.8 Workbench: Power + Robot Line are up; two parts on the bench assemble the Clockwork Pup, who walks onto the island
-  await p.evaluate(() => { const C = __pf5.C; let s = __pf5.state; s = { ...s, coins: 1e6 }; for (let k = 0; k < 4; k++) s = C.build(s).state;
-    s.cells = s.cells.map(x => (x?.k === 'gift' ? null : x)); s.coins = 0; const put = x => { const i = s.cells.findIndex((y, k) => !y && k > 20); s.cells[i] = x; };
-    put({ k: 'item', c: 'gear', t: 4 }); put({ k: 'item', c: 'toy', t: 3 }); __pf5.set(s); });
+  // v0.13: the Workbench came with the workshop; a Brass Gear and a Spinning Top assemble the Clockwork Pup, who walks onto the island
+  await p.evaluate(() => { let s = structuredClone(__pf5.state);
+    s.cells = s.cells.map(x => (x?.k === 'gift' || (x?.k === 'item' && x.c === 'toy') ? null : x)); s.coins = 0; const put = x => { const i = s.cells.findIndex((y, k) => !y && k > 20); s.cells[i] = x; };
+    put({ k: 'item', c: 'gear', t: 3 }); put({ k: 'item', c: 'toy', t: 2 }); __pf5.set(s); });
   await p.waitForFunction(() => document.querySelector('.cell.bench .slots i') && document.querySelectorAll('.cell.bwant').length === 2, null, { timeout: 5000 });
-  for (const want of [['gear', 4], ['toy', 3]]) {
+  for (const want of [['gear', 3], ['toy', 2]]) {
     const st2 = await S(p), bi = st2.cells.findIndex(x => x?.k === 'bench'), from = st2.cells.findIndex(x => x?.k === 'item' && x.c === want[0] && x.t === want[1]);
     if (mode === 'drag') { const a = await center(p, from), b = await center(p, bi); await p.mouse.move(a.x, a.y); await p.mouse.down(); for (let k = 1; k <= 6; k++) await p.mouse.move(a.x + (b.x - a.x) * k / 6, a.y + (b.y - a.y) * k / 6); await p.mouse.up(); }
     else { await p.locator(`.cell[data-i="${from}"]`).tap(); await p.locator(`.cell[data-i="${bi}"]`).tap(); }

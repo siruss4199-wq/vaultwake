@@ -8,8 +8,11 @@ const blank = o => C.createState(o);
 const fresh = o => { const s = C.createState(o); s.stats.delivered = 1; return s; };
 const cell = (r, c) => r * C.COLS + c;
 const item = (c, t) => ({ k: 'item', c, t });
-// each building takes two payments: the frame, then the finished building
-const withBuilt = (ids, coins = 0) => { let s = fresh(); s.coins = 1e6; for (const id of ids) s = C.build(C.build(s).state).state; s.coins = coins; return s; };
+// v0.13: each building is a contract for parts. `raise` puts the parts it still needs on
+// empty cells (from the bottom right) and delivers them in one go.
+const lastEmpty = s => { for (let i = C.N - 1; i >= 0; i--) if (!s.cells[i]) return i; return -1; };
+const raise = s => { s = structuredClone(s); for (const n of C.contract(s)) if (!n.done) s.cells[lastEmpty(s)] = item(n.c, n.t); const r = C.build(s); assert.ok(r.ok, r.reason); return r; };
+const withBuilt = (ids, coins = 0) => { let s = fresh(); for (const id of ids) { assert.equal(C.nextProject(s).id, id); s = raise(s).state; } s.coins = coins; return s; };
 
 test('opening: one producer with a small batch, one truck, nothing else to figure out', () => {
   const s = blank();
@@ -62,11 +65,11 @@ test('delivery pays, levels up, drops a gift crate that opens on tap', () => {
   let s = fresh(); s.cells[0] = item('gear', 2);
   let r = C.deliver(s, s.orders[0].id); assert.ok(r.ok); s = r.state;
   assert.equal(s.coins, C.START_COINS + 12); assert.equal(s.orders.length, 1, 'still one truck');
-  s.coins += 10; s = C.build(s).state; assert.deepEqual(C.slotsFor(s), ['truck', 'van']);
+  s.cells[5] = item('gear', 3); const b = C.build(s); s = b.state; assert.deepEqual(C.slotsFor(s), ['truck', 'van']);
   const van = s.orders.find(o => o.slot === 'van'); s.cells[1] = item('crate', 2);
   r = C.deliver(s, van.id); s = r.state;
-  assert.equal(s.level, 2);
-  const g = r.events.find(e => e.type === 'gift'); assert.ok(g, 'level-up gift');
+  assert.equal(s.level, 2, 'parts for the site and sales both count');
+  const g = [...b.events, ...r.events].find(e => e.type === 'gift' && e.why === 'level'); assert.ok(g, 'level-up gift');
   assert.equal(s.cells[g.at].k, 'gift');
   s.cells[2] = item('gear', 1); assert.equal(C.drop(s, 2, g.at).reason, 'boxed', 'gifts are sealed until tapped');
   const o = C.open(s, g.at); assert.ok(o.ok); assert.equal(o.state.cells[g.at].k, 'item');
@@ -74,24 +77,31 @@ test('delivery pays, levels up, drops a gift crate that opens on tap', () => {
   assert.ok(C.validate(JSON.stringify(o.state)));
 });
 
-test('Toy Workshop: the frame brings the Sawmill and the van, the workshop brings the press, a starter toy and a toy order', () => {
+test('Toy Workshop: a contract for parts; the first part raises the frame (Sawmill and van), the last brings the press, the Workbench and a toy order', () => {
   const s = fresh();
   assert.equal(C.nextProject(s).id, 'toyshop');
-  s.coins = 0; assert.equal(C.build(s).reason, 'coins');
-  s.coins = C.PROJECTS[0].cost + 5;
+  assert.deepEqual(C.contract(s), [{ c: 'gear', t: 3, done: false }, { c: 'crate', t: 2, done: false }]);
+  s.coins = 999; assert.equal(C.build(s).reason, 'parts', 'coins do not raise buildings: parts do');
+  s.coins = 5; s.cells[0] = item('gear', 3); s.cells[1] = item('gear', 2);
   const f = C.build(s); assert.ok(f.ok);
+  assert.equal(f.state.cells[0], null, 'the Twin Gears went to the site'); assert.deepEqual(f.state.cells[1], item('gear', 2), 'other parts stay');
+  assert.ok(f.events.some(e => e.type === 'supplied' && e.left === 1));
   assert.ok(f.events.some(e => e.type === 'framed')); assert.ok(f.state.framed); assert.deepEqual(f.state.built, []);
+  assert.deepEqual(C.contract(f.state).map(n => n.done), [true, false]);
   const saw = f.events.find(e => e.type === 'placed' && e.why === 'sawmill'); assert.equal(f.state.cells[saw.at].g, 'lumber');
   assert.ok(f.state.orders.some(o => o.slot === 'van' && o.needs[0].c === 'crate'), 'a wood order for the new producer');
-  assert.equal(C.stepCost(s) + C.stepCost(f.state), C.PROJECTS[0].cost, 'the two steps add up to the price');
-  const r = C.build(f.state); assert.ok(r.ok);
-  assert.equal(r.state.coins, 5); assert.deepEqual(r.state.built, ['toyshop']); assert.equal(r.state.framed, false);
+  assert.equal(C.build(f.state).reason, 'parts', 'nothing more to deliver yet');
+  const g = structuredClone(f.state); g.cells[2] = item('crate', 2);
+  const r = C.build(g); assert.ok(r.ok);
+  assert.equal(r.state.coins, 5, 'building costs no coins'); assert.deepEqual(r.state.built, ['toyshop']); assert.equal(r.state.framed, false); assert.equal(r.state.site, null);
+  assert.ok(C.bench(r.state) >= 0 && r.events.some(e => e.type === 'benchArrived'), 'the robot Workbench comes with the workshop');
   const p = C.press(r.state); assert.ok(p >= 0);
   assert.ok(r.state.cells.some(x => x?.k === 'item' && x.c === 'gear' && x.t === 1) && r.state.cells.some(x => x?.k === 'item' && x.c === 'crate' && x.t === 1), 'a nut and a plank beside the press');
   assert.ok(r.state.orders.some(o => o.needs.some(n => n.c === 'toy' && n.t === 1)), 'a Toy Blocks order: one press away');
   assert.equal(C.nextProject(r.state).id, 'power');
-  const full = structuredClone(fresh()); full.coins = 999; full.cells = full.cells.map(x => x ?? item('crate', 1));
-  assert.equal(C.build(full).reason, 'full');
+  // both parts at once: frame and finish in one go
+  const both = fresh(); both.cells[0] = item('gear', 3); both.cells[1] = item('crate', 2);
+  const b = C.build(both); assert.ok(b.events.some(e => e.type === 'framed') && b.events.some(e => e.type === 'built'));
 });
 
 test('Toy Press: one metal part + one wood part make a toy; the first toy order is one press away', () => {
@@ -157,7 +167,7 @@ test('specialist machines: one shared size-up, then each producer its own specia
   // Transformer: Batteries
   const ch = s.cells.findIndex(x => x?.g === 'charger'); s.cells[ch].lv = 3; assert.ok(C.spawn(s, ch).events.filter(e => e.type === 'spawned').every(e => e.t === 2 && e.c === 'power'));
   assert.equal(C.upgradeNeed(s, g), null, 'trades need the Machine Shop'); s.cells[0] = item('gear', 5); assert.equal(C.drop(s, 0, g).reason, 'locked');
-  s.coins = 1e5; s.stats.delivered = 5; s = C.build(C.build(s).state).state; assert.ok(s.built.includes('machine'));
+  s.cells[0] = null; s.stats.delivered = 5; s = raise(s).state; s.cells[0] = item('gear', 5); assert.ok(s.built.includes('machine'));
   assert.deepEqual(C.upgradeNeed(s, g), { c: 'gear', t: 5, lv: 4 });
   s = C.drop(s, 0, g).state; assert.equal(s.cells[g].lv, 4); assert.equal(C.drop(s, 0, g).reason, 'empty');
   // nothing refills itself any more: a sale leaves the hopper as it was
@@ -261,7 +271,7 @@ for (const exp of C.EXPS) test(`a long random session with every action never co
     const gg = gen[r(gen.length)];
     const x = k < 6 ? C.drop(s, r(63), r(63)) : k < 8 ? (s.cells[gg].n > 0 ? C.spawn(s, gg) : (s.coins += 10, C.refill(s, gg))) : k < 9 ? C.deliver(s, s.orders[r(s.orders.length)].id)
       : k < 10 ? C.recycle(s, r(63)) : k < 11 ? C.open(s, s.cells.findIndex(c => c?.k === 'gift')) : k < 12 ? (C.press(s) >= 0 ? C.drop(s, r(63), C.press(s)) : C.recycle(s, r(63)))
-      : (s.coins += 30, C.build(s));
+      : (() => { const n = C.contract(s).find(q => !q.done), e = s.cells.findIndex(c => !c); if (n && e >= 0 && r(2)) s.cells[e] = item(n.c, n.t); return C.build(s); })();
     if (x.ok) s = x.state;
     const p = C.hintPair(s); if (p && r(2)) s = C.drop(s, p[0], p[1]).state;
     assert.ok(s.orders.length === C.slotsFor(s).length, 'one order per vehicle');
@@ -279,7 +289,8 @@ test('pacing model: the factory grows across the first 30 minutes without stalls
   assert.ok(r.final.stats.manual >= r.final.stats.taps * 0.8, 'most of the play is merging, not tapping');
   assert.equal(r.stuck, 0, 'the bot never ran out of useful moves');
   assert.ok(r.builds.toyshop <= 2, `first building in the first two minutes (${r.builds.toyshop})`);
-  assert.ok(r.builds.power <= 5, `power by five minutes (${r.builds.power})`);
+  assert.ok(r.robots[0][1] <= 5, `the first robot inside five minutes (${r.robots[0]})`);
+  assert.ok(r.builds.power <= 8, `power by about eight minutes (${r.builds.power})`);
   assert.ok(r.builds.robot <= 13, `automation by about twelve minutes (${r.builds.robot})`);
   assert.ok(r.builds.rocket && r.builds.rocket <= 34, `factory finished in about half an hour (${r.builds.rocket})`);
   assert.ok(r.builds.machine >= 9, 'not everything arrives at once');
@@ -301,13 +312,13 @@ test('orders stay reachable: never above level 5 (toys 5), never far above your 
   }
 });
 
-test('Workbench: the Robot Line places it (assembly only); parts slot in; a robot is assembled with a perk', () => {
-  for (const exp of ['tools', 'focus', 'none']) { let s = fresh({ exp }); s.coins = 1e6; for (let k = 0; k < 6; k++) s = C.build(s).state; assert.equal(C.bench(s), -1, exp); }
-  let s = withBuilt(['toyshop', 'power', 'robot']); const bi = C.bench(s); assert.ok(bi >= 0);
-  assert.equal(C.blueprint(s).id, 'pup');
+test('Workbench: the Toy Workshop places it (assembly only); parts slot in; a robot is assembled with a perk', () => {
+  for (const exp of ['tools', 'focus', 'none']) { let s = fresh({ exp }); for (let k = 0; k < 6; k++) s = raise(s).state; assert.equal(C.bench(s), -1, exp); }
+  let s = withBuilt(['toyshop']); const bi = C.bench(s); assert.ok(bi >= 0);
+  assert.equal(C.blueprint(s).id, 'pup'); assert.deepEqual(C.blueprint(s).needs, [{ c: 'gear', t: 3 }, { c: 'toy', t: 2 }], 'the first robot is minutes away');
   s.cells[0] = item('crate', 4); assert.equal(C.drop(s, 0, bi).reason, 'wrong_bench', 'a part the blueprint does not want is refused');
   assert.equal(C.drop(s, bi, 1).reason, 'empty', 'the Workbench stays put');
-  s.cells[0] = item('gear', 4); s.cells[1] = item('toy', 3);
+  s.cells[0] = item('gear', 3); s.cells[1] = item('toy', 2);
   let r = C.drop(s, 0, bi); assert.ok(r.ok); assert.equal(r.events[0].type, 'slotted'); assert.equal(r.events[0].n, 1);
   r = C.drop(r.state, 1, bi); const e = r.events.find(x => x.type === 'assembled');
   assert.ok(e && e.id === 'pup' && !e.g && e.coins > 0 && e.first);
@@ -319,10 +330,9 @@ test('Workbench: the Robot Line places it (assembly only); parts slot in; a robo
 
 test('golden parts fit a robot slot up to two levels early and make the robot golden', () => {
   let s = withBuilt(['toyshop', 'power', 'robot']); const bi = C.bench(s);
-  s.cells[0] = { k: 'item', c: 'gear', t: 2, g: 1 }; s.cells[2] = item('toy', 3);
-  assert.equal(C.benchSlot(s, s.cells[0]), 0, 'golden Bolt fills the Twin Gears slot');
-  assert.equal(C.benchSlot(s, { k: 'item', c: 'gear', t: 1, g: 1 }), -1, 'three levels early is too early');
-  assert.equal(C.benchSlot(s, item('gear', 3)), -1, 'plain parts must match exactly');
+  s.cells[0] = { k: 'item', c: 'gear', t: 1, g: 1 }; s.cells[2] = item('toy', 2);
+  assert.equal(C.benchSlot(s, s.cells[0]), 0, 'a golden Hex Nut fills the Brass Gear slot');
+  assert.equal(C.benchSlot(s, item('gear', 2)), -1, 'plain parts must match exactly');
   s = C.drop(s, 0, bi).state; const r = C.drop(s, 2, bi);
   assert.ok(r.events.find(e => e.type === 'assembled').g); assert.deepEqual(r.state.robots, [{ id: 'pup', g: 1 }]);
 });
@@ -361,9 +371,9 @@ test('Precision on both press producers ends Toy Blocks: waiting toy orders that
 test('after six robots, golden editions ask for one golden part', () => {
   const s = withBuilt(['toyshop', 'power', 'robot']); s.bp = 6; s.robots = C.BLUEPRINTS.map(b => ({ id: b.id, g: 0 }));
   const bp = C.blueprint(s); assert.ok(bp.gold); assert.equal(bp.id, 'pup');
-  assert.equal(C.benchSlot(s, item('gear', 4)), -1, 'the golden slot wants gold');
-  assert.equal(C.benchSlot(s, { k: 'item', c: 'gear', t: 4, g: 1 }), 0);
-  assert.equal(C.benchSlot(s, item('toy', 3)), 1);
+  assert.equal(C.benchSlot(s, item('gear', 3)), -1, 'the golden slot wants gold');
+  assert.equal(C.benchSlot(s, { k: 'item', c: 'gear', t: 3, g: 1 }), 0);
+  assert.equal(C.benchSlot(s, item('toy', 2)), 1);
 });
 
 test('tools experiment: level-ups bring a Wild Wrench or a Surprise Capsule', () => {
@@ -376,7 +386,7 @@ test('tools experiment: level-ups bring a Wild Wrench or a Surprise Capsule', ()
 });
 
 test('focus experiment: the Machine Shop asks for a line; each pick changes the board', () => {
-  let s = fresh({ exp: 'focus' }); s.coins = 1e6; for (let k = 0; k < 8; k++) s = C.build(s).state;
+  let s = fresh({ exp: 'focus' }); for (let k = 0; k < 4; k++) s = raise(s).state;
   assert.equal(s.choice, 'machine'); assert.ok(s.cells.filter(x => x?.k === 'gen').every(x => x.lv === 1), 'no automatic upgrade');
   const parts = C.choose(s, 'parts').state; assert.ok(parts.cells.filter(x => x?.k === 'gen').every(x => x.lv === 3)); assert.equal(C.minToy(parts), 3);
   const toys = C.choose(s, 'toys').state; const p = C.press(toys); toys.cells[0] = item('gear', 2); toys.cells[1] = item('crate', 2);
@@ -423,15 +433,18 @@ test('a swapped order is always reachable, whatever the board holds', () => {
   }
 });
 
-test('first robot: early brings the Workbench with the Power Station, late with the Robot Line, start at once', () => {
-  const at = (firstBot, n) => { let s = fresh({ firstBot }); s.coins = 1e6; for (let k = 0; k < n * 2; k++) s = C.build(s).state; return C.bench(s) >= 0; };
-  assert.equal(at('early', 1), false); assert.equal(at('early', 2), true);
+test('first robot: early brings the Workbench with the Toy Workshop, late with the Robot Line, start at once', () => {
+  const at = (firstBot, n) => { let s = fresh({ firstBot }); for (let k = 0; k < n; k++) s = raise(s).state; return C.bench(s) >= 0; };
+  assert.equal(at('early', 0), false); assert.equal(at('early', 1), true);
   assert.equal(at('late', 2), false); assert.equal(at('late', 3), true);
   assert.equal(at('start', 0), true);
-  let s = fresh(); assert.equal(s.firstBot, 'early'); s.coins = 1e6; for (let k = 0; k < 3; k++) s = C.build(s).state;
-  const r = C.build(s); assert.ok(r.events.some(e => e.type === 'benchArrived'));
+  let s = fresh(); assert.equal(s.firstBot, 'early');
+  const r = raise(s); assert.ok(r.events.some(e => e.type === 'benchArrived'));
   assert.ok(!r.state.built.includes('robot'), 'the Robot Line itself is still a later building');
-  s = r.state; s.coins = 1e6; for (let k = 0; k < 2; k++) s = C.build(s).state; assert.ok(s.built.includes('robot')); assert.equal(s.cells.filter(x => x?.k === 'bench').length, 1, 'never two Workbenches');
+  s = r.state; for (let k = 0; k < 2; k++) s = raise(s).state; assert.ok(s.built.includes('robot')); assert.equal(s.cells.filter(x => x?.k === 'bench').length, 1, 'never two Workbenches');
+  // an early-robot save from v0.12 past the workshop, still waiting for the Power Station, gets its Workbench now
+  const old = withBuilt(['toyshop']); old.cells = old.cells.map(x => (x?.k === 'bench' ? null : x));
+  assert.ok(C.bench(C.validate(JSON.stringify(old))) >= 0);
 });
 
 test('v0.8 saves keep their place: late Workbench, no swaps yet', () => {
@@ -447,8 +460,8 @@ test('batches: taps are free until the hopper is empty; one tap refills it for c
   for (let k = 0; k < C.HOPPER[1]; k++) s = C.spawn(s, g).state;
   assert.equal(s.cells[g].n, 0); assert.equal(s.coins, 0, 'no coins spent on taps');
   assert.equal(C.spawn(s, g).reason, 'empty');
-  assert.equal(C.refill(s, g).reason, 'coins', 'a player with moves left still needs the coins');
-  s.coins = 20; const r = C.refill(s, g); assert.ok(r.ok);
+  const e = C.refill(s, g); assert.ok(e.ok && e.events[0].free && e.state.cells[g].n === C.RESCUE_PAIRS, 'no coins: a small free emergency batch');
+  s.coins = 20; const r = C.refill(s, g); assert.ok(r.ok && !r.events[0].free);
   assert.equal(r.state.coins, 20 - C.refillCost(s, g)); assert.equal(r.state.cells[g].n, C.HOPPER[1]);
   assert.equal(C.refill(r.state, g).reason, 'not_empty', 'only an empty hopper refills');
   // bigger batches cost more coins, but less per part (Precision batches are worth twice as much)
@@ -456,17 +469,32 @@ test('batches: taps are free until the hopper is empty; one tap refills it for c
   assert.ok(per(1) > per(2) && per(2) > per(3), [1, 2, 3].map(per).join());
 });
 
-test('never stuck: an empty producer you cannot afford refills for free (a small batch) when there is nothing to merge, ship or open', () => {
+test('never blocked by coins: an unaffordable refill is a small free batch, whatever else is on the board', () => {
   let s = fresh(); const g = C.START_GEN; s.coins = 3; s.cells[g].n = 0;
-  s.cells = s.cells.map(x => (x?.k === 'gen' ? x : null)); s.cells[0] = item('gear', 3); s.cells[1] = item('crate', 4);
-  assert.ok(C.stuck(s));
+  s.cells = s.cells.map(x => (x?.k === 'gen' ? x : null)); s.cells[0] = item('gear', 3); s.cells[1] = item('gear', 1); s.cells[2] = item('gear', 1);
+  assert.ok(C.hintPair(s), 'a merge is left (v0.12 refused the rescue here)');
   const r = C.refill(s, g); assert.ok(r.ok); assert.ok(r.events[0].free);
   assert.equal(r.state.cells[g].n, C.RESCUE_PAIRS); assert.equal(r.state.coins, 3, 'free, no debt');
-  s.cells[2] = item('gear', 3); assert.ok(!C.stuck(s), 'a merge left: not stuck'); assert.equal(C.refill(s, g).reason, 'coins');
-  // another machine with stock does not block the rescue: it may make a line no truck wants
+  s.coins = C.REFILL_COST[1]; assert.ok(!C.rescue(s, g), 'with the coins, a full paid batch'); assert.equal(C.refill(s, g).state.cells[g].n, C.HOPPER[1]);
+  // another machine with stock does not block the rescue either
   const t = withBuilt(['toyshop', 'power']); t.coins = 4; t.cells = t.cells.map(x => (x?.k === 'gen' ? { ...x } : null));
   const tb = gensOf(t).find(i => t.cells[i].g === 'toolbox'); t.cells[tb].n = 0; t.cells[0] = item('toy', 4);
   assert.ok(gensOf(t).some(i => t.cells[i].n > 0)); assert.ok(C.rescue(t, tb)); assert.ok(C.refill(t, tb).events[0].free);
+});
+
+test('there is always a truck you can fill: an undoable set of orders is replaced after the very next action', () => {
+  let s = fresh(); const g = C.START_GEN; s.coins = 0; s.cells = s.cells.map(x => (x?.k === 'gen' ? { ...x, n: 0 } : null));
+  s.orders = [{ id: 90, slot: 'truck', needs: [{ c: 'gear', t: 5 }], reward: 80, xp: 9 }];
+  assert.ok(!C.feasible(s, s.orders[0]), 'a Gearbox is 16 Hex Nuts: out of reach with no coins and nothing on the board');
+  assert.ok(C.blocked(s)); assert.deepEqual(C.nextAction(s), { k: 'rescue', at: g }, 'the hint says what to do: the free refill');
+  const r = C.refill(s, g); assert.ok(r.ok);
+  assert.ok(r.events.some(e => e.type === 'orderSwapped' && e.auto && e.old === 90), 'replaced at once, no timer');
+  assert.ok(!C.blocked(r.state) && C.feasible(r.state, r.state.orders[0]));
+  // parts in hand: the new truck buys one of them
+  const t = structuredClone(s); t.cells[0] = item('gear', 4); t.coins = 1; const q = C.tip(t, 1);
+  const o = q.state.orders[0]; assert.ok(o.buyer && o.needs[0].c === 'gear' && o.needs[0].t === 4 && C.orderCells(q.state, o));
+  // a doable order is left alone
+  const u = fresh(); u.cells[0] = item('gear', 1); const v = C.tip(u, 1); assert.equal(v.state.orders[0].id, u.orders[0].id);
 });
 
 test('sell or invest: the same part either pays now or makes a machine better for good', () => {
@@ -479,7 +507,7 @@ test('sell or invest: the same part either pays now or makes a machine better fo
 
 test('out of coins with parts in hand: a swapped truck buys a part you already have', () => {
   const s = fresh(); s.coins = 0; s.cells = s.cells.map(x => (x?.k === 'gen' ? { ...x, n: 0 } : null)); s.cells[0] = item('gear', 3); s.cells[1] = item('crate', 4);
-  assert.ok(C.stuck(s));
+  s.orders[0].needs = [{ c: 'gear', t: 5 }]; assert.ok(C.stuck(s), 'nothing doable');
   const r = C.swapOrder(s, s.orders[0].id); const o = r.state.orders.find(x => x.buyer);
   assert.ok(o); assert.deepEqual(o.needs, [{ c: 'gear', t: 3 }], 'the cheapest part on the board');
   assert.ok(C.deliver(r.state, o.id).state.coins >= C.REFILL_COST[1], 'enough to refill');
@@ -499,10 +527,10 @@ for (const seed of [3, 11, 29]) test(`careless play never softlocks: there is al
     const gens = gensOf(s), deliverable = s.orders.find(o => C.orderCells(s, o));
     const canMake = gens.some(g => s.cells[g].n > 0 || s.cells[g].h > 0), canRefill = gens.some(g => C.refill(s, g).ok);
     const canFuel = gens.some(g => s.cells.some(x => C.canFuel(s, x, g)));
-    const full = s.cells.every(Boolean), buyer = C.stuck(s) && C.sellable(s).length > 0;
-    assert.ok(deliverable || C.hintPair(s) || s.cells.some(x => x?.k === 'gift' || x?.k === 'tool') || canMake || canRefill || canFuel || buyer || full, `step ${i}: a way forward (coins ${s.coins})`);
-    if (C.stuck(s)) assert.ok(canRefill || canFuel, 'stuck always means a free refill (or fuel on the board)');
-    for (const g of gens) if (!(s.cells[g].n > 0) && !(s.cells[g].h > 0) && C.idle(s)) assert.ok(C.refill(s, g).ok || s.cells.some(x => C.canFuel(s, x, g)) || canFuel, 'an empty machine is never a dead end');
+    const full = s.cells.every(Boolean);
+    assert.ok(deliverable || C.hintPair(s) || s.cells.some(x => x?.k === 'gift' || x?.k === 'tool') || canMake || canRefill || canFuel || full, `step ${i}: a way forward (coins ${s.coins})`);
+    if (i && !full) { assert.ok(!C.blocked(s), `step ${i}: a truck the player can still fill`); assert.ok(C.nextAction(s), `step ${i}: the hint line has a next step`); }
+    for (const g of gens) if (!(s.cells[g].n > 0) && !(s.cells[g].h > 0)) assert.ok(C.refill(s, g).ok, 'an empty machine is never a dead end, whatever the coins');
     // a careless player: random taps, random merges, wasteful builds and refills, rarely delivers on purpose
     const k = r(10); let x;
     if (k < 3) { const g = gens[r(gens.length)]; x = s.cells[g].n > 0 || s.cells[g].h > 0 ? C.spawn(s, g) : C.refill(s, g); }
@@ -511,7 +539,6 @@ for (const seed of [3, 11, 29]) test(`careless play never softlocks: there is al
     else if (k < 8) x = C.build(s);
     else if (k < 9) x = C.open(s, s.cells.findIndex(c => c?.k === 'gift'));
     else x = full ? C.recycle(s, r(63)) : C.press(s) >= 0 ? C.drop(s, r(63), C.press(s)) : C.drop(s, r(63), gens[r(gens.length)]);
-    if (!x.ok && C.stuck(s)) { x = C.refill(s, gens.find(g => s.cells[g].n <= 0)); if (!x.ok) { const g = gens.find(g => s.cells.some(y => C.canFuel(s, y, g))); if (g !== undefined) x = C.drop(s, s.cells.findIndex(y => C.canFuel(s, y, g)), g); } }
     if (!x.ok && deliverable) x = C.deliver(s, deliverable.id);
     if (x.ok) s = x.state;
     assert.ok(s.coins >= 0 && gensOf(s).every(g => s.cells[g].n >= 0 && s.cells[g].n <= C.HOPPER[s.cells[g].lv]), 'never negative, never overfull');
@@ -519,12 +546,13 @@ for (const seed of [3, 11, 29]) test(`careless play never softlocks: there is al
   assert.ok(s.built.length >= 2 && s.stats.delivered >= 20, `the careless factory still ships (${s.built.length} built, ${s.stats.delivered} delivered)`);
 });
 
-test('the opening: the first machine ability inside a minute and a half, the Toy Workshop soon after, no rescue needed (bot)', () => {
+test('the opening: the first machine ability inside a minute and a half, the Toy Workshop soon after, the first robot inside five minutes, no rescue needed (bot)', () => {
   for (const seed of [12345, 777, 4242, 99]) {
     const r = simulate({ minutes: 6, seed });
     assert.ok(!(r.rescueAt || []).some(t => t < 2), `rescue at ${r.rescueAt}`);
     assert.ok(r.invested?.[0]?.[1] <= 1.5, `first ability at ${r.invested?.[0]?.[1]}`);
-    assert.ok(r.builds.toyshop <= 1.5, `toyshop ${r.builds.toyshop}`);
+    assert.ok(r.builds.toyshop <= 2, `toyshop ${r.builds.toyshop}`);
+    assert.ok(r.robots?.[0]?.[1] <= 5, `first robot ${r.robots?.[0]}`);
   }
 });
 
