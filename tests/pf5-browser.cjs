@@ -56,19 +56,19 @@ async function play(browser, name, opts, mode, url) {
   assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('.site')).visibility), 'visible', `${name}: the build pin is in view from the first second`);
   { const s0 = await S(p); assert.equal(s0.cells.filter(x => x?.k === 'gen').length, 2); assert.equal(s0.cells.filter(x => x?.k === 'box').length, 3); assert.ok(s0.coins > 0); }
   assert.equal(await pips(), 3, 'a batch of three pairs');
+  // before the first merge, the top bar opens the task sheet: each part, its chain, delivered / ready / to make, Guide me
+  await p.locator('#goal').click({ force: true }); await p.waitForSelector('.taskSheet');
+  assert.equal(await p.locator('.taskSheet .trow').count(), 2);
+  assert.deepEqual(await p.locator('.taskSheet .tst').allTextContents(), ['To make', 'To make']);
+  assert.equal(await p.locator('.taskSheet .trow').nth(1).locator('.tn').count(), 4, 'Toolbox, Hex Nut, Bolt, Brass Gear');
+  { const sh = await p.locator('.taskSheet .sheet').boundingBox(); assert.ok(sh.y >= 0 && sh.y + sh.height <= vp.height + 1, `${name}: task sheet fits the screen`); }
+  await p.locator('.taskSheet').dispatchEvent('pointerdown'); await p.waitForFunction(() => !document.querySelector('.taskSheet'));
   await mergeOrDrop(m1, m2, 'merge target');
   await p.waitForFunction(m => __pf5.state.cells[m]?.c === 'crate' && __pf5.state.cells[m]?.t === 2, m2);
   await p.waitForSelector('.site.ready'); assert.equal(await p.locator('.cell.swant').count(), 1, 'the Plank Bundle wears the site badge');
   // the step is done: the card goes on to the delivery, with the pin as the destination
   await p.waitForFunction(() => /Tap the pin/.test(document.querySelector('.coach.show.m-task')?.textContent || ''), null, { timeout: 14000 });
   assert.equal(await p.locator('.site.tdst').count(), 1, 'the pin is the destination');
-  // the top bar opens the task sheet: each part, its chain, delivered / ready / to make, Guide me
-  await p.locator('#goal').click({ force: true }); await p.waitForSelector('.taskSheet');
-  assert.equal(await p.locator('.taskSheet .trow').count(), 2);
-  assert.deepEqual(await p.locator('.taskSheet .tst').allTextContents(), ['Ready', 'To make']);
-  assert.equal(await p.locator('.taskSheet .trow').nth(1).locator('.tn').count(), 4, 'Toolbox, Hex Nut, Bolt, Brass Gear');
-  { const sh = await p.locator('.taskSheet .sheet').boundingBox(); assert.ok(sh.y >= 0 && sh.y + sh.height <= vp.height + 1, `${name}: task sheet fits the screen`); }
-  await p.locator('.taskSheet').dispatchEvent('pointerdown'); await p.waitForFunction(() => !document.querySelector('.taskSheet'));
   assert.ok((await S(p)).stats.reveals >= 1, 'the merge opened a sealed crate beside it');
   for (const id of ['lvl', 'bin']) assert.equal(await p.evaluate(k => getComputedStyle(document.getElementById(k)).visibility, id), 'visible', `${name}: ${id} shows after the first merge`);
   const keep = await p.evaluate(() => JSON.stringify(__pf5.state));
