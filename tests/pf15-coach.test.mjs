@@ -133,10 +133,11 @@ test('contextual help covers every tappable thing, and the guide covers every me
   assert.equal(K.helpKey(null, { k: 'box', c: 'gear', t: 2, hp: 2 }), 'iron');
   const topics = K.GUIDE.map(g => g.id);
   for (const t of ['merge', 'build', 'make', 'trucks', 'rescue', 'press', 'upgrade', 'robots', 'power', 'crates', 'advanced', 'plan']) assert.ok(topics.includes(t), t);
-  for (const g of K.GUIDE) assert.ok(K.byId[g.replay], `${g.id} replays a real lesson`);
+  // v0.16: "How to make a part" opens the task sheet instead of replaying a lesson
+  for (const g of K.GUIDE) assert.ok(K.byId[g.replay] || g.replay === 'task', `${g.id} replays a real lesson`);
   const s = C.createState({ seed: 2 });
   assert.ok(!K.unlocked(s, K.GUIDE.find(g => g.id === 'press')), 'the press entry is locked before the Workshop');
-  for (const g of K.GUIDE) assert.ok(K.card(s, g.replay), `${g.id}: "Show me" works even when it cannot be done yet (a picture)`);
+  for (const g of K.GUIDE) if (g.replay !== 'task') assert.ok(K.card(s, g.replay), `${g.id}: "Show me" works even when it cannot be done yet (a picture)`);
 });
 
 test('a full board never loses the Workbench or the Toy Press: they land on the next free cell', () => {

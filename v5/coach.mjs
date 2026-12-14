@@ -250,8 +250,8 @@ export const LESSONS = [
     past: s => s.built.length > 2,
     focus: () => ({ goal: true }),
     demo: s => [...s.built.slice(-1).map(id => 'icon-' + id), '→', 'icon-' + C.nextProject(s).id, '→', 'icon-rocket'],
-    text: s => ({ do: 'Tap the top bar: the Rocket Plan', why: 'Six buildings to a rocket', get: `Next: ${C.nextProject(s).name}` }),
-    ok: 'Tap the top bar any time to see it'
+    text: s => ({ do: 'Top bar, then Rocket Plan', why: 'Six buildings to a rocket', get: `Next: ${C.nextProject(s).name}` }),
+    ok: 'The top bar always has the plan'
   },
   // the Pup's job is seen at a sale: taught at the first sale after it is built
   {
@@ -366,6 +366,7 @@ export const HELP = {
 export const GUIDE = [
   { id: 'merge', title: 'Merge', demo: ['crate1', '+', 'crate1', '=', 'crate2'], text: 'Drag a part onto its twin: one part a level higher. Every line grows to level 7.', replay: 'merge' },
   { id: 'build', title: 'Build', demo: ['crate2', '+', 'gear3', '→', 'icon-toyshop'], text: 'Each building needs certain parts. Make them, then tap the pin over its lot. The top bar shows what is left.', replay: 'build' },
+  { id: 'tasks', title: 'How to make a part', demo: ['gen-toolbox', '→', 'gear1', '→', 'gear2', '→', 'gear3'], text: 'Tap the top bar, a truck ticket or the Workbench: every part, how it is made and what is on the board. Guide me shows each step.', replay: 'task' },
   { id: 'make', title: 'Machines and batches', demo: ['gen-toolbox', '=', 'gear1', 'gear1'], text: 'Tap a machine for a pair of parts. The dots are taps left; an empty machine refills for coins.', replay: 'make' },
   { id: 'trucks', title: 'Trucks and coins', demo: ['gear2', '→', 'world-coin'], text: 'Trucks are optional buyers. Tap a ready truck to sell; coins pay for refills. ↻ swaps a slow truck.', replay: 'truck' },
   { id: 'rescue', title: 'Never stuck', demo: ['gen-toolbox', '=', 'gear1', 'gear1'], text: 'Out of coins with an empty machine? Tap it: a small batch is free.', replay: 'rescue' },
@@ -375,6 +376,6 @@ export const GUIDE = [
   { id: 'power', title: 'Power and fuel', demo: ['power2', '→', 'gen-toolbox'], text: 'The Charger makes power parts. Drop one on an empty metal or wood machine to refuel it.', replay: 'power', unlock: 'power' },
   { id: 'crates', title: 'Specials, crates and tools', demo: ['box-crate', '→', 'crate2', '+', 'mach-wrench'], text: 'Golden trucks pay more and leave a gift. Merge beside crates to open them. A Wild Wrench lifts any part a level.', replay: 'box' },
   { id: 'advanced', title: 'Advanced factory', demo: ['gen-toolbox3', '=', 'gen-toolbox4', '→', 'mach-wrench'], text: 'Robot Line: an arm merges stray parts. Machine Shop: level 4 trades. Warehouse: a third truck.', replay: 'arm', unlock: 'robot' },
-  { id: 'plan', title: 'Rocket Plan', demo: ['icon-toyshop', '→', 'icon-power', '→', 'icon-rocket'], text: 'Six buildings, one rocket. Each building makes the factory better. Tap the top bar for the plan.', replay: 'plan' }
+  { id: 'plan', title: 'Rocket Plan', demo: ['icon-toyshop', '→', 'icon-power', '→', 'icon-rocket'], text: 'Six buildings, one rocket. Each building makes the factory better. Top bar, then Rocket Plan.', replay: 'plan' }
 ];
 export const unlocked = (s, g) => !g.unlock || s.built.includes(g.unlock);
