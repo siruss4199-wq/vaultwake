@@ -8,7 +8,7 @@
 //
 //   guided : does what the task card highlights during the tutorial's first three tasks
 //            (first building, first robot, first truck), then plays on from the sheet
-//   read   : never follows the card or the highlights; reads the sheet and plans itself
+//   read   : skips the tutorial at the intro (no cards, no highlights); reads the sheet and plans itself
 //
 // Usage: PF_BASE=http://127.0.0.1:8080 NODE_PATH=... node tools/pf16-tasks.cjs <guided|read> <seed> <maxMoves> [shotDir]
 const { chromium, devices } = require('playwright');
@@ -21,7 +21,9 @@ const parse = k => { const m = /^(gear|crate|toy|power)(\d)$/.exec(k || ''); ret
   const p = await (await b.newContext({ ...devices['iPhone 13'] })).newPage();
   const errors = []; p.on('pageerror', e => errors.push(e.message));
   await p.goto(`${BASE}/v5/index.html?debug&reset&seed=${SEED}`); await p.waitForSelector('.disc.intro');
-  await p.locator('.disc.intro').dispatchEvent('pointerdown'); await p.waitForTimeout(900);
+  // read mode skips the tutorial at the intro: only the task sheet and the board are left to go by
+  if (MODE === 'read') await p.locator('.disc.intro .skipTut').dispatchEvent('pointerdown'); else await p.locator('.disc.intro').dispatchEvent('pointerdown');
+  await p.waitForTimeout(900);
   const log = [], miles = {}, acts = {}, cards = new Set();
   let moves = 0, guidedMoves = 0, ownMoves = 0, fails = 0, sheetReads = 0, shotN = 0, stall = 0;
   const shot = async name => { if (SHOTS) await p.screenshot({ path: `${SHOTS}/task-${String(++shotN).padStart(2, '0')}-${name}.png` }); };
