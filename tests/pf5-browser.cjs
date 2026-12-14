@@ -229,7 +229,8 @@ async function play(browser, name, opts, mode, url) {
   await q.goto(url); await q.waitForSelector('.disc.intro');
   await q.locator('.disc.intro .skipTut').click(); await q.waitForTimeout(2500);
   assert.equal((await S(q)).tut.off, true); assert.equal(await q.locator('.coach.show').count(), 0, 'no tutorial after "I know how to play"');
-  assert.equal(await q.locator('#goal b').textContent(), 'Merge: a Plank Bundle for the site', 'the hint line still says what is next');
+  // v0.18: the top bar always shows the next building's parts (one guide; the quiet hint shows the move)
+  assert.equal(await q.locator('#goal .need').count(), 2, 'the top bar still says what is next: the Toy Workshop parts');
   const [q1, q2] = await q.evaluate(() => __pf5.C.nextAction(__pf5.state).pair); await q.locator(`.cell[data-i="${q1}"]`).click(); await q.locator(`.cell[data-i="${q2}"]`).click();
   await q.waitForFunction(() => __pf5.state.stats.merges >= 1); await q.waitForTimeout(500);
   q.on('dialog', d => d.accept()); await q.locator('#restart').click();

@@ -163,17 +163,19 @@ export function nextStep(s, key, first = -1) {
   const res = new Set([...al.filter(i => i >= 0), ...(o.kind === 'order' ? planCells(s) : [])]);
   const todo = o.needs.map((_, k) => k).filter(k => st[k] === 'missing');
   if (first >= 0 && todo.includes(first)) todo.unshift(...todo.splice(todo.indexOf(first), 1));
-  let held = null;
+  // v0.18: a paid refill only when no other part of this objective can be worked on for free
+  let held = null, paid = null;
   for (const k of todo) {
     const n = o.needs[k];
     // a golden edition's first slot takes only a golden part: those turn up by chance, they cannot be made
     if (o.kind === 'bench' && o.gold && k === 0) { held ||= { ...base, k: 'golden', c: n.c, t: n.t, need: k, goal: { c: n.c, t: n.t } }; continue; }
     const step = makeStep(s, n.c, n.t, res);
     const out = { ...base, ...step, need: k, goal: { c: n.c, t: n.t } };
+    if (step.k === 'refill' && k !== first) { paid ||= out; continue; }
     if (step.k !== 'locked' && step.k !== 'stuck') return out;
     held ||= out;
   }
-  return held || { ...base, k: 'stuck' };
+  return paid || held || { ...base, k: 'stuck' };
 }
 
 // ---------------------------------------------------------------- words
@@ -266,6 +268,8 @@ export function overMerge(s, from, to) {
   if (!want || have - 2 >= want) return null;
   // the merge is progress toward a bigger part of this line that something needs: a good merge
   for (let t = a.t + 1; t <= C.MAX_TIER; t++) if ((d[a.c + t] || 0) > count(s, a.c, t)) return null;
+  // v0.18: or toward a toy something needs (metal and wood go into the press at the toy level, less the bonus)
+  if (C.PRESS_INPUTS.includes(a.c)) for (let t = a.t + 1; t <= C.MAX_TIER; t++) if ((d['toy' + (t + bonus(s))] || 0) > count(s, 'toy', t + bonus(s))) return null;
   const o = objectives(s).find(x => x.needs.some(n => !n.done && n.c === a.c && n.t === a.t));
   return { c: a.c, t: a.t, for: o.kind === 'order' ? `the ${o.name.toLowerCase()}` : `the ${o.name}` };
 }
@@ -277,7 +281,7 @@ export function overMerge(s, from, to) {
 export const FIRST = [
   { id: 'task-site', key: s => (!s.built.length ? siteKey(s) : null), done: s => s.built.length > 0 },
   { id: 'task-bench', key: s => (!s.robots.length && s.built.length ? benchKey(s) : null), done: s => s.robots.length > 0 },
-  { id: 'task-truck', key: s => (s.built.length && (s.robots.length || C.bench(s) < 0) && !(s.stats.delivered > 0) ? easiestOrder(s) : null), done: s => s.stats.delivered > 0 }
+  { id: 'task-truck', key: s => { if (!(s.built.length && (s.robots.length || C.bench(s) < 0) && !(s.stats.delivered > 0))) return null; const k = easiestOrder(s), o = k && objective(s, k); return o && !usesPlan(s, o) ? k : null; }, done: s => s.stats.delivered > 0 }
 ];
 // the order that is quickest to finish (fewest starter parts of work still missing);
 // one that still needs making comes first, so the first one teaches the whole order
@@ -285,10 +289,15 @@ export function easiestOrder(s) {
   let best = null, bw = Infinity;
   for (const o of objectives(s)) {
     if (o.kind !== 'order') continue;
-    const st = status(s, o), w = o.needs.reduce((n, q, k) => n + (st[k] === 'missing' ? C.value(q.t) * (q.c === 'toy' ? 2 : 1) : 0), 0) + (o.special ? 4 : 0) + (st.every(x => x !== 'missing') ? 100 : 0);
+    const st = status(s, o), w = o.needs.reduce((n, q, k) => n + (st[k] === 'missing' ? C.value(q.t) * (q.c === 'toy' ? 2 : 1) : 0), 0) + (o.special ? 4 : 0) + (st.every(x => x !== 'missing') ? 100 : 0) + (usesPlan(s, o) ? 300 : 0);
     if (w < bw) { bw = w; best = o.key; }
   }
   return best;
+}
+// v0.18: would this truck take a part the building or the robot is counting on (as it is, or on its way up)?
+function usesPlan(s, o) {
+  const raw = s.orders.find(x => 'order:' + x.id === o.key), cs = raw && C.orderCells(s, raw);
+  return !!cs && cs.some(i => { const f = forWhat(s, s.cells[i]); return f && f.o.kind !== 'order'; });
 }
 export function firstTask(s) {
   if (!s.tut || s.tut.off) return null;

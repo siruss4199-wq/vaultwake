@@ -4,6 +4,7 @@
 import * as C from './core.mjs';
 import * as K from './coach.mjs';
 import * as T from './task.mjs';
+import * as G from './guide.mjs';
 import { ASPECT, ANCHORS } from './factory-anchors.mjs';
 import { FIT } from './item-fit.mjs';
 import { sfx, unlockAudio, setMuted, setMusic, musicPlaying, buzz, setHaptics } from './audio.mjs';
@@ -305,43 +306,10 @@ function renderSign() {
   signEl.classList.toggle('ready', ready);
   dodgeSign();
 }
-// The first minutes teach one loop, one step at a time: make, merge, put the part
-// back into the machine (it gets stronger), make another and sell it, then build.
-// The step is read from the board, never stored, so it cannot get stuck.
-function lesson() {
-  // v0.14: the opening teaches by building. Every step is a real move toward the Toy
-  // Workshop, then the first toy and the first robot; selling is never a lesson.
-  const s = state;
-  const step = a => {
-    if (!a) return null;
-    if (a.k === 'build') return { k: 'build', icon: ART(C.projectIcon(C.nextProject(s))), text: s.framed ? 'Tap the pin: finish the building' : 'Tap the pin: start building' };
-    if (a.k === 'merge') { const x = s.cells[a.pair[0]]; return { k: 'merge', icon: ART(x.c + (x.t + 1)), text: `Merge: ${an(C.itemName(x.c, x.t + 1))} for the site`, pair: a.pair }; }
-    if (a.k === 'make') return { k: 'make', icon: artOf(s.cells[a.at]), text: `Tap the ${nameOf(s.cells[a.at])} for parts`, at: a.at };
-    if (a.k === 'rescue' || a.k === 'refill') return { k: 'refill', icon: ART('world-coin'), text: `Tap the ${nameOf(s.cells[a.at])}: ${a.k === 'rescue' ? 'a free batch' : 'refill'}`, at: a.at };
-    return null;
-  };
-  if (!s.built.length) return step(C.nextAction(s));
-  // the Workshop stands: the first toy, then the first robot
-  if (!s.robots.length && C.bench(s) >= 0 && s.stats.slotted < 2) {
-    const a = C.nextAction(s);
-    if (a?.k === 'press' && s.stats.toys < 1) return { k: 'press', icon: ART('toy2'), text: 'Feed the press: a toy for the robot', from: a.from, at: a.at };
-    if (a?.k === 'bench') return { k: 'bench', icon: ART('bot-pup'), text: 'Drop it on the Workbench', from: a.from, at: a.at };
-  }
-  // power is fuel: shown once, the first time a metal or wood machine runs dry with a power part on the board
-  if (!s.stats.fueled && s.built.includes('power')) { const g = s.cells.findIndex((x, i) => x?.k === 'gen' && x.g !== 'charger' && x.n <= 0 && !(x.h > 0)); const f = g >= 0 ? C.bestFuel(s, g) : -1; if (f >= 0 && s.cells[f].t <= 3) return { k: 'fuel', icon: ART(s.cells[f].c + s.cells[f].t), text: `Power is fuel: drop it on the ${nameOf(s.cells[g])}`, from: f, at: g }; }
-  // out of coins and out of useful moves: say plainly where the next parts come from
-  const a = C.nextAction(s);
-  if (a?.k === 'rescue') return step(a);
-  return null;
-}
 // The next objective, always in the same place at the top: a lesson step, or the next building and how close you are.
 function renderGoal(p) {
-  const g = $('goal'), l = (coachCard?.mode === 'lesson' && coachCard.kind === 'do') || task ? null : lesson();
-  g.classList.toggle('tut', !!l);
-  if (l) {
-    g.hidden = false; const im = g.querySelector('img'); if (im.dataset.k !== l.icon) { im.src = l.icon; im.dataset.k = l.icon; }
-    const lb = g.querySelector('b'); lb.textContent = l.text; lb.dataset.h = ''; g.classList.remove('ready', 'framed', 'plan'); g.dataset.k = l.k; g.setAttribute('aria-label', l.text); return;
-  }
+  // v0.18: the chip always shows the next building (the guide card says what to do)
+  const g = $('goal');
   if (!p || building) { g.hidden = true; return; }
   g.hidden = false;
   const im = g.querySelector('img'), src = ART(C.projectIcon(p)); if (im.dataset.k !== src) { im.src = src; im.dataset.k = src; }
@@ -1452,7 +1420,7 @@ function tap(i) {
     if (x.k === 'tool') toast(`<img src="${artOf(x)}" alt=""><span><small>${C.TOOLS[x.tool].split(':')[0].toUpperCase()}</small>${C.TOOLS[x.tool].split(': ')[1]}</span>`, 2600);
     // no label while the next move is obvious (a partner glows) or a lesson is on screen
     else if (!coachCard && partGoal(x)) toast(partGoal(x), 2400);
-    else if (!lesson() && !state.cells.some((y, k) => k !== i && (C.canMerge(x, y) || canFeed(x, y, k)))) toast(`<img src="${ART(x.c + x.t)}" alt=""><span><small>LEVEL ${x.t}${x.g ? ' · GOLDEN' : ''}</small>${C.itemName(x.c, x.t)}${C.benchSlot(state, x) >= 0 ? ' · fits the Workbench' : ''}</span>`);
+    else if (!coachCard && !state.cells.some((y, k) => k !== i && (C.canMerge(x, y) || canFeed(x, y, k)))) toast(`<img src="${ART(x.c + x.t)}" alt=""><span><small>LEVEL ${x.t}${x.g ? ' · GOLDEN' : ''}</small>${C.itemName(x.c, x.t)}${C.benchSlot(state, x) >= 0 ? ' · fits the Workbench' : ''}</span>`);
   }
 }
 
@@ -1479,30 +1447,43 @@ function coachTick() {
   if (coachCard?.ms && !coachTimer) coachTimer = setTimeout(() => { const c = coachCard; coachTimer = null; if (c?.kind === 'info' && c.mode === 'lesson') { K.skip(state, c.id); save(); } hideCoach(); coachUntil = performance.now() + 500; coachTick(); }, coachCard.ms);
   if (coachCard && coachCard.mode !== 'lesson' && coachCard.mode !== 'task') return;
   if (noteQ.length && coachOn()) return showCoach(noteQ.shift());
-  // v0.16: a task being guided (asked for, or one of the first three) comes before lessons;
-  // an info lesson may still step in for a moment, the lessons its steps teach come inside it
-  if (!task && !coachCard?.forced && performance.now() >= coachUntil) { const f = T.firstTask(state); if (f) return startTask(f.key, -1, f.id); }
-  if (task && !coachCard?.forced) {
-    if (performance.now() < coachUntil || coachCard?.mode === 'lesson') return;
-    if (coachOn()) { const c = K.pick(state, coachUi(), { ...held(), ...ABSORB }); if (c?.kind === 'info') return showCoach({ ...c, mode: 'lesson', ms: 6000 }); }
-    return tickTask();
-  }
-  if (!coachOn()) { if (coachCard && !coachCard.forced) hideCoach(); return; }
+  if (coachCard?.forced) return forcedTick();
   if (performance.now() < coachUntil) return;
+  // v0.18: one guide decides (guide.mjs): a chosen task, a building ready to finish, a part
+  // for the Workbench, a first walk-through, a lesson that agrees with the plan, or nothing
+  const d = guideNow();
+  if (!coachOn() && d.by !== 'task') { if (task && !task.explicit) suspendTask(); if (coachCard) hideCoach(); return; }
+  if (d.by === 'task') return tickTask();
+  if (d.by === 'build' || d.by === 'bench') {
+    if (task?.key === d.key) return tickTask();
+    if ((quiet[d.key] || 0) > moves) { if (coachCard?.mode === 'lesson' || coachCard?.mode === 'task') hideCoach(); return; }
+    if (task) suspendTask(); // a walk-through steps aside; it comes back when it is the best thing to do again
+    if (coachCard?.mode === 'lesson') hideCoach(true);
+    return startTask(d.key, -1, null, { auto: true });
+  }
+  if (d.by === 'first') return startTask(d.key, -1, d.id);
+  if (d.by !== 'lesson') { if (coachCard?.mode === 'lesson' || coachCard?.mode === 'task') { hideCoach(); coachUntil = performance.now() + 600; } return; }
+  const c = d.lesson;
   // a lesson the player keeps ignoring steps aside (back later; for good after the second time)
-  if (coachCard?.kind === 'do' && moves - coachCard.atMove >= 8) {
+  if (coachCard?.kind === 'do' && coachCard.mode === 'lesson' && moves - coachCard.atMove >= 8) {
     const id = coachCard.id; snoozes[id] = (snoozes[id] || 0) + 1; snoozed[id] = moves + 25; tel.log('tutSnooze', { id });
     if (snoozes[id] >= 2) { K.skip(state, id); save(); }
     hideCoach(); coachUntil = performance.now() + 1500; return;
   }
-  const c = K.pick(state, coachUi(), held());
-  if (coachCard?.forced && coachCard.mode === 'lesson') { const r = K.card(state, coachCard.id, coachUi()); if (r?.live && !state.tut.done[coachCard.id]) { refreshCoach(r); return; } }
-  if (!c) { if (coachCard) { hideCoach(); coachUntil = performance.now() + 600; } return; }
   if (coachCard?.id === c.id) return refreshCoach(c);
-  // keep a fresh card a moment even if another lesson becomes more urgent
-  if (coachCard && performance.now() - coachCard.t0 < 3500) { const r = K.card(state, coachCard.id, coachUi()); if (r?.live) return refreshCoach(r); }
+  // keep a fresh card a moment even if another lesson becomes more urgent (if it still agrees with the plan)
+  if (coachCard?.mode === 'lesson' && performance.now() - coachCard.t0 < 3500) { const r = K.card(state, coachCard.id, coachUi()); if (r?.live && G.agrees(state, r)) return refreshCoach(r); }
   showCoach({ ...c, mode: 'lesson' });
 }
+// a lesson replayed from the help guide stays until it is done or closed
+function forcedTick() {
+  if (coachCard.mode !== 'lesson') return;
+  const r = K.card(state, coachCard.id, coachUi());
+  if (r?.live && !state.tut.done[coachCard.id]) refreshCoach(r);
+}
+const guideNow = () => G.decide(state, { task: task && { key: task.key, explicit: task.explicit }, ui: coachUi(), hold: held() });
+// auto-guidance the player walked away from stays quiet for a while (the goal chip still has it)
+const quiet = {};
 function showCoach(c) {
   // a note or a help card can cover a lesson for a moment: the lesson still gets its confirmation
   const under = c.mode !== 'lesson' && c.mode !== 'ok' ? (coachCard?.mode === 'lesson' ? coachCard : coachCard?.under) : null;
@@ -1650,10 +1631,11 @@ let task = null, lastEv = new Set(), guard = null;
 const ABSORB = Object.fromEntries(['merge', 'make', 'build', 'press', 'bench', 'truck', 'rescue', 'refill', 'fuel', 'gift', 'bin', 'bot-pup', 'upgrade', 'wrench', 'capsule', 'box', 'swap'].map(k => [k, 1]));
 const STEP_EV = { merge: 'merged', room: 'merged', make: 'spawned', press: 'fed', site: 'supplied', bench: 'slotted', truck: 'delivered', fuel: 'fueled', rescue: 'refilled', refill: 'refilled', open: 'opened', bin: 'recycled' };
 const doneCount = key => T.objective(state, key)?.needs.filter(n => n.done).length || 0;
-function startTask(key, first = -1, id = null) {
+function startTask(key, first = -1, id = null, { auto = false } = {}) {
   const o = key && T.objective(state, key); if (!o) return;
-  task = { key, first, id, kind: o.kind, name: o.name, icon: o.icon, sig: '', since: moves, done: doneCount(key), mark: { built: state.built.length, assembled: state.stats.assembled || 0, delivered: state.stats.delivered || 0 } };
-  tel.log('task', { key, by: id || 'player' }); clearHint();
+  // explicit: the player chose it (Guide me); auto: the guide offered it (a building ready, a Workbench part)
+  task = { key, first, id, auto, explicit: !id && !auto, kind: o.kind, name: o.name, icon: o.icon, sig: '', since: moves, done: doneCount(key), mark: { built: state.built.length, assembled: state.stats.assembled || 0, delivered: state.stats.delivered || 0 } };
+  tel.log('task', { key, by: id || (auto ? 'guide' : 'player') }); clearHint();
   if (!state.tut.done.task) { state.tut.done.task = 1; save(); }
   if (coachCard && coachCard.mode !== 'task') hideCoach(true);
   coachUntil = 0; if (!coachBusy()) tickTask();
@@ -1661,9 +1643,12 @@ function startTask(key, first = -1, id = null) {
 function endTask(why) {
   if (!task) return;
   if (task.id) { state.tut.done[task.id] = 1; save(); }
+  if (task.auto) quiet[task.key] = moves + 15; // offered, not wanted: the goal chip keeps it, the card waits
   tel.log('taskEnd', { key: task.key, why });
   task = null; markChain(null); if (coachCard?.mode === 'task') hideCoach();
 }
+// another objective came first: this one steps aside without being marked done
+function suspendTask() { if (!task) return; tel.log('taskEnd', { key: task.key, why: 'suspended' }); task = null; markChain(null); if (coachCard?.mode === 'task') hideCoach(true); }
 function finishTask() {
   const t = task, m = t.mark; task = null; markChain(null);
   if (t.id) { state.tut.done[t.id] = 1; save(); }
@@ -1694,7 +1679,7 @@ function tickTask() {
   if (coachCard?.mode === 'task' && coachCard.sig === sig) return;
   showTask(st, sig);
 }
-const tickSoon = () => setTimeout(() => { if (task && !coachBusy() && (!coachCard || coachCard.mode === 'task')) tickTask(); }, 60);
+const tickSoon = () => setTimeout(() => { if (task && !coachBusy() && (!coachCard || coachCard.mode === 'task')) { if (guideNow().key === task.key) tickTask(); else coachTick(); } }, 60);
 function stepOk(prev) {
   const at = prev.pin && signEl ? centerOf(signEl) : prev.slot ? null : prev.at >= 0 ? cellPt(prev.at) : null;
   if (at && !reduced) { const ring = document.createElement('i'); ring.className = 'okRing'; ring.style.left = at.x + 'px'; ring.style.top = at.y + 'px'; fx.appendChild(ring); setTimeout(() => ring.remove(), 900); }
@@ -1805,20 +1790,21 @@ function partGoal(x) {
 // ---------------------------------------------------------------- hints
 let idleT, hinted = [], hand = null;
 function clearHint() { hinted.forEach(i => cells[i].classList.remove('hint')); hinted = []; if (hand) { hand.remove(); hand = null; } }
-function idle(soft) { clearHint(); clearTimeout(idleT); idleT = setTimeout(showHint, lesson() || !state.built.length ? 1200 : soft ? 7000 : 5000); }
+function idle(soft) { clearHint(); clearTimeout(idleT); idleT = setTimeout(showHint, !state.built.length ? 1200 : soft ? 7000 : 5000); }
 function showHint() {
   if (drag || building || delivering || document.querySelector('.disc, .bookSheet')) return idle();
   if ((coachCard?.mode === 'lesson' || coachCard?.mode === 'task') && coachCard.live) { coachHand(); return; } // the lesson shows its own move
   if (task) return; // a guided task is between cards: no other hint meanwhile
-  const l = lesson();
-  // v0.14: construction first, then the robot and the press; a truck only for spare parts (nextAction decides)
-  const a = l || C.nextAction(state);
-  if (!a) return;
-  const teach = !!l || state.built.length < 2;
-  if (a.k === 'build') { if (signEl) pointHand(centerOf(signEl), null); return; }
-  if (a.k === 'sell') { const b = vehicles.get(a.slot)?._b; if (b && state.stats.delivered < 2) pointHand(centerOf(b), null); return; }
-  if (a.k === 'merge' || a.pair) { const pr = a.pair; hinted = pr; pr.forEach(i => cells[i].classList.add('hint')); if (teach || state.stats.merges < 3) pointHand(cellPt(pr[0]), cellPt(pr[1])); return; }
-  if (a.from !== undefined) { hinted = [a.from, a.at]; hinted.forEach(i => cells[i].classList.add('hint')); return pointHand(cellPt(a.from), cellPt(a.at)); }
+  // v0.18: the quiet hint is the guide's own next step (never a different idea of what to do)
+  const d = guideNow(), a = d.step;
+  if (!a || !['hint', 'build', 'bench'].includes(d.by)) return;
+  const teach = state.built.length < 2;
+  if (a.k === 'site') { if (signEl) pointHand(centerOf(signEl), null); return; }
+  if (a.k === 'truck') { const b = vehicles.get(a.slot)?._b; if (b && state.stats.delivered < 2) pointHand(centerOf(b), null); return; }
+  if (a.k === 'take' || a.k === 'benchStore') { if (a.k === 'take') pointHand(storePt(), null); else if (a.at >= 0) { hinted = [a.at]; cells[a.at].classList.add('hint'); } return; }
+  if (a.k === 'refill') { hinted = [a.at]; cells[a.at].classList.add('hint'); return; } // costs coins: shown, never pushed
+  if (a.from >= 0 && a.at >= 0) { hinted = [a.from, a.at]; hinted.forEach(i => cells[i].classList.add('hint')); if (teach || a.k !== 'merge' || state.stats.merges < 3) pointHand(cellPt(a.from), cellPt(a.at)); return; }
+  if (a.from >= 0 && a.bin) { hinted = [a.from]; cells[a.from].classList.add('hint'); return pointHand(cellPt(a.from), centerOf($('bin'))); }
   if (a.at >= 0) { hinted = [a.at]; cells[a.at].classList.add('hint'); if (teach || a.k !== 'make' || state.stats.taps < 8) pointHand(cellPt(a.at), null); }
 }
 function pointHand(a, b) {
