@@ -11,6 +11,7 @@ const step = (s, r) => { assert.ok(r.ok, r.reason); K.settle(r.state); return r.
 function doLesson(s, c) {
   const f = c.focus;
   if (f.pin) return C.build(s);
+  if (f.factory) { const n = structuredClone(s); n.tut.done.lines = 1; return { ok: true, state: n, events: [] }; } // v0.17: opening the Factory sheet
   if (f.slot) return C.deliver(s, s.orders.find(o => o.slot === f.slot).id);
   if (f.from >= 0 && f.at >= 0) return C.drop(s, f.from, f.at);
   const x = s.cells[f.at];
@@ -134,10 +135,10 @@ test('contextual help covers every tappable thing, and the guide covers every me
   const topics = K.GUIDE.map(g => g.id);
   for (const t of ['merge', 'build', 'make', 'trucks', 'rescue', 'press', 'upgrade', 'robots', 'power', 'crates', 'advanced', 'plan']) assert.ok(topics.includes(t), t);
   // v0.16: "How to make a part" opens the task sheet instead of replaying a lesson
-  for (const g of K.GUIDE) assert.ok(K.byId[g.replay] || g.replay === 'task', `${g.id} replays a real lesson`);
+  for (const g of K.GUIDE) assert.ok(K.byId[g.replay] || g.replay === 'task' || g.replay === 'factory', `${g.id} replays a real lesson`);
   const s = C.createState({ seed: 2 });
   assert.ok(!K.unlocked(s, K.GUIDE.find(g => g.id === 'press')), 'the press entry is locked before the Workshop');
-  for (const g of K.GUIDE) if (g.replay !== 'task') assert.ok(K.card(s, g.replay), `${g.id}: "Show me" works even when it cannot be done yet (a picture)`);
+  for (const g of K.GUIDE) if (g.replay !== 'task' && g.replay !== 'factory') assert.ok(K.card(s, g.replay), `${g.id}: "Show me" works even when it cannot be done yet (a picture)`);
 });
 
 test('a full board never loses the Workbench or the Toy Press: they land on the next free cell', () => {

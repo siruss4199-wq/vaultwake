@@ -128,9 +128,11 @@ export function makeStep(s, c, t, res = new Set(), depth = 0) {
   }
   const gi = genOf(s, c); if (gi < 0) return { k: 'locked', c, t, why: unlockName(c) || 'later' };
   // merge the highest pair below the target: every such merge is progress, none overshoots
-  for (let k = t - 1; k >= 1; k--) { const pr = pairOf(s, c, k, res); if (pr) return { k: 'merge', from: pr[0], at: pr[1], c, t: k }; }
-  // v0.17: a smaller part of this line waiting in Storage: take it out and merge it up (the biggest first)
-  for (let k = t - 1; k >= 1; k--) if (C.inStore(s, c, k) > 0 && C.nearestEmpty(s, 31) >= 0) return { k: 'take', key: c + k, c, t: k };
+  // (v0.17: or a part of that level waiting in Storage: take it out, the biggest first)
+  for (let k = t - 1; k >= 1; k--) {
+    const pr = pairOf(s, c, k, res); if (pr) return { k: 'merge', from: pr[0], at: pr[1], c, t: k };
+    if (C.inStore(s, c, k) > 0 && C.nearestEmpty(s, 31) >= 0) return { k: 'take', key: c + k, c, t: k };
+  }
   const g = s.cells[gi], gift = s.cells.findIndex(x => x?.k === 'gift');
   // a gift crate on the floor is a free part: open it before making more (not in the very
   // first task, which teaches the machine; always once the machine is empty)

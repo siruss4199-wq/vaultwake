@@ -181,7 +181,7 @@ async function play(browser, name, opts, mode, url) {
   await p.waitForTimeout(400);
   // v0.15 the illustrated guide: every mechanic, locked ones as silhouettes, "Show me" replays, tips switch
   await p.locator('#help').click(); await p.waitForSelector('.helpSheet');
-  assert.equal(await p.locator('.helpSheet .hrow').count(), 13); assert.ok(await p.locator('.helpSheet .hrow.locked').count() >= 2, 'power and the advanced factory are still locked');
+  assert.equal(await p.locator('.helpSheet .hrow').count(), 14); assert.ok(await p.locator('.helpSheet .hrow.locked').count() >= 2, 'power and the advanced factory are still locked');
   assert.ok(await p.locator('.helpSheet .hrow.learnt').count() >= 3);
   await p.waitForTimeout(450); // let the sheet's pop-in finish
   { const sh = await p.locator('.helpSheet .sheet').boundingBox(); assert.ok(sh.y >= 0 && sh.y + sh.height <= vp.height + 1, `${name}: guide fits the screen`); }

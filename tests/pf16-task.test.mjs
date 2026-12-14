@@ -12,6 +12,8 @@ const run = (s, st) => {
   if (st.k === 'site') return C.build(s);
   if (st.k === 'truck') return C.deliver(s, s.orders.find(o => o.slot === st.slot).id);
   if (st.k === 'bin') return C.recycle(s, st.from);
+  if (st.k === 'take') return C.takeOut(s, st.key);
+  if (st.k === 'benchStore') return C.benchFromStore(s);
   return { ok: false, reason: st.k };
 };
 // follow the guidance for one objective; every step must be a legal move
