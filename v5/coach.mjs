@@ -137,7 +137,7 @@ export const LESSONS = [
     done: s => st(s, 'fueled') > 0,
     focus: s => { const g = gens(s).find(i => { const x = s.cells[i]; return x.g !== 'charger' && !(x.n > 0) && !(x.h > 0) && C.bestFuel(s, i) >= 0; }); return { from: C.bestFuel(s, g), at: g }; },
     demo: (s, f) => [item(s.cells[f.from]), '→', genArt(s.cells[f.at])],
-    text: (s, f) => ({ do: `Drop the power part on the ${genName(s.cells[f.at])}`, why: 'Power is fuel: it refills a metal or wood batch', get: `+${Math.min(C.FUEL(s.cells[f.from].t), C.HOPPER[s.cells[f.at].lv || 1])} pairs, no coins` }),
+    text: (s, f) => ({ do: `Drop the power part on the ${genName(s.cells[f.at])}`, why: 'Power is fuel: it refills a metal or wood batch', get: (n => `+${n} pair${n > 1 ? 's' : ''}, no coins`)(Math.min(C.FUEL(s.cells[f.from].t), C.HOPPER[s.cells[f.at].lv || 1])) }),
     ok: 'Refuelled! Power saves coins'
   },
   {

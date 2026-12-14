@@ -1417,7 +1417,7 @@ function clearSel() { if (selected >= 0) cells[selected].classList.remove('sel')
 function tap(i) {
   const x = state.cells[i];
   // v0.15: the first tap on something new explains it (and still does its job)
-  if (!(selected >= 0 && selected !== i)) firstHelp(K.helpKey(state, x), { at: i });
+  const helped = !(selected >= 0 && selected !== i) && firstHelp(K.helpKey(state, x), { at: i });
   // a selected part tapped onto its producer goes in (tap-tap investing); otherwise the producer makes a pair
   if (x?.k === 'gen' && selected >= 0 && canFeed(state.cells[selected], x, i)) { const from = selected; clearSel(); doDrop(from, i, false); return; }
   if (x?.k === 'gen') { clearSel(); return doSpawn(i); }
@@ -1425,6 +1425,7 @@ function tap(i) {
   if (x?.k === 'tool' && x.tool === 'capsule') { clearSel(); const r = C.useTool(state, i); if (r.ok) { apply(r); play(r.events).then(idle); } return; }
   if (x?.k === 'bench' && selected >= 0 && canFeed(state.cells[selected], x)) { const from = selected; clearSel(); doDrop(from, i, false); return; }
   if (x?.k === 'bench') { clearSel(); renderCell(i, 'squash'); return openBlueprint(); }
+  if (x?.k === 'box' && helped) { sfx('error'); shake(i); return; } // the help card already says it
   if (x?.k === 'box') { sfx('error'); shake(i); toast(`<img src="${boxArt(x)}" alt=""><span>${x.hp > 1 ? 'Merge next to it twice' : 'Merge next to it to open'}</span>`); return; }
   // tap-tap: merge, feed or move, for players who do not drag
   if (selected >= 0 && selected !== i) {

@@ -63,11 +63,11 @@ const parse = k => { const m = /^(gear|crate|toy|power)(\d)$/.exec(k || ''); ret
     }
     // milestones
     const st = await p.evaluate(() => ({ built: __pf5.state.built.slice(), robots: __pf5.state.robots.length, framed: __pf5.state.framed, bench: __pf5.state.cells.some(x => x?.k === 'bench'), empties: __pf5.state.cells.filter(x => !x).length }));
-    if (st.bench && !miles.bench) { miles.bench = T(); log.push(`${T()} workbench on board`); }
-    for (const id of st.built) if (!miles[id]) { miles[id] = T(); log.push(`${T()} BUILT ${id}`); }
-    if (st.robots && !miles.robot) { miles.robot = T(); log.push(`${T()} ROBOT`); }
+    if (st.bench && !miles.bench) { miles.bench = { min: T(), moves: followed + alone }; log.push(`${T()} workbench on board`); }
+    for (const id of st.built) if (!miles[id]) { miles[id] = { min: T(), moves: followed + alone }; log.push(`${T()} BUILT ${id} after ${followed + alone} moves`); }
+    if (st.robots && !miles.firstRobot) { miles.firstRobot = { min: T(), moves: followed + alone }; log.push(`${T()} FIRST ROBOT after ${followed + alone} moves`); }
     if (st.built.length >= 6) break;
-    const following = MODE === 'follow' && !miles.robot;
+    const following = MODE === 'follow' && !miles.firstRobot;
     let did = false;
     // 1) a lesson asking for a move: do what it highlights (follow mode, before the first robot)
     if (following && s.coach?.lesson && s.coach.doit) {
