@@ -903,3 +903,63 @@ body.reduced .site { animation: none; }
   background: var(--mari) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 15l5-5' stroke='%2322504b' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M9 4h5l2 2-3 3-4-1z' fill='%23fff' stroke='%2322504b' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E") center/13px no-repeat; }
 .cell.swant.bwant::before { background-color: var(--mari); }
 .app.s-fresh .site.ready { animation-duration: .8s; }
+
+/* ---------------------------------------------------------------- v0.15 tutorials
+   The coach card: a picture of the move, what to do, why, what you get. It sits over
+   the board's top (or bottom) rows and never takes a tap meant for the board. */
+.coach { position: absolute; left: 10px; right: 10px; z-index: 30; display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 8px; border-radius: 18px;
+  background: var(--cream); color: var(--ink); border: 2px solid #ead7ae; box-shadow: 0 3px 0 rgba(120,80,30,.25), 0 10px 22px rgba(40,25,10,.28);
+  pointer-events: none; opacity: 0; transform: translateY(-8px) scale(.96); transition: opacity .2s, transform .25s cubic-bezier(.2,1.4,.4,1); visibility: hidden; }
+.coach.show { opacity: 1; transform: none; visibility: visible; }
+.coach.show.away { opacity: 0; visibility: hidden; }
+.coach .demo { flex: none; display: flex; align-items: center; padding: 3px 5px; border-radius: 12px; background: #f3e2c0; box-shadow: inset 0 2px 2px rgba(95,62,25,.18); }
+.coach .demo img { width: 34px; height: 34px; object-fit: contain; }
+.coach .demo i { font-style: normal; font-weight: 900; font-size: 16px; color: var(--brassD); margin: 0 1px; }
+.coach .txt { flex: 1; min-width: 0; line-height: 1.12; }
+.coach .txt small { display: block; font-size: 9.5px; font-weight: 900; letter-spacing: .08em; color: #b0761e; }
+.coach .txt b { display: block; font-size: 15px; font-weight: 900; }
+.coach .txt span { display: block; font-size: 12px; font-weight: 700; color: var(--ink2); }
+.coach .txt em { display: block; font-style: normal; font-size: 11.5px; font-weight: 900; color: #2f8f3a; }
+.coach .cskip { pointer-events: auto; flex: none; align-self: stretch; min-width: 44px; padding: 0 8px; border-radius: 12px; background: #f3e2c0; color: var(--ink2); font: 900 11px/1 "Baloo 2", system-ui, sans-serif; }
+.coach.k-do .txt small { color: #c0533b; }
+.coach.m-ok { background: linear-gradient(#f4ffe9, #dcf6c9); border-color: #9fd884; }
+.coach.m-ok .txt b::before { content: "✓ "; color: #2f8f3a; }
+.coach.m-help .txt small, .coach.m-note .txt small { color: #2b7fae; }
+/* the picture plays: parts come in one by one, the result pops */
+.coach .demo.play > * { animation: dIn .32s both; }
+.coach .demo.play > :nth-child(2) { animation-delay: .18s; } .coach .demo.play > :nth-child(3) { animation-delay: .36s; }
+.coach .demo.play > :nth-child(4) { animation-delay: .62s; } .coach .demo.play > :nth-child(5) { animation-delay: .8s; animation-name: dPop; animation-duration: .5s; }
+.coach .demo.play > :nth-child(6), .coach .demo.play > :nth-child(7) { animation-delay: 1s; }
+@keyframes dIn { from { opacity: 0; transform: translateX(-6px) scale(.7); } }
+@keyframes dPop { 0% { opacity: 0; transform: scale(.3); } 60% { opacity: 1; transform: scale(1.3); } 100% { transform: scale(1); } }
+/* the real source and destination of the move */
+.cell.tsrc { box-shadow: 0 0 0 3px #fff, 0 0 0 5px #ffb000; z-index: 3; }
+.cell.tdst { box-shadow: 0 0 0 3px #fff, 0 0 0 5px #45b649, 0 0 16px 6px rgba(126,227,90,.55); z-index: 3; animation: tPulse 1.1s ease-in-out infinite; }
+.site.tdst, .bubble.tdst, .goal.tdst, .bin.tdst, .mascot.tdst { animation: tGlow 1.1s ease-in-out infinite; }
+@keyframes tPulse { 50% { box-shadow: 0 0 0 3px #fff, 0 0 0 5px #45b649, 0 0 26px 10px rgba(126,227,90,.75); } }
+@keyframes tGlow { 0%, 100% { filter: drop-shadow(0 0 0 rgba(255,211,77,0)); } 50% { filter: drop-shadow(0 0 7px #ffd34d) drop-shadow(0 0 3px #fff); } }
+.okRing { position: absolute; z-index: 36; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; border: 4px solid #6fd650; pointer-events: none; animation: okRing .8s ease-out forwards; }
+@keyframes okRing { to { transform: scale(4.5); opacity: 0; } }
+body.reduced .cell.tdst, body.reduced .site.tdst, body.reduced .bubble.tdst, body.reduced .goal.tdst { animation: none; }
+/* the ? button and the illustrated guide */
+.round.help b { font: 900 22px/1 "Baloo 2", system-ui, sans-serif; }
+.helpSheet .sheet { max-height: calc(100dvh - 40px); display: flex; flex-direction: column; }
+.helpSheet .hlist { overflow-y: auto; min-height: 0; margin: 0 -4px; padding: 0 4px; overscroll-behavior: contain; }
+.hrow { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px dashed #e3cf9f; }
+.hrow .demo { display: flex; align-items: center; padding: 2px 4px; border-radius: 10px; background: #f3e2c0; }
+.hrow .demo img { width: 26px; height: 26px; object-fit: contain; }
+.hrow .demo i { font-style: normal; font-weight: 900; font-size: 12px; color: var(--brassD); }
+.hrow .ht { min-width: 0; line-height: 1.12; } .hrow .ht b { display: block; font-size: 14px; font-weight: 900; } .hrow .ht small { display: block; font-size: 11.5px; font-weight: 700; color: var(--ink2); }
+.hrow button { padding: 6px 8px; border-radius: 10px; background: #45b649; color: #fff; font: 900 11px/1 "Baloo 2", system-ui, sans-serif; box-shadow: 0 2px 0 #2f8f3a; white-space: nowrap; }
+.hrow.learnt .ht b::after { content: " ✓"; color: #2f8f3a; }
+.hrow.locked .demo img { filter: brightness(0) opacity(.25); } .hrow.locked .ht b { color: #a89270; }
+.helpSheet .pt.modes { gap: 8px; } .helpSheet .pt.modes span { align-self: center; }
+.disc.intro .skipTut { margin-top: 8px; padding: 6px 10px; border-radius: 10px; background: #f3e2c0; color: var(--ink2); font: 800 12px/1.1 "Baloo 2", system-ui, sans-serif; }
+.app.short .coach .demo img { width: 28px; height: 28px; } .app.short .coach .txt b { font-size: 13.5px; } .app.short .coach .txt span { font-size: 11px; }
+@media (max-width: 360px) {
+  .coach { left: 6px; right: 6px; gap: 6px; padding: 5px 6px; border-radius: 15px; }
+  .coach .demo { padding: 2px 3px; } .coach .demo img { width: 24px; height: 24px; } .coach .demo i { font-size: 12px; }
+  .coach .txt b { font-size: 13px; } .coach .txt span { font-size: 10.5px; } .coach .txt em { font-size: 10.5px; } .coach .txt small { font-size: 8.5px; }
+  .coach .cskip { min-width: 38px; padding: 0 5px; font-size: 10px; }
+  .hrow .demo img { width: 20px; height: 20px; } .hrow .ht small { font-size: 10.5px; }
+}

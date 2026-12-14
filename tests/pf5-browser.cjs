@@ -39,16 +39,28 @@ async function play(browser, name, opts, mode, url) {
   assert.equal(await p.locator('.disc.intro .tiers i').count(), 6);
   await p.locator('.disc.intro').dispatchEvent('pointerdown'); assert.equal(await p.locator('.disc.intro').count(), 0);
   // v0.14 opening: both producers, a handcrafted set of parts and sealed crates; the first job is a building
-  assert.equal(await goal(), 'Merge: a Plank Bundle for the site'); assert.equal(await p.locator('.bubble').count(), 1, 'one truck');
+  assert.equal(await p.locator('.bubble').count(), 1, 'one truck');
+  // v0.15: the first lesson teaches the first move on the real pair: a picture, what to do, why, what you get
+  await p.waitForSelector('.coach.show[data-id="merge"]', { timeout: 4000 });
+  { const t = await p.locator('.coach').innerText(); assert.match(t, /twin/i); assert.match(t, /level higher/i); assert.match(t, /You get: Plank Bundle/); }
+  assert.equal(await p.locator('.coach .demo img').count(), 3, 'part + part = bigger part');
+  const [m1, m2] = await p.evaluate(() => __pf5.C.nextAction(__pf5.state).pair);
+  assert.equal(await p.locator(`.cell[data-i="${m1}"].tsrc`).count() + await p.locator(`.cell[data-i="${m2}"].tdst`).count(), 2, 'source and destination highlighted');
+  { const c = await p.locator('.coach').boundingBox(); for (const i of [m1, m2]) { const r = await p.locator(`.cell[data-i="${i}"]`).boundingBox(); assert.ok(r.y >= c.y + c.height || r.y + r.height <= c.y, `${name}: the card does not cover the parts it teaches`); } }
+  assert.ok(await p.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.cell'), [vp.width / 2, (await p.locator('.coach').boundingBox()).y + 20]), `${name}: taps go through the card to the board`);
+  // contextual help: the first tap on a sealed crate says what it is (the lesson comes back after)
+  { const box = (await S(p)).cells.findIndex(x => x?.k === 'box'); await tapCell(box); await p.waitForSelector('.coach.show.m-help[data-id="h-box"]'); assert.match(await p.locator('.coach').innerText(), /Merge right next to it/); }
   for (const id of ['lvl', 'bin', 'book', 'mascot']) assert.equal(await p.evaluate(k => getComputedStyle(document.getElementById(k)).visibility, id), 'hidden', `${name}: ${id} hidden at first`);
   assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('.site')).visibility), 'visible', `${name}: the build pin is in view from the first second`);
   { const s0 = await S(p); assert.equal(s0.cells.filter(x => x?.k === 'gen').length, 2); assert.equal(s0.cells.filter(x => x?.k === 'box').length, 3); assert.ok(s0.coins > 0); }
   assert.equal(await pips(), 3, 'a batch of three pairs');
-  const [m1, m2] = await p.evaluate(() => __pf5.C.nextAction(__pf5.state).pair);
   await mergeOrDrop(m1, m2, 'merge target');
   await p.waitForFunction(m => __pf5.state.cells[m]?.c === 'crate' && __pf5.state.cells[m]?.t === 2, m2);
   await p.waitForSelector('.site.ready'); assert.equal(await p.locator('.cell.swant').count(), 1, 'the Plank Bundle wears the site badge');
-  await p.waitForFunction(() => document.querySelector('#goal b').textContent === 'Tap the pin: start building');
+  // learned: the card turns into a confirmation, then the next lesson is the building pin
+  await p.waitForSelector('.coach.show.m-ok[data-id="merge"]', { timeout: 6000 });
+  await p.waitForSelector('.coach.show[data-id="build"]', { timeout: 14000 }); assert.equal(await p.locator('.site.tdst').count(), 1, 'the pin is the destination');
+  assert.match(await p.locator('.coach').innerText(), /pin/i);
   assert.ok((await S(p)).stats.reveals >= 1, 'the merge opened a sealed crate beside it');
   for (const id of ['lvl', 'bin']) assert.equal(await p.evaluate(k => getComputedStyle(document.getElementById(k)).visibility, id), 'visible', `${name}: ${id} shows after the first merge`);
   const keep = await p.evaluate(() => JSON.stringify(__pf5.state));
@@ -57,8 +69,10 @@ async function play(browser, name, opts, mode, url) {
   await setGen({ gen: { n: 0 }, coins: 3, items: [{ k: 'item', c: 'gear', t: 1 }, { k: 'item', c: 'gear', t: 1 }] });
   await p.waitForSelector(`.cell[data-i="${G}"].free`); assert.match(await p.locator(`.cell[data-i="${G}"] .hop`).textContent(), /Free refill/);
   assert.equal(await p.locator('.cell.poor').count(), 0);
+  // v0.15: the emergency refill is a lesson of its own when it first happens
+  await p.waitForSelector('.coach.show[data-id="rescue"]', { timeout: 6000 }); assert.equal(await p.locator(`.cell[data-i="${G}"].tdst`).count(), 1);
   await tapCell(G); await p.waitForFunction(g => __pf5.state.cells[g].n === 2 && __pf5.state.coins === 3, G);
-  await p.waitForFunction(() => /NEVER STUCK/.test(document.getElementById('toast').textContent), null, { timeout: 3000 });
+  await p.waitForSelector('.coach.show.m-ok[data-id="rescue"]', { timeout: 4000 }); assert.match(await p.locator('.coach').innerText(), /Free batch/);
   // a paid refill: one tap, the whole batch
   await setGen({ gen: { n: 0 }, coins: 30 }); await p.waitForSelector(`.cell[data-i="${G}"].empty`); assert.match(await p.locator(`.cell[data-i="${G}"] .hop`).textContent(), /12/);
   await tapCell(G); await p.waitForFunction(g => __pf5.state.cells[g].n === 3 && __pf5.state.coins === 18, G);
@@ -75,7 +89,7 @@ async function play(browser, name, opts, mode, url) {
   await p.locator('.site').click({ force: true });
   await p.waitForFunction(() => __pf5.state.framed && document.querySelector('.layer[data-layer="frame-toyshop"]'));
   await p.waitForFunction(() => document.querySelectorAll('.bubble').length === 2, null, { timeout: 5000 });
-  await p.waitForFunction(() => /^Merge: Twin Gears|^Merge: a Bolt|^Tap the Toolbox/.test(document.querySelector('#goal b').textContent), null, { timeout: 6000 });
+  await p.waitForSelector('.coach.show[data-id="gift"]', { timeout: 9000 }); // the crew's gift crate: the next lesson
   assert.equal(await p.locator('.site.ready').count(), 0, 'coins do not raise buildings');
   // the last part (Twin Gears) finishes it: the press and the robot Workbench land
   await putItem({ k: 'item', c: 'gear', t: 3 });
@@ -83,9 +97,12 @@ async function play(browser, name, opts, mode, url) {
   await p.locator('.site').click({ force: true });
   await p.waitForFunction(() => __pf5.state.built.includes('toyshop') && document.querySelector('.layer[data-layer="bld-toyshop"]') && !document.querySelector('.layer[data-layer="frame-toyshop"]'));
   await p.waitForFunction(() => document.querySelector('.cell.mach .pc') && document.querySelector('.cell.bench'), null, { timeout: 8000 });
-  await p.waitForSelector('.bpSheet', { timeout: 5000 }); await p.locator('.bpSheet').dispatchEvent('pointerdown');
-  // feed the press with a metal part and a wood part (tap-tap or drag) -> a toy appears
+  // v0.15: no blueprint pop-up: the press lesson teaches the recipe on the real press (no modal)
+  // (the crew's gift crate first: its lesson is still waiting)
+  for (const gi of (await S(p)).cells.map((x, k) => (x?.k === 'gift' ? k : -1)).filter(k => k >= 0)) { await p.evaluate(() => document.querySelectorAll('.disc').forEach(d => d.dispatchEvent(new Event('pointerdown')))); await tapCell(gi); await p.waitForTimeout(400); }
+  await p.waitForSelector('.coach.show[data-id="press"]', { timeout: 12000 }); assert.equal(await p.locator('.bpSheet').count(), 0);
   const st = await S(p); const press = st.cells.findIndex(x => x?.k === 'mach');
+  assert.equal(await p.locator(`.cell[data-i="${press}"].tdst`).count(), 1, 'the press is the destination'); assert.match(await p.locator('.coach').innerText(), /lower/);
   const g = st.cells.findIndex(x => x?.k === 'item' && x.c === 'gear'), c = st.cells.findIndex(x => x?.k === 'item' && x.c === 'crate');
   for (const from of [g, c]) {
     if (mode === 'drag') { const a = await center(p, from), b = await center(p, press); await p.mouse.move(a.x, a.y); await p.mouse.down(); for (let k = 1; k <= 6; k++) await p.mouse.move(a.x + (b.x - a.x) * k / 6, a.y + (b.y - a.y) * k / 6); await p.mouse.up(); }
@@ -93,6 +110,7 @@ async function play(browser, name, opts, mode, url) {
     await p.waitForTimeout(150);
   }
   await p.waitForFunction(() => __pf5.state.stats.toys === 1, null, { timeout: 5000 });
+  await p.waitForSelector('.coach.show.m-ok[data-id="press"]', { timeout: 5000 });
   assert.ok((await S(p)).cells.some(x => x?.k === 'item' && x.c === 'toy'), 'a toy came out of the press');
   await p.evaluate(() => document.querySelectorAll('.disc').forEach(d => d.dispatchEvent(new Event('pointerdown'))));
   // v0.13: the Workbench came with the workshop; a Brass Gear and a Spinning Top assemble the Clockwork Pup, who walks onto the island
@@ -146,6 +164,18 @@ async function play(browser, name, opts, mode, url) {
   }
   await p.locator('.bookSheet').dispatchEvent('pointerdown'); assert.equal(await p.locator('.bookSheet').count(), 0);
   await p.waitForTimeout(400);
+  // v0.15 the illustrated guide: every mechanic, locked ones as silhouettes, "Show me" replays, tips switch
+  await p.locator('#help').click(); await p.waitForSelector('.helpSheet');
+  assert.equal(await p.locator('.helpSheet .hrow').count(), 12); assert.ok(await p.locator('.helpSheet .hrow.locked').count() >= 2, 'power and the advanced factory are still locked');
+  assert.ok(await p.locator('.helpSheet .hrow.learnt').count() >= 3);
+  await p.waitForTimeout(450); // let the sheet's pop-in finish
+  { const sh = await p.locator('.helpSheet .sheet').boundingBox(); assert.ok(sh.y >= 0 && sh.y + sh.height <= vp.height + 1, `${name}: guide fits the screen`); }
+  await p.locator('.helpSheet .hrow button[data-r="merge"]').click(); await p.waitForSelector('.coach.show[data-id="merge"]'); assert.equal(await p.locator('.helpSheet').count(), 0);
+  await p.locator('.coach .cskip').click(); await p.waitForFunction(() => !document.querySelector('.coach.show'));
+  await p.locator('#help').click(); await p.locator('.helpSheet button[data-a="tips"]').click();
+  assert.equal((await S(p)).tut.off, true); assert.equal(await p.locator('.helpSheet button[data-a="tips"]').textContent(), 'Off');
+  await p.locator('.helpSheet button[data-a="tips"]').click(); assert.equal((await S(p)).tut.off, false);
+  await p.mouse.click(4, 4); await p.waitForFunction(() => !document.querySelector('.helpSheet'));
   const snap = JSON.stringify((await S(p)).cells);
   await p.goto(url.replace('&reset', '')); await p.waitForSelector('.cell .pc');
   assert.equal(JSON.stringify((await S(p)).cells), snap, 'board survives reload');
@@ -174,8 +204,23 @@ async function play(browser, name, opts, mode, url) {
   const v8 = await p.evaluate(() => { const s = JSON.parse(JSON.stringify(__pf5.state)); delete s.firstBot; delete s.stats.swapped; localStorage.setItem('pocket-foundry-v8', JSON.stringify(s)); localStorage.removeItem(__pf5.C.SAVE_KEY); Storage.prototype.setItem = () => {}; /* the leaving page must not save over it */ return JSON.stringify(s.cells); });
   await p.goto(url.replace('&reset', '')); await p.waitForSelector('.cell .pc');
   assert.equal(JSON.stringify((await S(p)).cells), v8, 'a v0.8 save loads'); assert.equal((await S(p)).firstBot, 'late');
+  assert.ok((await S(p)).tut.intro && (await S(p)).tut.done.build, 'an older save is not taught what it already did');
   assert.deepEqual(errors, []);
   await ctx.close();
+  // v0.15: a new factory resets every tutorial, the Rocket Plan intro included; experienced players can skip
+  const ctx2 = await browser.newContext(opts); const q = await ctx2.newPage(); q.on('pageerror', e => errors.push(e.message));
+  await q.goto(url); await q.waitForSelector('.disc.intro');
+  await q.locator('.disc.intro .skipTut').click(); await q.waitForTimeout(2500);
+  assert.equal((await S(q)).tut.off, true); assert.equal(await q.locator('.coach.show').count(), 0, 'no tutorial after "I know how to play"');
+  assert.equal(await q.locator('#goal b').textContent(), 'Merge: a Plank Bundle for the site', 'the hint line still says what is next');
+  const [q1, q2] = await q.evaluate(() => __pf5.C.nextAction(__pf5.state).pair); await q.locator(`.cell[data-i="${q1}"]`).click(); await q.locator(`.cell[data-i="${q2}"]`).click();
+  await q.waitForFunction(() => __pf5.state.stats.merges >= 1); await q.waitForTimeout(500);
+  q.on('dialog', d => d.accept()); await q.locator('#restart').click();
+  await q.waitForSelector('.disc.intro', { timeout: 8000 });
+  const fresh = await S(q); assert.deepEqual(fresh.tut.done, {}); assert.equal(fresh.tut.off, false); assert.equal(fresh.stats.merges, 0, 'a new board');
+  await q.locator('.disc.intro').dispatchEvent('pointerdown'); await q.waitForSelector('.coach.show[data-id="merge"]', { timeout: 4000 });
+  assert.deepEqual(errors, []);
+  await ctx2.close();
 }
 
 (async () => {

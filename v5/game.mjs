@@ -2,6 +2,7 @@
 // Rules live in core.mjs. This file is input, the living factory, and feel.
 // Every action applies its new state at once, then plays its events in order.
 import * as C from './core.mjs';
+import * as K from './coach.mjs';
 import { ASPECT, ANCHORS } from './factory-anchors.mjs';
 import { FIT } from './item-fit.mjs';
 import { sfx, unlockAudio, setMuted, setMusic, musicPlaying, buzz, setHaptics } from './audio.mjs';
@@ -25,17 +26,27 @@ if (!['all', 'sfx', 'off'].includes(prefs.sound)) prefs.sound = prefs.muted ? 'o
 const applySound = () => { setMuted(prefs.sound === 'off'); setMusic(prefs.sound === 'all'); };
 applySound(); setHaptics(true);
 function load() {
-  if (params.has('reset')) { localStorage.removeItem(C.SAVE_KEY); for (const k of ['pf7-telemetry', 'pf8-telemetry', 'pf9-telemetry', 'pf10-told']) localStorage.removeItem(k); }
+  if (params.has('reset')) { localStorage.removeItem(C.SAVE_KEY); for (const k of [...C.OLD_SAVE_KEYS, 'pf7-telemetry', 'pf8-telemetry', 'pf9-telemetry']) localStorage.removeItem(k); clearLegacy(); }
   // one economy (v0.9.3): every new factory is the same game; older saves keep playing
   let saved = C.validate(localStorage.getItem(C.SAVE_KEY));
   if (!saved && !params.has('reset')) for (const k of C.OLD_SAVE_KEYS) { saved = C.validate(localStorage.getItem(k)); if (saved) break; }
   const s = saved || C.createState({ seed: +params.get('seed') || 1 + Math.floor(Math.random() * 2e9) });
+  // v0.15: tutorial flags moved from loose localStorage keys into the save (a new game resets them all)
+  if (s.tut.mig) { const t = localStorage.getItem('pf10-told'); if (t) s.tut.told = t.split(',').filter(Boolean); if (localStorage.getItem('pf13-intro')) s.tut.intro = 1; K.migrate(s); }
+  clearLegacy();
   return s;
 }
+function clearLegacy() {
+  for (const k of ['pf13-intro', 'pf10-told', 'pf9-swapTip', 'pf13-swapTip', 'pf13-rescueTip']) localStorage.removeItem(k);
+  for (let n = localStorage.length - 1; n >= 0; n--) { const k = localStorage.key(n); if (k?.startsWith('pf9-tease-')) localStorage.removeItem(k); }
+}
+let resetting = false; // a new game is loading: nothing may write the old board back
 const tel = createTelemetry('pf9-telemetry', C.VERSION, { spawnMode: state.spawnMode, exp: state.exp, firstBot: state.firstBot, sound: prefs.sound });
-function save() { try { localStorage.setItem(C.SAVE_KEY, JSON.stringify(state)); } catch { /* storage full: play on */ } tel.save(); }
+function save() { if (resetting) return; try { localStorage.setItem(C.SAVE_KEY, JSON.stringify(state)); } catch { /* storage full: play on */ } tel.save(); }
 function apply(r) {
-  state = r.state; save();
+  state = r.state;
+  const learnt = K.settle(state); save(); moves++;
+  coachEvents(r.events || []); if (learnt.length) onLearned(learnt);
   // v0.13: no truck was doable, so one was replaced at once by a job you can do now
   const sw = r.events?.find(e => e.type === 'orderSwapped' && e.auto);
   if (sw) { tel.count('autoSwap'); setTimeout(() => { if (!delivering) syncVehicles(); const n = state.orders.find(o => o.slot === sw.slot); if (n) toast(`<img src="${ART(n.needs[0].c + n.needs[0].t)}" alt=""><span><small>${n.buyer ? 'A BUYER ARRIVED' : 'NEW TRUCK'}</small>${n.buyer ? 'It buys a part you already have' : 'A job you can do right now'}</span>`, 2600); }, 450); }
@@ -175,7 +186,8 @@ function genTag(i) {
     const ready = state.cells.some(y => C.fitsMachine(state, y, i)); u.classList.toggle('ready', ready);
     // the first time you hold a part that would teach this machine something, say what (once per ability)
     const key = x.g + need.lv;
-    if (ready && state.built.length && !told.has(key) && !building && !delivering) { told.add(key); localStorage.setItem('pf10-told', [...told].join()); setTimeout(() => upgInfo(i), 600); }
+    // (v0.15: the first upgrade is a tutorial of its own; the told list lives in the save)
+    if (ready && state.built.length && !state.tut.told.includes(key) && !building && !delivering && (!coachOn() || state.tut.done.upgrade)) { state.tut.told.push(key); save(); setTimeout(() => upgInfo(i), 600); }
   }
   // the machine itself changes at every level (new art); a small plate names its level
   if (d.dataset.lv !== String(x.lv)) {
@@ -184,7 +196,6 @@ function genTag(i) {
   }
   d.setAttribute('aria-label', `${nameOf(x)}, level ${x.lv}: ${C.machineInfo(x).does}. ${empty ? (free ? 'Free refill' : `Refill for ${cost} coins`) : `${n} of ${cap} pairs left`}${need ? `. Drop ${an(C.itemName(need.c, need.t))} on it: ${C.MACHINES[x.g][need.lv].name}` : ''}`);
 }
-const told = new Set((localStorage.getItem('pf10-told') || '').split(',').filter(Boolean));
 function renderGens() { state.cells.forEach((x, i) => { if (x?.k === 'gen') genTag(i); }); }
 function renderBoard() { for (let i = 0; i < C.N; i++) renderCell(i); markWants(); }
 function markWants() {
@@ -201,6 +212,8 @@ function markWants() {
   renderGens();
   for (const o of state.orders) { const v = vehicles.get(o.slot); if (v && v.dataset.order === String(o.id)) updateBubble(v._b, o); }
   renderSign();
+  // the lesson on screen follows the board (its parts may have moved)
+  if (coachCard?.mode === 'lesson') { const c = K.card(state, coachCard.id, coachUi()); if (c?.live) refreshCoach(c); else if (c && coachCard.kind === 'do') hideCoach(); }
 }
 
 // ---------------------------------------------------------------- HUD
@@ -319,7 +332,7 @@ function lesson() {
 }
 // The next objective, always in the same place at the top: a lesson step, or the next building and how close you are.
 function renderGoal(p) {
-  const g = $('goal'), l = lesson();
+  const g = $('goal'), l = coachCard?.mode === 'lesson' && coachCard.kind === 'do' ? null : lesson();
   g.classList.toggle('tut', !!l);
   if (l) {
     g.hidden = false; const im = g.querySelector('img'); if (im.dataset.k !== l.icon) { im.src = l.icon; im.dataset.k = l.icon; }
@@ -599,8 +612,9 @@ function tickOrders() {
     const can = (age >= SWAP_AFTER && state.stats.delivered >= 2 || !C.feasible(state, o)) && !o.buyer && !C.orderCells(state, o) && !delivering && !building && !document.querySelector('.disc');
     if (can && !b.classList.contains('canSwap')) {
       b.classList.add('canSwap'); tel.log('swapOffered', { age });
-      if (!C.feasible(state, o) && !localStorage.getItem('pf13-swapTip')) { localStorage.setItem('pf13-swapTip', '1'); toast(`<span class="swapIcon">↻</span><span><small>OUT OF REACH FOR NOW?</small>Tap ↻ for a job you can do</span>`, 3400); }
-      else if (!localStorage.getItem('pf9-swapTip')) { localStorage.setItem('pf9-swapTip', '1'); toast(`<span class="swapIcon">↻</span><span><small>TAKING TOO LONG?</small>Tap ↻ for a quicker order</span>`, 3400); }
+      if (coachOn()) { /* the swap lesson explains it */ }
+      else if (!C.feasible(state, o) && !state.tut.met.swapTip) { state.tut.met.swapTip = 1; save(); toast(`<span class="swapIcon">↻</span><span><small>OUT OF REACH FOR NOW?</small>Tap ↻ for a job you can do</span>`, 3400); }
+      else if (!state.tut.met.swapTip2) { state.tut.met.swapTip2 = 1; save(); toast(`<span class="swapIcon">↻</span><span><small>TAKING TOO LONG?</small>Tap ↻ for a quicker order</span>`, 3400); }
     } else if (!can && b.classList.contains('canSwap')) b.classList.remove('canSwap', 'armed');
   }
   for (const id of orderAge.keys()) if (!state.orders.some(o => o.id === id)) orderAge.delete(id);
@@ -809,8 +823,8 @@ function weldSparks(at) {
 }
 // Before the first Workbench: a teaser of the robot that is coming
 function teaseRobot() {
-  if (state.exp !== 'assembly' || state.robots.length || C.bench(state) >= 0 || localStorage.getItem('pf9-tease-' + state.seed)) return;
-  localStorage.setItem('pf9-tease-' + state.seed, '1'); tel.moment('tease');
+  if (state.exp !== 'assembly' || state.robots.length || C.bench(state) >= 0 || state.tut.met.tease) return;
+  state.tut.met.tease = 1; save(); tel.moment('tease');
   const d = document.createElement('div'); d.className = 'disc robotCard tease';
   d.innerHTML = `<div class="card"><span class="tag">BLUEPRINT FOUND!</span><img class="hero" src="${ART('bot-pup')}" alt=""><b>Clockwork Pup</b><span class="perk">${ghostLine().replace('my', 'its')}</span><span class="sub">Your first robot companion</span></div>`;
   app.appendChild(d); sfx('discover');
@@ -836,7 +850,7 @@ async function toolDrop(e) {
   if (forged) { const from = cellPt(e.from); renderCell(e.from, 'squash'); spark(from); await flyImg(ART('mach-wrench'), from, to, { size: from.w, dur: 460, arc: -from.w * 1.3, spin: 540 }); }
   else await flyImg(ART('mach-' + e.tool), { x: to.x, y: -40 }, to, { size: to.w * 1.2, dur: 600, arc: 0, spin: 360 });
   renderCell(e.at, 'land'); sfx('bonus'); chips(e.at, forged ? '#ff9a3c' : '#c58bff'); plus(forged ? 'Forged!' : e.tool === 'wrench' ? 'Wild Wrench!' : 'Surprise!', to, 'gift');
-  if (!state.stats.toolTip) { state.stats.toolTip = 1; setTimeout(() => toast(`<img src="${ART('mach-' + e.tool)}" alt=""><span><small>NEW TOOL</small>${C.TOOLS[e.tool].split(': ')[1]}</span>`, 3200), 500); }
+  if (!state.stats.toolTip && !coachOn()) { state.stats.toolTip = 1; setTimeout(() => toast(`<img src="${ART('mach-' + e.tool)}" alt=""><span><small>NEW TOOL</small>${C.TOOLS[e.tool].split(': ')[1]}</span>`, 3200), 500); }
 }
 // Focus experiment: the Machine Shop asks which line to run.
 function askFocus() {
@@ -959,14 +973,14 @@ async function play(events, { viaDrag = false } = {}) {
         await flyImg(ART('power' + e.t), from, to, { size: from.w, dur: viaDrag ? 150 : 320, arc: -from.w * 0.8, scaleTo: 0.3 });
         renderCell(e.at, 'squash'); fillFx(e.at); spark(to); sfx('feed'); buzz('tap'); genTag(e.at);
         plus(`+${e.add} pair${e.add > 1 ? 's' : ''}`, { x: to.x, y: to.y - to.w * 0.5 }, 'gift fuelTxt'); tel.count('fuel');
-        if (!state.stats.fuelTip) { state.stats.fuelTip = 1; setTimeout(() => toast(`<img src="${ART('power2')}" alt=""><span><small>POWER IS FUEL</small>Batteries refill metal and wood machines</span>`, 3200), 500); }
+        if (!state.stats.fuelTip && !coachOn()) { state.stats.fuelTip = 1; setTimeout(() => toast(`<img src="${ART('power2')}" alt=""><span><small>POWER IS FUEL</small>Batteries refill metal and wood machines</span>`, 3200), 500); }
         break;
       }
       case 'packed': {
         const from = cellPt(e.from), to = cellPt(e.at); setArt(e.at, null);
         await flyImg(ART(BOX_ART[e.c]), from, to, { size: from.w, dur: 420, arc: -from.w * 1.2, spin: 0 });
         renderCell(e.at, 'land'); chips(e.at, '#b9884c'); sfx('gift'); plus('Packed!', { x: to.x, y: to.y - to.w * 0.5 }, 'gift');
-        if (!state.stats.packTip) { state.stats.packTip = 1; setTimeout(() => toast(`<img src="${ART(BOX_ART[e.c])}" alt=""><span><small>SEALED CRATE</small>Merge next to it to open: a level ${e.t} part inside</span>`, 3200), 500); }
+        if (!state.stats.packTip && !coachOn()) { state.stats.packTip = 1; setTimeout(() => toast(`<img src="${ART(BOX_ART[e.c])}" alt=""><span><small>SEALED CRATE</small>Merge next to it to open: a level ${e.t} part inside</span>`, 3200), 500); }
         break;
       }
       case 'grid': {
@@ -1061,7 +1075,7 @@ function doRefill(i) {
     if (!reduced) flyImg(ART('world-coin'), centerOf($('coinPill')), at, { size: 26, dur: 320, arc: -30, scaleTo: 0.5 });
   } else {
     plus('Free refill', { x: at.x, y: at.y - at.w * 0.5 }, 'gift');
-    if (!localStorage.getItem('pf13-rescueTip')) { localStorage.setItem('pf13-rescueTip', '1'); toast(`<img src="${ART('world-coin')}" alt=""><span><small>SHORT OF COINS? NEVER STUCK</small>A small batch, free. Sell to trucks for full ones</span>`, 3600); }
+    if (!coachOn() && !state.tut.met.rescueTip) { state.tut.met.rescueTip = 1; save(); toast(`<img src="${ART('world-coin')}" alt=""><span><small>SHORT OF COINS? NEVER STUCK</small>A small batch, free. Sell to trucks for full ones</span>`, 3600); }
   }
   renderCell(i, 'squash'); fillFx(i); sfx('upgrade'); buzz('tap'); renderHud(true); markWants(); idle();
 }
@@ -1080,7 +1094,7 @@ async function tryDeliver(slot) {
   const o = state.orders.find(x => x.slot === slot); if (!o) return;
   const v = vehicles.get(slot), b = v?._b; if (!b) return;
   const r = C.deliver(state, o.id);
-  if (!r.ok) { sfx('error'); b.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(5px)' }, { transform: 'translateX(-3px)' }, { transform: 'translateX(0)' }], { duration: 300 }); b.querySelectorAll('.need:not(.have) img').forEach(im => im.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.25)' }, { transform: 'scale(1)' }], { duration: 320 })); return; }
+  if (!r.ok) { firstHelp('truck', { slot }); sfx('error'); b.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(5px)' }, { transform: 'translateX(-3px)' }, { transform: 'translateX(0)' }], { duration: 300 }); b.querySelectorAll('.need:not(.have) img').forEach(im => im.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.25)' }, { transform: 'scale(1)' }], { duration: 320 })); return; }
   delivering = true; unlockAudio(); clearHint();
   const ev = r.events.find(e => e.type === 'delivered'), target = centerOf(b), vip = !!o.special;
   await Promise.all(ev.cells.map((i, k) => { const from = cellPt(i), x = state.cells[i]; setArt(i, null); cells[i].classList.remove('want'); return flyImg(ART(x.c + x.t), from, target, { size: from.w, dur: 520, arc: -80, scaleTo: 0.5, delay: k * 90 }); }));
@@ -1156,6 +1170,7 @@ async function doBuild() {
   const r = C.build(state);
   if (!r.ok) {
     sfx('error'); if (signEl) { signEl.classList.remove('nope'); void signEl.offsetWidth; signEl.classList.add('nope'); }
+    if (r.reason === 'parts' && firstHelp('pin', { pin: true })) return;
     if (r.reason === 'parts') { const need = C.contract(state).filter(n => !n.done); toast(`<img src="${ART(need[0].c + need[0].t)}" alt=""><span><small>${p.name.toUpperCase()} NEEDS</small>${need.map(n => C.itemName(n.c, n.t)).join(' + ')}</span>`, 2600); }
     return;
   }
@@ -1197,10 +1212,10 @@ async function finishBuild(p, r) {
   renderBoard();
   await syncVehicles();
   building = false;
-  if (p.id === 'toyshop') setTimeout(pressTip, 400);
+  if (p.id === 'toyshop' && !coachOn()) setTimeout(pressTip, 400);
   if (p.id === 'rocket') finale();
   if (r.events.some(e => e.type === 'choose')) setTimeout(askFocus, 600);
-  if (r.events.some(e => e.type === 'benchArrived')) setTimeout(() => openBlueprint(true), 900);
+  if (r.events.some(e => e.type === 'benchArrived') && !coachOn()) setTimeout(() => openBlueprint(true), 900);
   renderIsland(); idle();
 }
 // Step one of a building: the crew pours a slab and raises scaffolding, then leaves a gift.
@@ -1264,6 +1279,7 @@ function openBook() {
 // for parts you make; each one changes how the factory works; the last launches a rocket.
 function openPlan() {
   sfx('select'); tel.count('plan');
+  if (!state.tut.done.plan) { state.tut.done.plan = 1; save(); onLearned(['plan']); }
   const next = C.nextProject(state)?.id;
   const d = document.createElement('div'); d.className = 'bookSheet planSheet';
   d.innerHTML = `<div class="sheet"><header><b>Rocket Plan</b><span>${state.built.length}/${C.PROJECTS.length}</span></header>` +
@@ -1276,15 +1292,20 @@ function openPlan() {
   d.addEventListener('pointerdown', () => d.remove());
 }
 // The first second: what the whole game is for, before the first tap.
-function intro() {
-  if (localStorage.getItem('pf13-intro') || state.stats.taps || state.built.length || params.has('nointro')) return;
-  localStorage.setItem('pf13-intro', '1'); tel.moment('intro');
+function intro(force = false) {
+  if (!force && (state.tut.intro || state.stats.taps || state.built.length || params.has('nointro'))) return;
+  state.tut.intro = 1; save(); tel.moment('intro');
   const d = document.createElement('div'); d.className = 'disc intro';
   d.innerHTML = `<div class="card"><div class="rays"></div><span class="tag">THE PLAN</span><img class="hero" src="${ART('icon-rocket')}" alt=""><b>Build a rocket factory</b>` +
     `<span class="sub">Grow this workshop into a factory that builds a Toy Rocket. Every building is made from parts you craft.</span>` +
-    `<div class="tiers">${C.PROJECTS.map(p => `<i><img src="${ART('icon-' + p.id)}" alt="${p.name}"></i>`).join('')}</div><span class="sub go">Tap to start</span></div>`;
+    `<div class="tiers">${C.PROJECTS.map(p => `<i><img src="${ART('icon-' + p.id)}" alt="${p.name}"></i>`).join('')}</div><span class="sub go">Tap to start</span>` +
+    (force ? '' : `<button type="button" class="skipTut">I know how to play: no tutorial</button>`) + `</div>`;
   app.appendChild(d);
-  d.addEventListener('pointerdown', () => { d.remove(); unlockAudio(); idle(); });
+  d.addEventListener('pointerdown', e => {
+    // experienced players can skip every tutorial at once (the ? guide turns them back on)
+    if (e.target.closest('.skipTut')) { state.tut.off = true; save(); tel.log('tutOff', { from: 'intro' }); }
+    d.remove(); unlockAudio(); idle(); setTimeout(coachTick, 500);
+  });
 }
 // Playtest export (only with ?playtest): the observer copies or saves the local log by hand.
 function exportPlaytest(how) {
@@ -1393,6 +1414,8 @@ function cancelDrag() { releasePull(); drag.im.remove(); cells.forEach(c => c.cl
 function clearSel() { if (selected >= 0) cells[selected].classList.remove('sel'); cells.forEach(c => c.classList.remove('pair')); selected = -1; }
 function tap(i) {
   const x = state.cells[i];
+  // v0.15: the first tap on something new explains it (and still does its job)
+  if (!(selected >= 0 && selected !== i)) firstHelp(K.helpKey(state, x), { at: i });
   // a selected part tapped onto its producer goes in (tap-tap investing); otherwise the producer makes a pair
   if (x?.k === 'gen' && selected >= 0 && canFeed(state.cells[selected], x, i)) { const from = selected; clearSel(); doDrop(from, i, false); return; }
   if (x?.k === 'gen') { clearSel(); return doSpawn(i); }
@@ -1417,12 +1440,180 @@ function tap(i) {
   }
 }
 
+// ---------------------------------------------------------------- tutorials (v0.15)
+// The coach card teaches how a mechanic works, at its first real use: a picture of the
+// move, what to do, why, and what you get. The real source and destination glow and a
+// hand shows the move. It never blocks the board (taps go through it), it ends when
+// the player does the thing (a green check confirms it), and one card at a time.
+// Lessons are picked by coach.mjs from the state; the hint chip keeps saying what is next.
+let coachCard = null, coachEl = null, coachTimer = null, coachUntil = 0, moves = 0, demoT = null;
+const snoozed = {}, snoozes = {}, noteQ = [];
+const coachOn = () => !state.tut.off;
+const coachUi = () => ({ swap: [...vehicles.entries()].find(([, v]) => v._b?.classList.contains('canSwap'))?.[0] || null });
+const coachBusy = () => !!(drag || building || delivering || peeking || document.querySelector('.disc, .bookSheet, .choice'));
+const held = () => Object.fromEntries(Object.entries(snoozed).filter(([, m]) => m > moves).map(([k]) => [k, 1]));
+const TAG = { lesson: 'HOW IT WORKS', info: 'GOOD TO KNOW', note: 'GOOD TO KNOW', help: 'WHAT IS THIS?', demo: 'HOW IT WORKS', ok: 'NICE!' };
+const demoHtml = d => d.map(t => (['+', '=', '→'].includes(t) ? `<i>${t}</i>` : `<img src="${ART(t)}" alt="">`)).join('');
+function coachTick() {
+  if (!coachEl) return;
+  const busy = coachBusy();
+  coachEl.classList.toggle('away', busy);
+  if (busy) return;
+  // timed cards (a confirmation, a note, contextual help, an info lesson) run their clock only while seen
+  if (coachCard?.ms && !coachTimer) coachTimer = setTimeout(() => { const c = coachCard; coachTimer = null; if (c?.kind === 'info' && c.mode === 'lesson') { K.skip(state, c.id); save(); } hideCoach(); coachUntil = performance.now() + 500; coachTick(); }, coachCard.ms);
+  if (coachCard && coachCard.mode !== 'lesson') return;
+  if (noteQ.length && coachOn()) return showCoach(noteQ.shift());
+  if (!coachOn()) { if (coachCard && !coachCard.forced) hideCoach(); return; }
+  if (performance.now() < coachUntil) return;
+  // a lesson the player keeps ignoring steps aside (back later; for good after the second time)
+  if (coachCard?.kind === 'do' && moves - coachCard.atMove >= 8) {
+    const id = coachCard.id; snoozes[id] = (snoozes[id] || 0) + 1; snoozed[id] = moves + 25; tel.log('tutSnooze', { id });
+    if (snoozes[id] >= 2) { K.skip(state, id); save(); }
+    hideCoach(); coachUntil = performance.now() + 1500; return;
+  }
+  const c = K.pick(state, coachUi(), held());
+  if (coachCard?.forced && coachCard.mode === 'lesson') { const r = K.card(state, coachCard.id, coachUi()); if (r?.live && !state.tut.done[coachCard.id]) { refreshCoach(r); return; } }
+  if (!c) { if (coachCard) { hideCoach(); coachUntil = performance.now() + 600; } return; }
+  if (coachCard?.id === c.id) return refreshCoach(c);
+  // keep a fresh card a moment even if another lesson becomes more urgent
+  if (coachCard && performance.now() - coachCard.t0 < 3500) { const r = K.card(state, coachCard.id, coachUi()); if (r?.live) return refreshCoach(r); }
+  showCoach({ ...c, mode: 'lesson' });
+}
+function showCoach(c) {
+  // a note or a help card can cover a lesson for a moment: the lesson still gets its confirmation
+  const under = c.mode !== 'lesson' && c.mode !== 'ok' ? (coachCard?.mode === 'lesson' ? coachCard : coachCard?.under) : null;
+  hideCoach(true);
+  coachCard = { ...c, under, t0: performance.now(), atMove: moves, ms: c.ms ?? (c.mode === 'lesson' && c.kind === 'info' ? 9000 : c.mode === 'lesson' ? 0 : 2800) };
+  if (c.mode === 'lesson') { if (!state.tut.shown[c.id]) { state.tut.shown[c.id] = 1; save(); } tel.log('tut', { id: c.id, kind: c.kind }); tel.count('tut'); }
+  const el = coachEl;
+  el.className = `coach show m-${c.mode} k-${c.kind || 'info'}`;
+  el.innerHTML = `<span class="demo">${demoHtml(c.demo || [])}</span><span class="txt"><small>${c.mode === 'lesson' && c.kind === 'info' ? TAG.info : TAG[c.mode] || ''}</small><b>${c.do}</b>${c.why ? `<span>${c.why}</span>` : ''}${c.get ? `<em>You get: ${c.get}</em>` : ''}</span>` +
+    (c.mode === 'lesson' || c.mode === 'demo' ? `<button type="button" class="cskip">${c.mode === 'demo' ? 'Close' : c.skip}</button>` : '');
+  el.dataset.id = c.id || ''; el.setAttribute('aria-label', [c.do, c.why, c.get && 'You get: ' + c.get].filter(Boolean).join('. '));
+  playDemo(); markTargets(); placeCoach(); sfx('select');
+  clearHint(); if (c.mode === 'lesson' && c.live) setTimeout(() => { if (coachCard?.id === c.id && coachCard.mode === 'lesson') coachHand(); }, 450);
+  renderGoal(C.nextProject(state));
+}
+function refreshCoach(c) { Object.assign(coachCard, { focus: c.focus, live: c.live, demo: c.demo }); markTargets(); placeCoach(); }
+function hideCoach(quiet) {
+  clearTimeout(coachTimer); coachTimer = null; clearInterval(demoT);
+  if (coachCard?.mode === 'lesson' && hand) clearHint();
+  coachCard = null; markTargets();
+  if (coachEl) { coachEl.classList.remove('show'); coachEl.dataset.id = ''; }
+  if (!quiet) renderGoal(C.nextProject(state));
+}
+// the picture plays itself: the parts come in one by one, then the result pops
+function playDemo() { clearInterval(demoT); const run = () => { const d = coachEl.querySelector('.demo'); if (!d) return; d.classList.remove('play'); void d.offsetWidth; d.classList.add('play'); }; run(); if (!reduced) demoT = setInterval(run, 4500); }
+const targetEls = () => {
+  const f = coachCard?.focus || {}, out = [];
+  if (f.from >= 0) out.push([cells[f.from], 'tsrc']);
+  if (f.at >= 0) out.push([cells[f.at], 'tdst']);
+  if (f.pin && signEl) out.push([signEl, 'tdst']);
+  if (f.goal) out.push([$('goal'), 'tdst']);
+  if (f.slot) { const b = vehicles.get(f.slot)?._b; if (b) out.push([b, 'tdst']); }
+  if (f.bin) out.push([$('bin'), 'tdst']);
+  if (f.mascot) out.push([mascotEl, 'tdst']);
+  return out;
+};
+function markTargets() {
+  document.querySelectorAll('.tsrc, .tdst').forEach(e => e.classList.remove('tsrc', 'tdst'));
+  if (coachCard && ['lesson', 'help', 'note'].includes(coachCard.mode)) for (const [e, k] of targetEls()) e.classList.add(k);
+}
+// over the top rows of the board, or the bottom rows when the lesson's parts are up there
+function placeCoach() {
+  if (!coachEl || !coachCard) return;
+  const g = grid.getBoundingClientRect(), a = appRect(), h = coachEl.offsetHeight || 70;
+  const rs = targetEls().filter(([e]) => e.classList.contains('cell')).map(([e]) => e.getBoundingClientRect());
+  const top = g.top - a.top + 2, bottom = g.bottom - a.top - h - 2;
+  const hits = y => rs.some(r => r.top - a.top < y + h + 4 && r.bottom - a.top > y - 4);
+  coachEl.style.top = (!hits(top) ? top : !hits(bottom) ? bottom : top) + 'px';
+}
+function coachHand() {
+  const c = coachCard; if (!c?.live || reduced) return;
+  const f = c.focus; clearHint();
+  if (f.pin && signEl) return pointHand(centerOf(signEl), null);
+  if (f.slot) { const b = vehicles.get(f.slot)?._b; if (b && c.kind === 'do') return pointHand(centerOf(b), null); }
+  if (f.from >= 0 && f.at >= 0) return pointHand(cellPt(f.from), cellPt(f.at));
+  if (f.at >= 0 && c.kind === 'do' && !f.wait) return pointHand(cellPt(f.at), null);
+}
+// learned: the card on screen turns into a green check with what it gave you
+function onLearned(ids) {
+  const c = coachCard?.mode === 'lesson' ? coachCard : coachCard?.under;
+  if (!c || !ids.includes(c.id)) return;
+  const at = c.focus?.at >= 0 ? cellPt(c.focus.at) : c.focus?.pin && signEl ? centerOf(signEl) : null;
+  tel.log('tutLearned', { id: c.id, ms: Math.round(performance.now() - c.t0) });
+  showCoach({ id: c.id, mode: 'ok', kind: c.kind, demo: c.demo, do: K.confirmText(state, c.id), why: '', get: '', ms: 1500 });
+  if (at && !reduced) { const ring = document.createElement('i'); ring.className = 'okRing'; ring.style.left = at.x + 'px'; ring.style.top = at.y + 'px'; fx.appendChild(ring); setTimeout(() => ring.remove(), 900); }
+  sfx('discover'); buzz('tap');
+  coachUntil = performance.now() + 1800;
+}
+// first appearances that happen by themselves get a one-line explanation as they happen
+function coachEvents(evs) {
+  if (!coachOn()) return;
+  const t = state.tut, note = (key, n) => { if (t.done[key]) return; t.done[key] = 1; noteQ.push({ id: key, mode: 'note', kind: 'info', ...n }); };
+  for (const e of evs) {
+    if (e.type === 'revealed' && !t.shown.box) { t.done.box = 1; note('n-box', { demo: [K.boxArt({ c: e.c }), '→', e.c + e.t], do: 'A merge next to a crate opened it', why: 'Sealed crates hold parts' }); }
+    if (e.type === 'cracked' && !t.shown.iron) { const x = state.cells[e.at]; t.done.iron = 1; note('n-iron', { demo: ['mach-ironbox', '→', x ? x.c + x.t : 'world-mystery'], do: 'Cracked! One more merge next to it', why: 'Iron crates take two merges' }); }
+    if (e.type === 'merged' && e.robot) note('n-arm', { demo: [e.c + (e.t - 1), '+', e.c + (e.t - 1), '=', e.c + e.t], do: 'The robot arm merged that for you', why: 'New parts join a matching small part' });
+    if ((e.type === 'fetched' || e.by === 'pup' && e.k === 0) && !t.shown['bot-pup']) { t.done['bot-pup'] = 1; note('n-pup', { demo: ['bot-pup', '→', e.c + e.t], do: 'Your Pup made a free pair', why: 'It runs a machine after every sale' }); }
+    if (e.type === 'fed' && e.robot) note('n-crane', { demo: ['bot-crane', '→', 'mach-press'], do: 'Crane Bot loaded the press', why: 'Leftover small parts become toys' });
+    if (e.type === 'grid') note('n-grid', { demo: ['gen-charger4', '→', 'mach-press2'], do: 'Power Grid: this toy is a level higher', why: 'Each toy spends one charge' });
+    if (e.type === 'packed') note('n-pack', { demo: ['gen-lumber4', '=', K.boxArt({ c: e.c })], do: 'Crate Packer packed a sealed crate', why: 'Merge next to it to open it' });
+    if (e.type === 'goldFound' && !e.big) note('n-gold', { demo: [e.c + e.t], do: 'A golden part!', why: 'Golden parts pay double on a truck' });
+    if (e.type === 'delivered' && e.perk && C.hasBot(state, 'courier')) note('n-courier', { demo: ['bot-courier', '→', 'world-coin'], do: `Courier Bot: +${e.perk} coins`, why: 'Every sale pays 25% more' });
+  }
+  if (noteQ.length) setTimeout(coachTick, 700);
+}
+// contextual help: the first tap on something new says what it is (tutorials on only)
+function firstHelp(key, focus) {
+  if (!key || !coachOn() || state.tut.met[key]) return false;
+  state.tut.met[key] = 1; save();
+  const h = K.HELP[key]; if (!h) return false;
+  const c = coachCard;
+  // the lesson on screen already explains this thing
+  if (c?.mode === 'lesson' && (c.focus?.at === focus.at && focus.at !== undefined || c.focus?.slot && c.focus.slot === focus.slot || c.focus?.pin && focus.pin)) return false;
+  tel.log('help', { key });
+  showCoach({ id: 'h-' + key, mode: 'help', kind: 'info', demo: h.demo, do: h.do, why: h.why, get: '', focus, ms: 3800 });
+  return true;
+}
+// The illustrated guide (the ? button): every mechanic in the order the game brings it,
+// "Show me" replays it on the real board, and the tips switch lives here.
+function openHelp() {
+  sfx('select'); tel.count('help');
+  const learned = K.GUIDE.filter(g => state.tut.done[g.replay]).length;
+  const d = document.createElement('div'); d.className = 'bookSheet helpSheet';
+  d.innerHTML = `<div class="sheet"><header><b>How to play</b><span>${learned}/${K.GUIDE.length}</span></header><div class="hlist">` +
+    K.GUIDE.map(g => { const open = K.unlocked(state, g), p = C.PROJECTS.find(q => q.id === g.unlock);
+      return `<div class="hrow${open ? '' : ' locked'}${state.tut.done[g.replay] ? ' learnt' : ''}"><span class="demo">${demoHtml(g.demo)}</span><span class="ht"><b>${g.title}</b><small>${open ? g.text : `Unlocks with the ${p.name}`}</small></span>${open ? `<button type="button" data-r="${g.replay}">Show me</button>` : ''}</div>`; }).join('') +
+    `</div><div class="pt modes"><span>Tutorial tips</span><button type="button" data-a="tips" class="${state.tut.off ? '' : 'on'}">${state.tut.off ? 'Off' : 'On'}</button><button type="button" data-a="intro">The goal</button></div><footer>Tap outside to close</footer></div>`;
+  app.appendChild(d);
+  d.addEventListener('pointerdown', e => {
+    const b = e.target.closest?.('button');
+    if (!b) { if (!e.target.closest('.sheet')) d.remove(); return; }
+    e.stopPropagation();
+    if (b.dataset.a === 'tips') { state.tut.off = !state.tut.off; save(); tel.log('tutOff', { off: state.tut.off ? 1 : 0, from: 'guide' }); b.classList.toggle('on', !state.tut.off); b.textContent = state.tut.off ? 'Off' : 'On'; if (state.tut.off) hideCoach(); return; }
+    d.remove();
+    if (b.dataset.a === 'intro') return intro(true);
+    showMe(b.dataset.r);
+  });
+}
+function showMe(id) {
+  tel.log('showMe', { id });
+  K.replay(state, id); save(); clearSel();
+  const c = K.card(state, id, coachUi());
+  if (!c) return;
+  if (c.live) showCoach({ ...c, mode: 'lesson', forced: true });
+  // nothing on the board for it right now: the picture alone, until closed
+  else showCoach({ ...c, mode: 'demo', kind: 'info', ms: 8000, focus: {} });
+}
+
 // ---------------------------------------------------------------- hints
 let idleT, hinted = [], hand = null;
 function clearHint() { hinted.forEach(i => cells[i].classList.remove('hint')); hinted = []; if (hand) { hand.remove(); hand = null; } }
 function idle(soft) { clearHint(); clearTimeout(idleT); idleT = setTimeout(showHint, lesson() || !state.built.length ? 1200 : soft ? 7000 : 5000); }
 function showHint() {
   if (drag || building || delivering || document.querySelector('.disc, .bookSheet')) return idle();
+  if (coachCard?.mode === 'lesson' && coachCard.live) { coachHand(); return; } // the lesson shows its own move
   const l = lesson();
   // v0.14: construction first, then the robot and the press; a truck only for spare parts (nextAction decides)
   const a = l || C.nextAction(state);
@@ -1452,15 +1643,24 @@ $('mute').onclick = () => {
   toast(`<span style="padding-left:8px">${SOUND_LABEL[prefs.sound]}</span>`, 1200); tel.log('sound', { mode: prefs.sound });
 };
 $('book').onclick = () => { unlockAudio(); openBook(); };
-$('restart').onclick = () => { if (confirm('Start a new factory? Your current board is lost.')) { localStorage.removeItem(C.SAVE_KEY); location.reload(); } };
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { clearSel(); document.querySelector('.disc, .bookSheet')?.dispatchEvent(new Event('pointerdown')); } });
+// a new factory starts everything over: the board, every tutorial and the Rocket Plan intro
+$('restart').onclick = () => { if (confirm('Start a new factory? Your current board is lost.')) { resetting = true; for (const k of [C.SAVE_KEY, ...C.OLD_SAVE_KEYS]) localStorage.removeItem(k); clearLegacy(); location.reload(); } };
+$('help').onclick = () => { unlockAudio(); openHelp(); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { clearSel(); const d = document.querySelector('.disc, .bookSheet'); if (d?.classList.contains('helpSheet')) d.remove(); else d?.dispatchEvent(new Event('pointerdown')); } });
 addEventListener('visibilitychange', () => { if (document.hidden) save(); });
 setInterval(() => tel.tick(1000, !document.hidden), 1000);
 addEventListener('resize', layout);
 
 // ---------------------------------------------------------------- boot
+coachEl = document.createElement('div'); coachEl.className = 'coach'; coachEl.setAttribute('role', 'status'); app.appendChild(coachEl);
+coachEl.addEventListener('pointerdown', e => {
+  if (!e.target.closest('.cskip') || !coachCard) return;
+  e.stopPropagation(); const c = coachCard;
+  if (c.mode === 'lesson') { K.skip(state, c.id); save(); tel.log('tutSkip', { id: c.id }); }
+  hideCoach(); coachUntil = performance.now() + 1500;
+});
 layout(); renderIsland(); renderBoard(); renderHud(); syncVehicles(false); idle();
-intro();
+intro(); setInterval(coachTick, 700); setTimeout(coachTick, 300);
 // the first layout lands without the peek transition (the board must not slide in on load)
 requestAnimationFrame(() => requestAnimationFrame(() => app.classList.add('settled')));
 if (state.choice) setTimeout(askFocus, 800);
@@ -1470,5 +1670,6 @@ if (debug) window.__pf5 = {
   peek, swap: swapTap, tapBot: id => tapBot($('bots').querySelector(`.bot[data-id="${id}"]`)), tease: teaseRobot, orderAge, get sound() { return prefs.sound; }, music: musicPlaying,
   // test helper: set coins / place an item, then redraw
   set(patch) { state = { ...state, ...patch }; save(); renderBoard(); renderHud(); renderIsland(); },
-  telemetry: () => JSON.parse(tel.export(state)), blueprint: openBlueprint
+  telemetry: () => JSON.parse(tel.export(state)), blueprint: openBlueprint,
+  coach: () => coachCard && { id: coachCard.id, mode: coachCard.mode, kind: coachCard.kind, focus: coachCard.focus }, help: openHelp, K
 };

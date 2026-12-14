@@ -12,7 +12,7 @@
 // parts you manufacture (the Rocket Tower takes a Toy Rocket). Coins only buy
 // production, and a player who cannot pay always gets a small free batch.
 export const COLS = 7, ROWS = 9, N = COLS * ROWS, MAX_TIER = 7;
-export const VERSION = '0.14.0';
+export const VERSION = '0.15.0';
 export const SAVE_KEY = 'pocket-foundry-v9';
 export const OLD_SAVE_KEYS = ['pocket-foundry-v8', 'pocket-foundry-v7']; // older saves keep playing
 // First-robot experiment: 'start' = the Workbench is on the board from the first
@@ -234,8 +234,14 @@ export function createState({ spawnMode = 'pair', seed = 12345, exp = 'assembly'
   // the Toolbox (Big Hopper). The van arrives with the Sawmill and the Workshop frame.
   s.van = false;
   s.orders = [mkOrder(s, 'truck', [['gear', 2]], 12, 3)];
+  s.tut = newTut();
   return s;
 }
+// v0.15: tutorial progress lives in the save, so a new factory starts every lesson
+// (and the Rocket Plan intro) from scratch. done: lessons learned or skipped; shown:
+// lessons the player has seen; met: things the player has tapped once (contextual
+// help); told: machine abilities already explained; off: the player skipped tutorials.
+export const newTut = () => ({ done: {}, shown: {}, met: {}, told: [], off: false, intro: 0 });
 function mkOrder(s, slot, needs, reward, xp) { return { id: ++s.orderSeq, slot, needs: needs.map(([c, t]) => ({ c, t })), reward, xp }; }
 function rand(s) { s.seed = (s.seed * 16807) % 2147483647; return s.seed / 2147483647; }
 export const slotsFor = s => s.built.includes('warehouse') ? ['truck', 'van', 'pickup'] : s.van === false ? ['truck'] : ['truck', 'van'];
@@ -301,7 +307,7 @@ function mergeInto(s, ev, from, to, robot = false) {
 function openAround(s, ev, to) {
   for (const n of neighbours(to)) {
     const x = s.cells[n]; if (x?.k !== 'box') continue;
-    if ((x.hp || 1) > 1) { s.cells[n] = { ...x, hp: x.hp - 1 }; if (s.cells[n].hp === 1) delete s.cells[n].hp; ev.push({ type: 'cracked', at: n }); continue; }
+    if ((x.hp || 1) > 1) { s.cells[n] = { ...x, hp: x.hp - 1 }; if (s.cells[n].hp === 1) delete s.cells[n].hp; s.stats.cracked = (s.stats.cracked || 0) + 1; ev.push({ type: 'cracked', at: n }); continue; }
     const rg = rollGold(s, 'reveal');
     s.cells[n] = I(x.c, x.t, rg); s.stats.reveals++;
     ev.push({ type: 'revealed', at: n, c: x.c, t: x.t, g: rg });
@@ -702,7 +708,7 @@ export function nextAction(s) {
   // a gift crate on the floor: open it (it is often a part the plan can use)
   const gift = s.cells.findIndex(x => x?.k === 'gift'); if (gift >= 0) return { k: 'open', at: gift };
   // a sale is suggested only for spare parts: never for one the building or the robot still needs
-  const spare = s.orders.find(o => { const cs = orderCells(s, o); return cs && cs.every(i => s.cells[i].t > plan(s.cells[i].c)); });
+  const spare = spareOrder(s, plan);
   if (spare) return { k: 'sell', slot: spare.slot };
   const m2 = merge(all); if (m2) return m2;
   const p2 = load(wanted(s), all); if (p2) return p2;
@@ -710,6 +716,11 @@ export function nextAction(s) {
   const full = gs.find(i => s.cells[i].n > 0 || s.cells[i].h > 0); if (full !== undefined && nearestEmpty(s, full) >= 0) return { k: 'make', at: full };
   const dry = gs.find(i => !(s.cells[i].n > 0) && !(s.cells[i].h > 0)); if (dry !== undefined) return { k: rescue(s, dry) ? 'rescue' : 'refill', at: dry };
   const p = hintPair(s); return p ? { k: 'merge', pair: p } : null;
+}
+// a truck that is ready to go with parts the building and the robot do not need
+export function spareOrder(s, plan) {
+  if (!plan) { const bonus = (s.powered ? 1 : 0) + (s.focus === 'toys' ? 1 : 0), w = planWants(s); plan = c => Math.max(0, ...w.filter(n => n.c === c).map(n => n.t), ...(PRESS_INPUTS.includes(c) ? w.filter(n => n.c === 'toy').map(n => n.t - bonus) : [])); }
+  return s.orders.find(o => { const cs = orderCells(s, o); return cs && cs.every(i => s.cells[i].t > plan(s.cells[i].c)); }) || null;
 }
 // what the plan is waiting for: the next building's parts and the robot on the Workbench
 export function planWants(s) {
@@ -740,6 +751,12 @@ export function validate(raw) {
       if (s.exp === 'assembly' && s.firstBot === 'early' && s.built.includes('toyshop') && !s.robots?.length && !s.cells.some(x => x?.k === 'bench')) { const at = nearestEmpty(s, 31); if (at >= 0) s.cells[at] = { k: 'bench', load: blueprint(s).needs.map(() => null) }; }
     }
     if (s?.stats && s.stats.swapped === undefined) s.stats.swapped = 0;
+    // v0.15: tutorial progress is part of the save; an older save gets it (marked for migration)
+    if (s && typeof s === 'object') {
+      const t = s.tut && typeof s.tut === 'object' ? s.tut : { mig: 1 }, obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+      s.tut = { ...newTut(), ...t, done: obj(t.done), shown: obj(t.shown), met: obj(t.met), told: Array.isArray(t.told) ? t.told.filter(k => typeof k === 'string') : [], off: !!t.off, intro: t.intro ? 1 : 0 };
+      if (!t.mig) delete s.tut.mig;
+    }
     // v0.10: producers work in batches. Older saves keep their coins and machine
     // levels, every hopper starts full, and any supplier tab is forgiven.
     if (s && s.v === 4 && Array.isArray(s.cells)) { s.debt = 0; s.spawnMode = 'pair'; for (const x of s.cells) if (x?.k === 'gen') { delete x.spent; x.lv = Math.max(1, Math.min(4, x.lv || 1)); if (!Number.isInteger(x.n) || x.n < 0 || x.n > HOPPER[x.lv]) x.n = HOPPER[x.lv]; if (x.h !== undefined && !(Number.isInteger(x.h) && x.h > 0 && x.h < 4)) delete x.h; } else if (x?.k === 'item') delete x.v; else if (x?.k === 'mach') delete x.v; }
@@ -828,7 +845,7 @@ export function wrench(state, from, to) {
   if (w?.tool !== 'wrench' || x?.k !== 'item') return fail(state, 'not_item');
   if (x.t >= MAX_TIER) return fail(state, 'max');
   const s = clone(state), ev = [], t = x.t + 1, g = !!x.g;
-  s.cells[from] = null; s.cells[to] = I(x.c, t, g); s.stats.merges++;
+  s.cells[from] = null; s.cells[to] = I(x.c, t, g); s.stats.merges++; s.stats.wrenched = (s.stats.wrenched || 0) + 1;
   ev.push({ type: 'wrenched', from, to, c: x.c, t, g });
   see(s, ev, x.c, t, to, g); openAround(s, ev, to);
   return ok(s, ev);
@@ -836,7 +853,7 @@ export function wrench(state, from, to) {
 export function useTool(state, at) {
   const x = state.cells[at];
   if (x?.k !== 'tool' || x.tool !== 'capsule') return fail(state, 'not_tool');
-  const s = clone(state), ev = [{ type: 'capsule', at }]; s.cells[at] = null;
+  const s = clone(state), ev = [{ type: 'capsule', at }]; s.cells[at] = null; s.stats.capsules = (s.stats.capsules || 0) + 1;
   for (let k = 0; k < 3; k++) {
     const to = nearestEmpty(s, at); if (to < 0) break;
     const ps = parts(s), c = ps[Math.floor(rand(s) * ps.length)], r = rand(s), t = r < 0.15 ? 3 : r < 0.55 ? 2 : 1, g = rollGold(s, 'gift');
