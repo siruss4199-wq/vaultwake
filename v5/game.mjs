@@ -747,6 +747,7 @@ function showDisc() {
 }
 function levelUp(level) {
   sfx('level'); buzz('milestone'); tel.moment('level', { level });
+  document.querySelectorAll('.lvlUp').forEach(n => n.remove()); // several levels at once: show the last
   const l = document.createElement('div'); l.className = 'lvlUp'; l.innerHTML = `<b>LEVEL ${level}</b><span>A gift crate arrived!</span>`; app.appendChild(l);
   confetti(appRect().width / 2, appRect().height * 0.42);
   setTimeout(() => l.remove(), 1700);
@@ -1752,6 +1753,7 @@ const STATUS = { done: ['✓ Delivered', 'done'], ready: ['Ready', 'ready'], sto
 function openTask(key, { fresh = false } = {}) {
   const o = key && T.objective(state, key); if (!o) return;
   document.querySelector('.taskSheet')?.remove();
+  document.querySelectorAll('.banner').forEach(n => n.remove()); // a sheet replaces any passing banner
   sfx(fresh ? 'servo' : 'select'); tel.count('taskSheet'); tel.log('taskSheet', { key });
   const st = T.status(state, o), done = st.filter(x => x === 'done').length;
   const sub = o.kind === 'site' ? 'Make these parts, then tap the pin over the lot to deliver them.' : o.kind === 'order' ? `Optional buyer: pays <b>${o.reward} coins</b>${o.special ? ' and a gift' : ''}. Tap the truck when every part is ready.` : `Drop these parts on the Workbench. <b>${o.role}:</b> ${o.perk}`;
@@ -1882,6 +1884,7 @@ function lineStatus(c) {
 let fsheet = null;
 function openFactory(scroll) {
   if (!linesOn()) return;
+  document.querySelectorAll('.banner').forEach(n => n.remove());
   sfx('select'); tel.count('factory');
   if (!state.tut.done.lines) { state.tut.done.lines = 1; save(); onLearned(['lines']); }
   fsheet?.remove();
@@ -2031,7 +2034,7 @@ async function launchDone(p, r, sup) {
   app.appendChild(d); for (let k = 0; k < 3; k++) setTimeout(() => confetti(appRect().width * (0.25 + k * 0.25), appRect().height * 0.35, 30), k * 220);
   await wait(reduced ? 300 : 1700); d.remove();
   countCoins(); renderHud(true); building = false; renderBoard(); renderIsland();
-  const lv = r.events.filter(e => e.type === 'levelUp' || (e.type === 'gift' && e.why === 'level')); if (lv.length) await play(lv);
+  const lv = r.events.filter(e => e.type === 'levelUp' || (e.type === 'gift' && e.why === 'level')); if (lv.length) { await play(lv); if (lv.some(e => e.type === 'levelUp')) await wait(reduced ? 300 : 1900); }
   openPerks();
 }
 function openPerks() {
