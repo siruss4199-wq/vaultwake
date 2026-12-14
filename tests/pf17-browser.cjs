@@ -10,7 +10,7 @@ async function run([name, TAG, dev]) {
   const b = await chromium.launch(); const ctx = await b.newContext({ ...dev, deviceScaleFactor: 2 }); const p = await ctx.newPage();
   const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('response', r => { if (r.status() >= 400) errs.push(r.status() + ' ' + r.url()); });
   const shot = async n => { await p.waitForTimeout(450); if (OUT) await p.screenshot({ path: `${OUT}v17-${TAG}-${n}.png` }); };
-  const url = `${BASE}/v5/index.html?debug&seed=7&nointro`;
+  const url = `${BASE}${process.env.PF_PATH || "/v5/index.html"}?debug&seed=7&nointro`;
   await p.goto(url + '&reset'); await p.waitForSelector('.cell .pc');
   // 1. the Robot Line is one part away: deliver it, see the stage card
   await p.evaluate(() => {
