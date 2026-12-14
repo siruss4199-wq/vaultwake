@@ -175,7 +175,7 @@ async function play(browser, name, opts, mode, url) {
   await p.locator('#help').click(); await p.locator('.helpSheet button[data-a="tips"]').click();
   assert.equal((await S(p)).tut.off, true); assert.equal(await p.locator('.helpSheet button[data-a="tips"]').textContent(), 'Off');
   await p.locator('.helpSheet button[data-a="tips"]').click(); assert.equal((await S(p)).tut.off, false);
-  await p.mouse.click(4, 4); await p.waitForFunction(() => !document.querySelector('.helpSheet'));
+  await p.locator('.helpSheet').click({ position: { x: 5, y: 5 } }); await p.waitForFunction(() => !document.querySelector('.helpSheet'));
   const snap = JSON.stringify((await S(p)).cells);
   await p.goto(url.replace('&reset', '')); await p.waitForSelector('.cell .pc');
   assert.equal(JSON.stringify((await S(p)).cells), snap, 'board survives reload');
