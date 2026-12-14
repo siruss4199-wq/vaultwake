@@ -198,7 +198,9 @@ async function play(browser, name, opts, mode, url) {
   assert.equal(await p.locator('#mascot.alive').count(), 1, 'the Pup is still at the bench after reload');
   // v0.9: a slow truck offers a free swap (two taps), the new order is quicker and nothing is lost
   await p.evaluate(() => __pf5.set({ stats: { ...__pf5.state.stats, delivered: 3 } }));
-  await p.waitForSelector('.bubble.canSwap .swapBtn', { timeout: 8000 });
+  // v0.16 left parts on the board from the guard check: make sure no truck is already ready to sell
+  await p.evaluate(() => { const s = __pf5.state; __pf5.set({ cells: s.cells.map(x => (x?.k === 'item' && s.orders.some(o => o.needs.some(n => n.c === x.c && n.t === x.t)) ? null : x)) }); });
+  await p.waitForSelector('.bubble.canSwap .swapBtn', { timeout: 8000 }).catch(async e => { console.log('SWAPDIAG', await p.evaluate(() => JSON.stringify({ orders: __pf5.state.orders, disc: [...document.querySelectorAll('.disc')].map(d => d.className), bubbles: [...document.querySelectorAll('.bubble')].map(b => b.className + ':' + b.dataset.slot) }))); throw e; });
   const pre = await S(p), slot = await p.locator('.bubble.canSwap').first().getAttribute('data-slot');
   const sw = p.locator(`.bubble[data-slot="${slot}"] .swapBtn`);
   await sw.dispatchEvent('click'); assert.ok(await p.locator(`.bubble[data-slot="${slot}"].armed`).count() === 1, 'first tap arms the swap'); assert.equal((await S(p)).stats.swapped, pre.stats.swapped);

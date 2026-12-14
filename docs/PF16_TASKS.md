@@ -99,4 +99,41 @@ currencies, energy or waiting.
 
 **No human playtest was done for v0.16.** Every number below comes from a script.
 
-The results section is appended after the runs.
+### Checks
+
+- Core tests: 110/110, including `tests/pf16-task.test.mjs` with 9 tests. For four seeds, following only the engine's next step builds all six buildings using legal moves.
+- Browser test: 4/4 setups (iPhone 13 touch, 320×568, desktop mouse, offline single file). It covers:
+  - the first task card;
+  - the sheet before the first merge;
+  - the pin step after it;
+  - the robot and building sheets;
+  - the press recipe;
+  - the merge guard, including "drop again to merge";
+  - a new game starting the task card again.
+
+### Visible-only learner
+
+`tools/pf16-tasks.cjs` plays on an iPhone 13 viewport. It decides from the DOM only:
+- the card;
+- the glowing source and destination;
+- the sheet rows, their status, the chain nodes with ×n counts and GOAL/NEED tags;
+- the item art on the board.
+
+It reads `__pf5.state` only to log milestones.
+
+| Run | Toy Workshop | First robot | First sale | Power | Robot Bay | Machine | Warehouse | Rocket | Errors |
+|---|---|---|---|---|---|---|---|---|---|
+| guided, seed 21 | 7 | 15 | 25 | 47 | 91 | 142 | 223 | 353 | 0 |
+| read (tutorial skipped), seed 4 | 8 | — | — | 33 | 76 | 134 | 214 | 339 | 0 |
+| read (tutorial skipped), seed 77 | 8 | — | — | 33 | 76 | 134 | 215 | 340 | 0 |
+
+The numbers are moves. In the guided run the cards walked the learner through the first construction task, the first robot and the first truck order, start to finish, in 25 moves. After that it played on from the sheet alone. With the tutorial skipped, the sheet alone was enough to finish the game. Those runs never sold a truck or built a robot, because the planner only reads building sheets.
+
+### What these results do not show
+
+- The learner is a script written by the developer who designed the sheet. It shows the sheet *contains* the information needed. It does not show that a new player *understands* it. Only a human test can show that.
+- Short info cards ("Top bar, then Rocket Plan", power lessons) still appear during a task for six seconds. In the screenshots the plan card covers the truck task card once.
+- The task card covers the top two board rows on a 320 px screen. Highlighted cells there are still visible but partly hidden.
+- If the player ignores the card for 12 moves it steps aside. A player who wanders may not notice it came back in the top bar.
+- Robot auto-merges (the Sorter Bot and the robot arm) are not guarded. A robot can still merge a part the player was keeping.
+- The guard warns only once per pair. A player who taps twice quickly can still over-merge. That is intended: they are never blocked.
