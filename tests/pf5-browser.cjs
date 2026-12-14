@@ -159,11 +159,13 @@ async function play(browser, name, opts, mode, url) {
   await p.locator('.taskSheet .tsPlan').dispatchEvent('pointerdown'); await p.waitForSelector('.planSheet'); assert.equal(await p.locator('.planSheet .prow').count(), 6); assert.equal(await p.locator('.planSheet .prow.built').count(), 1);
   await p.locator('.planSheet').dispatchEvent('pointerdown');
   // v0.16: merging away a part the building needs, for one nothing needs, asks first (drop again to merge anyway)
+  const ordersBefore = await p.evaluate(() => structuredClone(__pf5.state.orders));
   const gp = await p.evaluate(() => { const s = structuredClone(__pf5.state); s.cells = s.cells.map(x => (x?.k === 'item' && x.c === 'toy' ? null : x)); const e = s.cells.map((x, i) => (x ? -1 : i)).filter(i => i > 20); s.cells[e[0]] = { k: 'item', c: 'toy', t: 3 }; s.cells[e[1]] = { k: 'item', c: 'toy', t: 3 }; s.orders = s.orders.map(o => ({ ...o, needs: [{ c: 'gear', t: 2 }] })); __pf5.set(s); return __pf5.T.overMerge(__pf5.state, e[0], e[1]) ? [e[0], e[1]] : null; });
   assert.ok(gp, 'two Rubber Ducks; the Power Station needs one');
   await mergeOrDrop(gp[0], gp[1]); await p.waitForTimeout(400);
   assert.match(await p.locator('#toast').textContent(), /KEEP IT: THE POWER STATION NEEDS IT/); assert.equal((await S(p)).cells.filter(x => x?.c === 'toy' && x.t === 3).length, 2, 'not merged');
   await mergeOrDrop(gp[0], gp[1]); await p.waitForFunction(() => __pf5.state.cells.some(x => x?.c === 'toy' && x.t === 4), null, { timeout: 4000 });
+  await p.evaluate(o => __pf5.set({ orders: o }), ordersBefore);
   // collection book opens and closes (robots row + four part lines)
   await p.locator('#book').click(); await p.waitForSelector('.bookSheet'); assert.ok(await p.locator('.bookSheet .row:not(.bots)').count() === 4); assert.ok(await p.locator('.bookSheet .row.bots i:not(.q):not(.lbl)').count() === 1);
   await p.waitForTimeout(450); // let the sheet's pop-in finish
