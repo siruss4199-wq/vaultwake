@@ -41,6 +41,7 @@ export async function careless({ minutes = 15, seed = 1, core = '../v5/core.mjs'
       else if (a?.k === 'build') done = act('build', C.build(s));
       else if (a?.k === 'merge') done = act('merge', C.drop(s, a.pair[0], a.pair[1]));
       else if (a?.k === 'bench' || a?.k === 'press') done = act('feed', C.drop(s, a.from, a.at));
+      else if (a?.k === 'open') done = act('open', C.open(s, a.at));
       else if (a?.k === 'make') done = act('spawn', C.spawn(s, a.at));
       else if (a?.k === 'rescue' || a?.k === 'refill') done = act('refill', C.refill(s, a.at));
       if (done) continue;

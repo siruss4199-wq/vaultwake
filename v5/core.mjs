@@ -12,7 +12,7 @@
 // parts you manufacture (the Rocket Tower takes a Toy Rocket). Coins only buy
 // production, and a player who cannot pay always gets a small free batch.
 export const COLS = 7, ROWS = 9, N = COLS * ROWS, MAX_TIER = 7;
-export const VERSION = '0.13.0';
+export const VERSION = '0.14.0';
 export const SAVE_KEY = 'pocket-foundry-v9';
 export const OLD_SAVE_KEYS = ['pocket-foundry-v8', 'pocket-foundry-v7']; // older saves keep playing
 // First-robot experiment: 'start' = the Workbench is on the board from the first
@@ -43,7 +43,7 @@ export const LEVEL_XP = [0, 6, 18, 36, 62, 96, 140, 195, 260, 340, 430, 540, 660
 // v0.13: each is a construction contract: the parts it takes (the first part
 // raises the frame, the last one finishes it). Parts, not coins.
 export const PROJECTS = [
-  { id: 'toyshop', name: 'Toy Workshop', needs: [['gear', 3], ['crate', 2]], does: 'A Toy Press and a robot Workbench' },
+  { id: 'toyshop', name: 'Toy Workshop', needs: [['crate', 2], ['gear', 3]], does: 'A Toy Press and a robot Workbench' },
   { id: 'power', name: 'Power Station', needs: [['toy', 3], ['gear', 3], ['crate', 3]], does: 'A Charger, and a powered press' },
   { id: 'robot', name: 'Robot Line', needs: [['toy', 4], ['power', 3], ['gear', 4], ['crate', 4]], does: 'A robot arm merges stray parts' },
   { id: 'machine', name: 'Machine Shop', needs: [['toy', 5], ['power', 4], ['gear', 5]], does: 'Machines learn a trade: Forge, Packer, Grid' },
@@ -80,7 +80,7 @@ export const value = t => 2 ** (t - 1); // in tier-1 units
 //   level 3 Precision  (a level 4 part): makes level 2 parts
 //   level 4 Self-Loading (a level 5 part, once the Machine Shop stands): refills itself after every sale
 // The same part could have been sold. That is the choice the game is about.
-export const START_COINS = 0;
+export const START_COINS = 15; // v0.14: enough for a first paid refill
 // What a truck pays: every level-1 part of value earns RATE coins, plus a premium
 // for each level of merging (bigger products are worth more than their parts).
 // Toys count double (a metal and a wood part went in). A small flat fee per job.
@@ -196,17 +196,18 @@ const I = (c, t, g) => (g ? { k: 'item', c, t, g: 1 } : { k: 'item', c, t });
 const B = (c, t, hp = 1) => (hp > 1 ? { k: 'box', c, t, hp } : { k: 'box', c, t });
 const G = (g, lv = 1) => ({ k: 'gen', g, lv, n: HOPPER[lv] });
 
-// The opening board is calm: one producer and one truck. Everything else arrives
-// when it becomes useful (the Sawmill with the Toy Workshop frame, the press with
-// the workshop, the charger with power), so each thing is learned on its own.
+// v0.14 opening: a small workshop already in use. Both producers stand on the floor,
+// two Planks wait to be merged (the Workshop's first part, inside 30 seconds), two Hex
+// Nuts start the Twin Gears, and three sealed crates open as you merge
+// beside them. Building is the goal from the first second; the truck is optional.
 const LAYOUT = [
   ['.', '.', '.', '.', '.', '.', '.'],
   ['.', '.', '.', '.', '.', '.', '.'],
   ['.', '.', '.', '.', '.', '.', '.'],
-  ['.', '.', '.', '.', '.', '.', '.'],
-  ['.', '.', '.', 'Gt', '.', '.', '.'],
-  ['.', '.', '.', '.', '.', '.', '.'],
-  ['.', '.', '.', '.', '.', '.', '.'],
+  ['.', 'B:g2', 'c1', '.', 'c1', 'B:c2', '.'],
+  ['.', '.', '.', 'Gt', '.', 'Gl', '.'],
+  ['.', '.', 'g1', '.', 'g1', '.', '.'],
+  ['.', '.', '.', 'B:c1', '.', '.', '.'],
   ['.', '.', '.', '.', '.', '.', '.'],
   ['.', '.', '.', '.', '.', '.', '.']
 ];
@@ -613,7 +614,6 @@ export function nextOrder(s, slot) {
 export function build(state) {
   const p = nextProject(state);
   if (!p) return fail(state, 'done');
-  if (!state.built.length && !state.framed && !state.stats.delivered) return fail(state, 'sellFirst'); // the first lesson is a sale, the build sign appears after it
   const take = siteCells(state);
   if (!take.length) return fail(state, 'parts');
   const s = clone(state), ev = [];
@@ -627,10 +627,12 @@ export function build(state) {
     // the frame goes up and the crew leaves a gift
     s.framed = true; ev.push({ type: 'framed', id: p.id });
     if (p.id === 'toyshop' && !s.cells.some(x => x?.k === 'gen' && x.g === 'lumber')) {
-      // the workshop needs wood: the Sawmill arrives, and the van with a wood order
+      // (older saves) the workshop needs wood: the Sawmill arrives
       const at = s.cells[SAWMILL_AT] ? nearestEmpty(s, SAWMILL_AT) : SAWMILL_AT; s.cells[at] = G('lumber'); ev.push({ type: 'placed', at, x: s.cells[at], why: 'sawmill' });
-      if (s.van === false) { s.van = true; s.orders.push(mkOrder(s, 'van', [['crate', 2]], 12, 3)); ev.push({ type: 'newOrder', slot: 'van' }); }
-    } else {
+    }
+    // the workshop frame brings the delivery van: a second, optional customer
+    if (p.id === 'toyshop' && s.van === false) { s.van = true; s.orders.push(mkOrder(s, 'van', [['crate', 2]], 12, 3)); ev.push({ type: 'newOrder', slot: 'van' }); }
+    {
       const at = nearestEmpty(s, 31); const c = pickChain(s), t = Math.min(4, 2 + Math.floor(s.built.length / 2));
       if (at >= 0) { s.cells[at] = { k: 'gift', c, t }; ev.push({ type: 'gift', at, c, t, why: 'frame' }); }
     }
@@ -642,8 +644,8 @@ export function build(state) {
   const place = (x, near = 31) => { const at = nearestEmpty(s, near); if (at < 0) return -1; s.cells[at] = x; ev.push({ type: 'placed', at, x }); return at; };
   if (p.id === 'toyshop') {
     const pi = place({ k: 'mach', m: 'press', load: { gear: 0, crate: 0 } });
-    // the workshop opens with one metal and one wood part beside the press: the first toy is on the house
-    if (pi >= 0) { place(I('gear', 1), pi); place(I('crate', 1), pi); }
+    // the workshop opens with a Bolt and a Plank Bundle beside the press: the first toy is a Spinning Top, the Pup's part
+    if (pi >= 0) { place(I('gear', 2), pi); place(I('crate', 2), pi); }
     // a toy order right away (one press away), on a truck that is not ready to ship
     const k = s.orders.findIndex(o => !orderCells(s, o));
     if (k >= 0) { const o = s.orders[k]; s.orders[k] = nextOrder(s, o.slot); ev.push({ type: 'newOrder', slot: o.slot }); }
@@ -686,18 +688,34 @@ export function wanted(s) {
   return w;
 }
 export function nextAction(s) {
-  const ready = s.orders.find(o => orderCells(s, o)); if (ready) return { k: 'sell', slot: ready.slot };
-  if (nextProject(s) && siteCells(s).length && (s.built.length || s.framed || s.stats.delivered)) return { k: 'build' };
+  // v0.14: building comes first; a sale is offered only when nothing for the plan is at hand
+  if (nextProject(s) && siteCells(s).length) return { k: 'build' };
   const bi = bench(s), bs = bi >= 0 ? s.cells.findIndex(x => benchSlot(s, x) >= 0) : -1; if (bs >= 0) return { k: 'bench', from: bs, at: bi };
-  const w = wanted(s), bonus = (s.powered ? 1 : 0) + (s.focus === 'toys' ? 1 : 0);
-  const top = c => Math.max(0, ...w.filter(n => n.c === c).map(n => n.t), ...(PRESS_INPUTS.includes(c) ? w.filter(n => n.c === 'toy').map(n => n.t - bonus) : []));
-  for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) if (canMerge(s.cells[i], s.cells[j]) && s.cells[i].t < top(s.cells[i].c)) return { k: 'merge', pair: [i, j] };
+  const bonus = (s.powered ? 1 : 0) + (s.focus === 'toys' ? 1 : 0);
+  const topOf = w => c => Math.max(0, ...w.filter(n => n.c === c).map(n => n.t), ...(PRESS_INPUTS.includes(c) ? w.filter(n => n.c === 'toy').map(n => n.t - bonus) : []));
+  const plan = topOf(planWants(s)), all = topOf(wanted(s));
+  const merge = top => { for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) if (canMerge(s.cells[i], s.cells[j]) && s.cells[i].t < top(s.cells[i].c)) return { k: 'merge', pair: [i, j] }; return null; };
   const pi = press(s);
-  if (pi >= 0 && w.some(n => n.c === 'toy')) for (const c of PRESS_INPUTS) if (!s.cells[pi].load[c]) { const i = s.cells.findIndex(x => x?.k === 'item' && x.c === c && x.t <= top(c)); if (i >= 0) return { k: 'press', from: i, at: pi }; }
-  const gs = gens(s).sort((a, b) => top(GENS[s.cells[b].g]) - top(GENS[s.cells[a].g]));
+  const load = (w, top) => { if (pi >= 0 && w.some(n => n.c === 'toy')) for (const c of PRESS_INPUTS) if (!s.cells[pi].load[c]) { const i = s.cells.findIndex(x => x?.k === 'item' && x.c === c && x.t <= top(c)); if (i >= 0) return { k: 'press', from: i, at: pi }; } return null; };
+  const m1 = merge(plan); if (m1) return m1;
+  const p1 = load(planWants(s), plan); if (p1) return p1;
+  // a gift crate on the floor: open it (it is often a part the plan can use)
+  const gift = s.cells.findIndex(x => x?.k === 'gift'); if (gift >= 0) return { k: 'open', at: gift };
+  // a sale is suggested only for spare parts: never for one the building or the robot still needs
+  const spare = s.orders.find(o => { const cs = orderCells(s, o); return cs && cs.every(i => s.cells[i].t > plan(s.cells[i].c)); });
+  if (spare) return { k: 'sell', slot: spare.slot };
+  const m2 = merge(all); if (m2) return m2;
+  const p2 = load(wanted(s), all); if (p2) return p2;
+  const gs = gens(s).sort((a, b) => plan(GENS[s.cells[b].g]) - plan(GENS[s.cells[a].g]) || all(GENS[s.cells[b].g]) - all(GENS[s.cells[a].g]));
   const full = gs.find(i => s.cells[i].n > 0 || s.cells[i].h > 0); if (full !== undefined && nearestEmpty(s, full) >= 0) return { k: 'make', at: full };
   const dry = gs.find(i => !(s.cells[i].n > 0) && !(s.cells[i].h > 0)); if (dry !== undefined) return { k: rescue(s, dry) ? 'rescue' : 'refill', at: dry };
   const p = hintPair(s); return p ? { k: 'merge', pair: p } : null;
+}
+// what the plan is waiting for: the next building's parts and the robot on the Workbench
+export function planWants(s) {
+  const w = contract(s).filter(n => !n.done);
+  const bi = bench(s); if (bi >= 0) { const load = s.cells[bi].load; blueprint(s).needs.forEach((n, k) => { if (!load[k]) w.push(n); }); }
+  return w;
 }
 export function hintPair(s) {
   // prefer a merge that completes something an order wants

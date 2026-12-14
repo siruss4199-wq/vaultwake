@@ -62,9 +62,9 @@ export function simulate({ minutes = 35, cost = COST, spawnMode = 'pair', seed =
     for (const o of s.orders) if (!(o.id in born)) born[o.id] = t;
     for (const m of marks) if (t >= m * 60 && !log.at[m]) log.at[m] = { level: s.level, built: s.built.length, coins: s.coins };
     // the first lesson: the first part that fits a machine goes into it (the game asks for this before the first sale)
-    if (!s.stats.upgrades) { const g = s.cells.findIndex(x => x?.k === 'gen'), i = s.cells.findIndex(x => C.fitsMachine(s, x, g)); if (i >= 0 && act('invest', C.drop(s, i, g))) continue; }
+
     // v0.13: a part the building site needs goes there before a truck gets it, unless coins are short
-    if (C.nextProject(s) && C.siteCells(s).length && s.coins >= 20 && act('build', C.build(s))) continue;
+    if (C.nextProject(s) && C.siteCells(s).length && act('build', C.build(s))) continue;
     const ready = s.orders.find(o => C.orderCells(s, o));
     if (ready && act('deliver', C.deliver(s, ready.id))) { log.orders.push({ wait: +((t - born[ready.id]) / 60).toFixed(2), needs: ready.needs.map(n => n.c + n.t).join('+'), special: ready.special || '', at: +(t / 60).toFixed(1) }); continue; }
     // v0.13: a part the building site needs goes to the site (tap the sign)

@@ -637,7 +637,7 @@ body.reduced .cell.gen .upg, body.reduced .cell.gen .hop, body.reduced .cell.gen
 .goal.tut b { min-width: 0; max-width: 168px; white-space: normal; text-align: left; font-size: 13px; line-height: 1.12; }
 .app.short .goal.tut b { font-size: 12px; max-width: 150px; }
 @keyframes tutIn { from { transform: scale(.7); opacity: 0; } }
-.app.s-fresh #lvl, .app.s-fresh .site, .app.s-fresh #restart, .app.s-fresh #bin { visibility: hidden; pointer-events: none; }
+.app.s-fresh #lvl, .app.s-fresh #restart, .app.s-fresh #bin { visibility: hidden; pointer-events: none; }
 .app.s-early #book { visibility: hidden; pointer-events: none; }
 .app.s-nobot #mascot { visibility: hidden; pointer-events: none; }
 .coins.spend { box-shadow: 0 0 0 3px rgba(255,110,80,.55); }
@@ -897,3 +897,9 @@ body.reduced .site { animation: none; }
 .disc.intro .tiers i { width: 34px; height: 34px; background: #f3e2c0; }
 .disc.intro .tiers i img { width: 32px; height: 32px; }
 .disc.intro .sub.go { margin-top: 10px; color: var(--ok); }
+
+/* ---- v0.14: parts the building site takes wear a marigold hammer badge; the pin is the opening's first target */
+.cell.swant::before { content: ""; position: absolute; left: 1px; top: 1px; width: 16px; height: 16px; border-radius: 50%; z-index: 4; pointer-events: none; border: 2px solid var(--paper); box-shadow: 0 1px 2px rgba(0,0,0,.25);
+  background: var(--mari) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 15l5-5' stroke='%2322504b' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M9 4h5l2 2-3 3-4-1z' fill='%23fff' stroke='%2322504b' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E") center/13px no-repeat; }
+.cell.swant.bwant::before { background-color: var(--mari); }
+.app.s-fresh .site.ready { animation-duration: .8s; }

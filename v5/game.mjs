@@ -175,7 +175,7 @@ function genTag(i) {
     const ready = state.cells.some(y => C.fitsMachine(state, y, i)); u.classList.toggle('ready', ready);
     // the first time you hold a part that would teach this machine something, say what (once per ability)
     const key = x.g + need.lv;
-    if (ready && state.stats.upgrades && !told.has(key) && !building && !delivering) { told.add(key); localStorage.setItem('pf10-told', [...told].join()); setTimeout(() => upgInfo(i), 600); }
+    if (ready && state.built.length && !told.has(key) && !building && !delivering) { told.add(key); localStorage.setItem('pf10-told', [...told].join()); setTimeout(() => upgInfo(i), 600); }
   }
   // the machine itself changes at every level (new art); a small plate names its level
   if (d.dataset.lv !== String(x.lv)) {
@@ -191,6 +191,8 @@ function markWants() {
   const want = new Set();
   for (const o of state.orders) { const cs = C.orderCells(state, o); if (cs) cs.forEach(i => want.add(i)); }
   cells.forEach((d, i) => d.classList.toggle('want', want.has(i)));
+  // v0.14: parts the building site takes get a marigold badge (building comes first)
+  const site = new Set(C.siteCells(state).map(([, i]) => i)); cells.forEach((d, i) => d.classList.toggle('swant', site.has(i)));
   // parts the Workbench can take get a small robot badge (unless a truck is waiting for them)
   const bi = C.bench(state);
   let take = false;
@@ -244,7 +246,7 @@ function renderIsland() {
 // Hide what is not useful yet: the level, the build sign and the bin arrive with the
 // first sale, the book with the Toy Workshop, the Pup's spot with the Workbench.
 function revealStage() {
-  const fresh = !state.stats.delivered && !state.built.length && !state.framed;
+  const fresh = !state.stats.merges && !state.built.length && !state.framed; // v0.14: the pin is in view from the first second
   app.classList.toggle('s-fresh', fresh);
   app.classList.toggle('s-early', !state.built.length);
   app.classList.toggle('s-nobot', C.bench(state) < 0 && !state.robots.length);
@@ -290,26 +292,29 @@ function renderSign() {
 // back into the machine (it gets stronger), make another and sell it, then build.
 // The step is read from the board, never stored, so it cannot get stuck.
 function lesson() {
-  const s = state, ready = s.orders.find(o => C.orderCells(s, o)), g0 = s.cells.findIndex(x => x?.k === 'gen');
-  const empty = s.cells.findIndex(x => x?.k === 'gen' && x.n <= 0);
-  if (!s.stats.upgrades) {
-    const fit = g0 >= 0 ? s.cells.findIndex(x => C.fitsMachine(s, x, g0)) : -1;
-    if (fit >= 0) { const x = s.cells[fit]; return { k: 'invest', icon: ART(x.c + x.t), text: `Drop the ${C.itemName(x.c, x.t)} on the ${nameOf(s.cells[g0])}`, from: fit, at: g0 }; }
-    if (C.hintPair(s)) return { k: 'merge', icon: ART('gear1'), text: 'Drag one onto its twin' };
+  // v0.14: the opening teaches by building. Every step is a real move toward the Toy
+  // Workshop, then the first toy and the first robot; selling is never a lesson.
+  const s = state;
+  const step = a => {
+    if (!a) return null;
+    if (a.k === 'build') return { k: 'build', icon: ART('icon-' + C.nextProject(s).id), text: s.framed ? 'Tap the pin: finish the building' : 'Tap the pin: start building' };
+    if (a.k === 'merge') { const x = s.cells[a.pair[0]]; return { k: 'merge', icon: ART(x.c + (x.t + 1)), text: `Merge: ${an(C.itemName(x.c, x.t + 1))} for the site`, pair: a.pair }; }
+    if (a.k === 'make') return { k: 'make', icon: artOf(s.cells[a.at]), text: `Tap the ${nameOf(s.cells[a.at])} for parts`, at: a.at };
+    if (a.k === 'rescue' || a.k === 'refill') return { k: 'refill', icon: ART('world-coin'), text: `Tap the ${nameOf(s.cells[a.at])}: ${a.k === 'rescue' ? 'a free batch' : 'refill'}`, at: a.at };
+    return null;
+  };
+  if (!s.built.length) return step(C.nextAction(s));
+  // the Workshop stands: the first toy, then the first robot
+  if (!s.robots.length && C.bench(s) >= 0 && s.stats.slotted < 2) {
+    const a = C.nextAction(s);
+    if (a?.k === 'press' && s.stats.toys < 1) return { k: 'press', icon: ART('toy2'), text: 'Feed the press: a toy for the robot', from: a.from, at: a.at };
+    if (a?.k === 'bench') return { k: 'bench', icon: ART('bot-pup'), text: 'Drop it on the Workbench', from: a.from, at: a.at };
   }
-  if (!s.stats.delivered) {
-    if (ready) return { k: 'sell', icon: ART('world-coin'), text: 'Sell it: tap the truck' };
-    if (C.hintPair(s)) return { k: 'merge', icon: ART('gear2'), text: 'Make a Bolt for the truck' };
-  }
-  if (!s.stats.refills && empty >= 0 && !ready && !C.hintPair(s)) return { k: 'refill', icon: ART('world-coin'), text: `Empty: tap the ${nameOf(s.cells[empty])} to refill`, at: empty };
-  if (!s.stats.delivered || !s.stats.upgrades) return g0 >= 0 && s.cells[g0].n > 0 ? { k: 'make', icon: ART('gen-toolbox'), text: s.stats.taps ? 'Tap the Toolbox again' : 'Tap the Toolbox', at: g0 } : null;
   // power is fuel: shown once, the first time a metal or wood machine runs dry with a power part on the board
   if (!s.stats.fueled && s.built.includes('power')) { const g = s.cells.findIndex((x, i) => x?.k === 'gen' && x.g !== 'charger' && x.n <= 0 && !(x.h > 0)); const f = g >= 0 ? C.bestFuel(s, g) : -1; if (f >= 0 && s.cells[f].t <= 3) return { k: 'fuel', icon: ART(s.cells[f].c + s.cells[f].t), text: `Power is fuel: drop it on the ${nameOf(s.cells[g])}`, from: f, at: g }; }
-  const pi = C.press(s);
-  if (pi >= 0 && !s.stats.toys && s.orders.some(o => o.needs.some(n => n.c === 'toy'))) return { k: 'press', icon: ART('toy1'), text: 'Nut + Plank → press' };
-  // v0.13: out of coins and out of useful moves: say plainly where the next parts come from
+  // out of coins and out of useful moves: say plainly where the next parts come from
   const a = C.nextAction(s);
-  if (a?.k === 'rescue') return { k: 'refill', icon: ART('world-coin'), text: `Tap the ${nameOf(s.cells[a.at])}: a free batch`, at: a.at };
+  if (a?.k === 'rescue') return step(a);
   return null;
 }
 // The next objective, always in the same place at the top: a lesson step, or the next building and how close you are.
@@ -340,8 +345,8 @@ function dodgeSign() {
   // never above the top of the screen
   // (with room for its idle bob)
   if (r.top < a.top + 6) { signEl.style.marginTop = a.top + 6 - r.top + 'px'; r = signEl.getBoundingClientRect(); }
-  // never on the level or coin pill: drop just below them
-  for (const h of [$('lvl'), $('coinPill')].map(e => e.getBoundingClientRect())) if (r.left < h.right && r.right > h.left && r.top < h.bottom + 2) { signEl.style.marginTop = (parseFloat(signEl.style.marginTop) || 0) + h.bottom + 3 - r.top + 'px'; r = signEl.getBoundingClientRect(); }
+  // never on the level, the coin pill or the goal chip: drop just below them (v0.14: the pin is the opening's first target)
+  for (const h of [$('lvl'), $('coinPill'), $('goal')].filter(e => e && !e.hidden).map(e => e.getBoundingClientRect()).filter(h => h.width)) if (r.left < h.right && r.right > h.left && r.top < h.bottom + 2) { signEl.style.marginTop = (parseFloat(signEl.style.marginTop) || 0) + h.bottom + 3 - r.top + 'px'; r = signEl.getBoundingClientRect(); }
   const hits = [...document.querySelectorAll('.bubble')].map(b => b.getBoundingClientRect()).filter(b => b.right > r.left - 4 && b.left < r.right + 4 && b.bottom > r.top - 4 && b.top < r.bottom + 4);
   if (!hits.length) return;
   const left = Math.min(...hits.map(b => b.left)), right = Math.max(...hits.map(b => b.right));
@@ -495,7 +500,7 @@ mascotEl.addEventListener('click', e => {
   if (C.bench(state) >= 0) openBlueprint(false); else toast(`<img src="${ART('bot-pup')}" alt=""><span>${ghostLine()}</span>`, 2400);
 });
 
-$('goal').addEventListener('click', e => { e.stopPropagation(); unlockAudio(); if (lesson()) { clearHint(); showHint(); return; } if (C.siteCells(state).length) doBuild(); else openPlan(); });
+$('goal').addEventListener('click', e => { e.stopPropagation(); unlockAudio(); const l = lesson(); if (l && l.k !== 'build') { clearHint(); showHint(); return; } if (C.siteCells(state).length) doBuild(); else openPlan(); });
 
 // ---------------------------------------------------------------- trucks and orders
 // parking spots along the road (0 = left end, 1 = right end), clear of the build signs
@@ -1024,7 +1029,7 @@ function doDrop(from, to, viaDrag) {
   play(r.events, { viaDrag }).then(() => { idle(); });
   return true;
 }
-function pressTip() { toast(`<img src="${ART('gear1')}" alt=""><b class="plus">+</b><img src="${ART('crate1')}" alt=""><span>make a toy</span>`, 2400); }
+function pressTip() { toast(`<img src="${ART('gear2')}" alt=""><b class="plus">+</b><img src="${ART('crate2')}" alt=""><span>make a toy</span>`, 2400); }
 function shake(i) { const d = cells[i]; d.classList.remove('full'); void d.offsetWidth; d.classList.add('full'); }
 function doSpawn(i) {
   const img = cells[i].querySelector('.pc'); if (img) { img.classList.remove('squash'); void img.offsetWidth; img.classList.add('squash'); }
@@ -1415,35 +1420,19 @@ function tap(i) {
 // ---------------------------------------------------------------- hints
 let idleT, hinted = [], hand = null;
 function clearHint() { hinted.forEach(i => cells[i].classList.remove('hint')); hinted = []; if (hand) { hand.remove(); hand = null; } }
-function idle(soft) { clearHint(); clearTimeout(idleT); idleT = setTimeout(showHint, lesson() || state.stats.delivered < 3 ? 1200 : soft ? 7000 : 5000); }
+function idle(soft) { clearHint(); clearTimeout(idleT); idleT = setTimeout(showHint, lesson() || !state.built.length ? 1200 : soft ? 7000 : 5000); }
 function showHint() {
   if (drag || building || delivering || document.querySelector('.disc, .bookSheet')) return idle();
-  const p = C.nextProject(state), l = lesson();
-  const ready = state.orders.find(o => C.orderCells(state, o));
-  if (ready && state.stats.delivered < 3) { const b = vehicles.get(ready.slot)?._b; if (b) return pointHand(centerOf(b), null); }
-  if (p && C.siteCells(state).length && state.built.length < 3 && signEl && !app.classList.contains('s-fresh')) return pointHand(centerOf(signEl), null);
-  // nothing to merge yet: the producer is where it starts (and where an empty one refills)
-  if ((l?.k === 'make' || l?.k === 'refill') && l.at >= 0) { hinted = [l.at]; cells[l.at].classList.add('hint'); return pointHand(cellPt(l.at), null); }
-  // the first part that makes a machine stronger: show it going in
-  if (l?.k === 'invest' || l?.k === 'fuel') { hinted = [l.from, l.at]; hinted.forEach(i => cells[i].classList.add('hint')); return pointHand(cellPt(l.from), cellPt(l.at)); }
-  // the press is new: show a part going in
-  const pi = C.press(state);
-  if (pi >= 0 && state.stats.toys < 2) {
-    const m = state.cells[pi], need = C.PRESS_INPUTS.find(c => !m.load[c]);
-    const src = need && state.cells.findIndex(x => x?.k === 'item' && x.c === need);
-    if (need && src >= 0) { hinted = [src, pi]; hinted.forEach(i => cells[i].classList.add('hint')); return pointHand(cellPt(src), cellPt(pi)); }
-  }
-  // the Workbench is new: show a fitting part going in
-  const bi = C.bench(state);
-  if (bi >= 0 && state.stats.slotted < 2) { const src = state.cells.findIndex(x => C.benchSlot(state, x) >= 0); if (src >= 0) { hinted = [src, bi]; hinted.forEach(i => cells[i].classList.add('hint')); return pointHand(cellPt(src), cellPt(bi)); } }
-  // v0.13: otherwise the next useful move (toward a truck, the building site or the robot), never a random merge
-  const a = C.nextAction(state);
+  const l = lesson();
+  // v0.14: construction first, then the robot and the press; a truck only for spare parts (nextAction decides)
+  const a = l || C.nextAction(state);
   if (!a) return;
-  if (a.k === 'sell') { const b = vehicles.get(a.slot)?._b; if (b) { hinted = []; return pointHand(centerOf(b), null); } return; }
-  if (a.k === 'build') { if (signEl) return pointHand(centerOf(signEl), null); return; }
-  if (a.k === 'merge') { hinted = a.pair; a.pair.forEach(i => cells[i].classList.add('hint')); if (state.stats.merges < 3) pointHand(cellPt(a.pair[0]), cellPt(a.pair[1])); return; }
-  if (a.k === 'bench' || a.k === 'press') { hinted = [a.from, a.at]; hinted.forEach(i => cells[i].classList.add('hint')); return pointHand(cellPt(a.from), cellPt(a.at)); }
-  hinted = [a.at]; cells[a.at].classList.add('hint'); if (a.k !== 'make' || state.stats.taps < 8) pointHand(cellPt(a.at), null);
+  const teach = !!l || state.built.length < 2;
+  if (a.k === 'build') { if (signEl) pointHand(centerOf(signEl), null); return; }
+  if (a.k === 'sell') { const b = vehicles.get(a.slot)?._b; if (b && state.stats.delivered < 2) pointHand(centerOf(b), null); return; }
+  if (a.k === 'merge' || a.pair) { const pr = a.pair; hinted = pr; pr.forEach(i => cells[i].classList.add('hint')); if (teach || state.stats.merges < 3) pointHand(cellPt(pr[0]), cellPt(pr[1])); return; }
+  if (a.from !== undefined) { hinted = [a.from, a.at]; hinted.forEach(i => cells[i].classList.add('hint')); return pointHand(cellPt(a.from), cellPt(a.at)); }
+  if (a.at >= 0) { hinted = [a.at]; cells[a.at].classList.add('hint'); if (teach || a.k !== 'make' || state.stats.taps < 8) pointHand(cellPt(a.at), null); }
 }
 function pointHand(a, b) {
   if (reduced) return;
