@@ -1001,6 +1001,8 @@ async function play(events, { viaDrag = false } = {}) {
         setArt(e.to, ART(e.c + e.t), 'land'); renderCell(e.to); burst(e.to, 2, e.c, 0.6); plus('Fetch!', to, 'gift'); sfx('bonus'); tel.count('fetch'); break;
       }
       case 'choose': askFocus(); break;
+      // v0.15: a machine that could not land on a full board arrives as soon as a cell is free
+      case 'benchArrived': case 'placed': if (e.late) { renderCell(e.at, 'born'); burst(e.at, 5, 'power'); sfx('clamp'); plus(e.type === 'benchArrived' ? 'Workbench!' : 'Toy Press!', cellPt(e.at), 'gift'); } break;
     }
   }
   renderBoard();

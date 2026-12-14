@@ -270,7 +270,15 @@ export const bench = s => s.cells.findIndex(x => x?.k === 'bench');
 export const hasBot = (s, id) => !!s.robots?.some(r => r.id === id);
 
 const clone = s => structuredClone(s);
-const ok = (state, events = []) => { ensureOrder(state, events); return { ok: true, state, events }; };
+const ok = (state, events = []) => { ensureFixtures(state, events); ensureOrder(state, events); return { ok: true, state, events }; };
+// v0.15: a building's machines land even when the board was full the moment it finished:
+// the Toy Press and the Workbench take the first free cell later (found by a full-board playtest script)
+function ensureFixtures(s, ev) {
+  if (!Array.isArray(s.cells) || !Array.isArray(s.built)) return;
+  if (s.built.includes('toyshop') && !s.cells.some(x => x?.k === 'mach')) { const at = nearestEmpty(s, 31); if (at >= 0) { s.cells[at] = { k: 'mach', m: 'press', load: { gear: 0, crate: 0 } }; ev.push({ type: 'placed', at, x: s.cells[at], late: true }); } }
+  const benchFrom = s.firstBot === 'late' ? 'robot' : s.firstBot === 'start' ? null : 'toyshop';
+  if (s.exp === 'assembly' && benchFrom && s.built.includes(benchFrom) && !s.cells.some(x => x?.k === 'bench')) { const at = nearestEmpty(s, 31); if (at >= 0) { s.cells[at] = { k: 'bench', load: blueprint(s).needs.map(() => null) }; ev.push({ type: 'benchArrived', at, late: true }); } }
+}
 const fail = (state, reason) => ({ ok: false, state, events: [], reason });
 export const rc = i => [Math.floor(i / COLS), i % COLS];
 export const neighbours = i => { const [r, c] = rc(i); return [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]].filter(([y, x]) => y >= 0 && y < ROWS && x >= 0 && x < COLS).map(([y, x]) => y * COLS + x); };
