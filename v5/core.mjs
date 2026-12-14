@@ -7,7 +7,7 @@
 // self-loading). Coins refill hoppers and raise the factory buildings, each of
 // which brings a new capability (Toy Press, power, robot arm, self-loading...).
 export const COLS = 7, ROWS = 9, N = COLS * ROWS, MAX_TIER = 7;
-export const VERSION = '0.11.0';
+export const VERSION = '0.12.0';
 export const SAVE_KEY = 'pocket-foundry-v9';
 export const OLD_SAVE_KEYS = ['pocket-foundry-v8', 'pocket-foundry-v7']; // older saves keep playing
 // First-robot experiment: 'start' = the Workbench is on the board from the first

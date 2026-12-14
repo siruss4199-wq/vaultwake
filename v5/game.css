@@ -707,3 +707,167 @@ body.reduced .cell.gen .pc, body.reduced .cell.transform .pc { animation: none; 
 /* a softer, warmer sky so the island sits in the same light as the workshop */
 .world { background: linear-gradient(#a7d3ea 0%, #cde6ee 55%, #efe7d2 100%); }
 .world::after { background: linear-gradient(rgba(239,224,191,0), #efe0bf); }
+
+/* ================================================================ v0.12 "Foundry Street"
+   One world from top to bottom: sky, the factory street, the loading dock where the
+   order tickets wait, the factory floor (the board), the console. House palette:
+   Foundry teal, marigold, warm plaster and a sage epoxy floor. Flat paper UI, no gloss,
+   no drawn outlines: parts sit on the floor by their own shadow. */
+:root { --ink: #25312e; --ink2: #4b5b56; --teal: #2f6a64; --tealD: #22504b; --tealL: #5b958c; --mari: #f0b43f; --mariD: #b8801b; --coral: #d9603f;
+  --paper: #fbf6ea; --paperD: #e9dfc9; --floor: #b2c7ac; --floorD: #9db497; --ok: #4f9f46; }
+body { background: #17302d; color: var(--ink); }
+@media (min-width: 520px) { body { background: radial-gradient(circle at 50% 30%, #2b4a46, #142926 70%); } }
+.app { background: var(--floor); }
+
+/* ---- sky and street */
+.world { background: linear-gradient(#c9e1e4 0%, #dfeae2 55%, #ebe8d6 100%); }
+.world::after { display: none; }
+.hills { position: absolute; left: 0; top: 13%; width: 100%; height: 22%; pointer-events: none; }
+.cloud { background: rgba(255,255,255,.75); filter: none; }
+.stage { transform: none; }
+.app.peek .world { box-shadow: 0 8px 18px rgba(20,40,36,.35); }
+.app.peek .tray { filter: brightness(.86) saturate(.85); }
+
+/* ---- HUD: three paper pieces on the sky, level as a ring */
+.hud { top: calc(6px + env(safe-area-inset-top)); left: 6px; right: 6px; gap: 6px; }
+.lvl { position: relative; flex: none; width: 40px; height: 40px; border-radius: 50%; padding: 3px;
+  background: conic-gradient(var(--mari) calc(var(--xp, 0) * 1%), rgba(255,255,255,.7) 0); box-shadow: 0 2px 0 rgba(34,80,75,.35), 0 4px 10px rgba(20,40,36,.15); }
+.lvl b { width: 100%; height: 100%; border: 0; background: var(--teal); color: var(--paper); font: 800 17px/1 "Baloo 2", system-ui, sans-serif; text-shadow: none; box-shadow: inset 0 -2px 0 rgba(0,0,0,.18); }
+.xp { display: none; }
+.coins { min-width: 0; height: 34px; padding: 0 12px 0 3px; gap: 2px; border: 0; border-radius: 17px; background: var(--paper); color: var(--ink); font: 800 18px/1 "Baloo 2", system-ui, sans-serif; box-shadow: 0 2px 0 rgba(34,80,75,.3), 0 4px 10px rgba(20,40,36,.14); }
+.coins img { width: 28px; height: 28px; }
+.goal { height: 34px; padding: 0 12px 0 3px; border: 0; border-radius: 17px; background: var(--paper); color: var(--ink); box-shadow: 0 2px 0 rgba(34,80,75,.3), 0 4px 10px rgba(20,40,36,.14); }
+.goal img { width: 32px; height: 32px; margin: -4px 0 -4px -2px; filter: drop-shadow(0 1px 1px rgba(0,0,0,.2)); }
+.goal b { font: 800 14px/1 "Baloo 2", system-ui, sans-serif; min-width: 58px; padding-bottom: 3px; }
+.goal .gbar { left: 34px; right: 12px; bottom: 5px; height: 4px; background: var(--paperD); }
+.goal .gbar i { background: var(--mari); }
+.goal.ready { background: var(--ok); color: #fff; border: 0; box-shadow: 0 2px 0 #2f6e29, 0 4px 12px rgba(40,90,30,.35); }
+.goal.ready b { padding-bottom: 0; font-size: 15px; letter-spacing: .02em; }
+.goal.tut { background: var(--paper); color: var(--ink); border: 0; box-shadow: inset 4px 0 0 var(--mari), 0 2px 0 rgba(34,80,75,.3), 0 4px 10px rgba(20,40,36,.14); padding-left: 6px; }
+.goal.tut b { font-weight: 700; padding-bottom: 0; }
+
+/* the build pin over the next lot: the building, a ring that fills with your coins */
+.site { width: 44px; height: 44px; padding: 3px; display: block; border-radius: 50%; background: conic-gradient(var(--mari) calc(var(--k, 0) * 360deg), rgba(251,246,234,.75) 0);
+  box-shadow: 0 2px 0 rgba(34,80,75,.35), 0 6px 12px rgba(20,40,36,.25); transform: translate(-50%, -100%); animation: pinIdle 2.6s ease-in-out infinite; }
+.site::after { bottom: -6px; margin-left: -6px; border-width: 7px 6px 0; border-top-color: var(--paper); }
+.site > img { width: 100%; height: 100%; margin: 0; border-radius: 50%; background: var(--paper); padding: 3px; filter: none; }
+.site .bar, .site .cost, .site .steps, .site .go { display: none !important; }
+.site.ready { background: var(--ok); box-shadow: 0 0 0 3px rgba(255,255,255,.85), 0 2px 0 #2f6e29, 0 8px 16px rgba(40,90,30,.4); animation: pinReady 1s ease-in-out infinite; }
+.site.ready::after { border-top-color: var(--ok); }
+.site.ready::before { content: ""; position: absolute; right: -7px; top: -7px; width: 20px; height: 20px; border-radius: 50%; z-index: 2;
+  background: var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M4 16l6-6' stroke='%2322504b' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M9 4h5l2 2-3 3-4-1z' fill='%23f0b43f' stroke='%2322504b' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px no-repeat; box-shadow: 0 1px 0 rgba(0,0,0,.25); }
+@keyframes pinIdle { 50% { transform: translate(-50%, -108%); } }
+@keyframes pinReady { 0%, 100% { transform: translate(-50%, -100%) scale(1); } 50% { transform: translate(-50%, -114%) scale(1.08); } }
+.site .botTease { left: -18px; bottom: -2px; width: 24px; height: 24px; }
+
+/* ---- the loading dock: concrete lip, painted bays, paper tickets */
+.rail { padding: 9px 7px 9px; gap: 7px; background: linear-gradient(#d9cfbb, #cec3ac); box-shadow: inset 0 3px 0 rgba(255,255,255,.4), inset 0 -1px 0 rgba(0,0,0,.08); }
+.rail .belt { display: none; }
+.rail .slot { position: relative; border-radius: 10px; }
+.rail .slot::before { content: ""; position: absolute; inset: -4px 2px; border-radius: 10px; border: 2px dashed rgba(184,128,27,.45); pointer-events: none; }
+.rail .bubble { gap: 1px; padding: 0 6px; border-radius: 8px; background: var(--paper); border-top: 4px solid var(--teal);
+  box-shadow: 0 2px 0 rgba(37,49,46,.25), 0 5px 10px rgba(37,49,46,.16); }
+.rail .bubble .need:not(.have) img { opacity: .9; }
+.rail .bubble .need.have::after { background-color: var(--ok); border-color: var(--paper); }
+.rail .bubble .reward { top: auto; bottom: -10px; padding: 0 7px 0 2px; border-radius: 9px; background: var(--tealD); color: var(--paper); font: 800 12px/17px "Baloo 2", system-ui, sans-serif; box-shadow: 0 1px 0 rgba(0,0,0,.25); }
+.rail .bubble .reward img { width: 15px; height: 15px; }
+.rail .bubble.ready { background: #f0f8e6; border-top-color: var(--ok); box-shadow: 0 0 0 2.5px var(--ok), 0 2px 0 #2f6e29, 0 6px 12px rgba(40,90,30,.3); }
+.rail .bubble.ready .reward { background: var(--ok); }
+.rail .bubble.vip { background: #fff7df; border-top-color: var(--mari); box-shadow: 0 0 0 1.5px var(--mari), 0 2px 0 rgba(37,49,46,.25), 0 5px 10px rgba(37,49,46,.16); }
+.rail .bubble.vip.ready { box-shadow: 0 0 0 2.5px var(--ok), 0 2px 0 #2f6e29, 0 6px 12px rgba(40,90,30,.3); }
+.rail .bubble .ribbon { bottom: auto; top: -12px; background: var(--coral); color: #fff; box-shadow: 0 1px 0 rgba(0,0,0,.2); font-weight: 800; }
+.rail .bubble .ribbon.buy { background: var(--teal); }
+.rail .bubble .swapBtn { background: var(--teal); }
+.rail .bubble.hot { box-shadow: 0 0 0 3px var(--mari), 0 2px 0 rgba(37,49,46,.25), 0 8px 14px rgba(37,49,46,.2); }
+
+/* ---- the factory floor: sage epoxy, a hazard edge where the dock ends, painted bays */
+.tray { position: relative; padding: 7px 0 0; align-items: start; background:
+  radial-gradient(rgba(255,255,255,.07) 1px, transparent 1.6px) 0 0 / 9px 9px, linear-gradient(#b7cbb0, #a9bfa3); }
+.tray::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 7px; background: repeating-linear-gradient(-45deg, var(--mari) 0 7px, #2e3a37 7px 14px); box-shadow: 0 2px 0 rgba(30,50,45,.18); }
+.grid, .app.short .grid { background: none; box-shadow: none; border-radius: 0; }
+.cell, .cell.alt { border-radius: 9px; background: rgba(255,255,255,.17); box-shadow: inset 0 -2px 0 rgba(40,70,58,.1), inset 0 1px 0 rgba(255,255,255,.18); }
+.cell.alt { background: rgba(255,255,255,.12); }
+.cell.box, .cell.iron { background: rgba(70,90,80,.12); box-shadow: inset 0 2px 3px rgba(30,50,45,.18); }
+.cell.gift { background: rgba(255,255,255,.22); }
+.pc { filter: none; }
+/* machine bays: a darker pad ringed with floor tape (marigold for producers, coral for the press, teal for the bench) */
+.cell.gen, .cell.mach, .cell.bench { background: rgba(34,80,75,.2); box-shadow: inset 0 2px 3px rgba(20,45,40,.2); outline: 2px dashed rgba(240,180,63,.95); outline-offset: -2px; }
+.cell.mach { outline-color: rgba(217,96,63,.85); }
+.cell.bench { outline-color: rgba(91,149,140,.95); background: rgba(91,149,140,.22); }
+.cell.gen.empty { background: rgba(80,60,40,.16); outline-color: rgba(184,128,27,.6); }
+.cell.gen .pc, .cell.mach .pc { filter: none; }
+.cell.gen .lvMark { left: 1px; top: 1px; min-width: 15px; height: 15px; padding: 0 3px; border: 1.5px solid var(--paper); border-radius: 8px; background: var(--teal); color: var(--paper); font: 800 9.5px/1 "Baloo 2", system-ui, sans-serif; box-shadow: 0 1px 0 rgba(0,0,0,.25); }
+.cell.gen .hop { bottom: -6px; height: 13px; border: 1.5px solid var(--paper); background: var(--tealD); box-shadow: 0 1px 0 rgba(0,0,0,.25); }
+.cell.gen .hop.pips i { background: rgba(255,255,255,.25); }
+.cell.gen .hop.pips i.on { background: var(--mari); box-shadow: none; }
+.cell.gen .hop i.half { background: linear-gradient(90deg, var(--mari) 50%, rgba(255,255,255,.25) 50%); }
+.cell.gen.empty .hop { background: var(--mari); color: var(--ink); }
+.cell.gen.poor .hop { background: #8a3b2a; color: #ffe2d8; }
+.cell.gen.free .hop { background: var(--ok); color: #fff; }
+.cell.gen .upg { right: -5px; top: -5px; width: 23px; height: 23px; border: 0; background: var(--paper); box-shadow: 0 1px 0 rgba(0,0,0,.25), 0 0 0 1.5px rgba(34,80,75,.35); }
+.cell.gen .upg b { background: var(--teal); color: var(--paper); }
+.cell.gen .upg.ready { background: #fff3cf; box-shadow: 0 0 0 2.5px var(--mari), 0 1px 0 rgba(0,0,0,.25); }
+.cell.gen .upg.ready b { background: var(--ok); }
+.slots i { border-color: var(--tealD); background: var(--paper); }
+.slots i.on { border-color: var(--ok); background: #eef8e4; }
+.cell.bench.canTake { outline-color: #7fe3ff; box-shadow: 0 0 10px 2px rgba(127,227,255,.6); }
+/* collectibles: a warm pool of light on the floor instead of a coloured tile */
+.cell.t5 { background: radial-gradient(circle at 50% 62%, rgba(255,246,214,.75), rgba(255,255,255,.12) 70%); }
+.cell.t6 { background: radial-gradient(circle at 50% 62%, rgba(255,236,170,.85), rgba(255,255,255,.12) 72%); }
+.cell.t7 { background: radial-gradient(circle at 50% 62%, rgba(255,240,200,.95), rgba(255,200,150,.45) 60%, rgba(255,255,255,.12) 80%); box-shadow: inset 0 0 0 2px rgba(255,226,140,.9); }
+.cell.gold { background: radial-gradient(circle at 50% 60%, rgba(255,240,170,.95), rgba(255,215,100,.45) 70%); }
+/* selection and targets in the house colours */
+.cell.sel { box-shadow: 0 0 0 3px var(--paper), 0 0 0 5px var(--mari); }
+.cell.can { background: rgba(240,255,226,.7); box-shadow: 0 0 0 3px var(--paper), 0 0 0 5px var(--ok); }
+.cell.pair { box-shadow: 0 0 0 2px rgba(79,159,70,.9); }
+.cell.lift { outline: 2px dashed rgba(34,80,75,.45); outline-offset: -3px; }
+.cell.want::after { background-color: var(--ok); border-color: var(--paper); }
+.drag { filter: drop-shadow(0 14px 8px rgba(20,40,36,.32)); }
+
+/* ---- the console: one teal bar, quiet buttons, the Pup on a marigold plate */
+.dock { position: relative; z-index: 3; gap: 8px; padding: 6px 12px calc(6px + env(safe-area-inset-bottom)); background: linear-gradient(var(--teal), var(--tealD)); box-shadow: inset 0 2px 0 rgba(255,255,255,.12), 0 -3px 8px rgba(20,40,36,.18); }
+.round, .bin { width: 42px; height: 40px; border-radius: 12px; background: rgba(255,255,255,.1); color: var(--paper); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.16), 0 2px 0 rgba(0,0,0,.18); }
+.round svg, .bin svg { width: 21px; height: 21px; }
+.bin { color: #ffd2c2; }
+.bin.hot { background: var(--coral); color: #fff; transform: scale(1.12); }
+.round:active, .bin:active { transform: translateY(1px); }
+#mute.music::after { color: var(--mari); }
+.mascot { width: 54px; height: 54px; margin-top: -26px; }
+.mascot::before { left: 4%; right: 4%; bottom: -2%; height: 30%; border-radius: 50%; background: radial-gradient(ellipse, var(--mari) 58%, var(--mariD) 60%, rgba(0,0,0,0) 62%); }
+.app.short .round, .app.short .bin { width: 38px; height: 34px; }
+.app.short .dock { padding-top: 4px; padding-bottom: calc(4px + env(safe-area-inset-bottom)); }
+
+/* ---- toasts, cards and sheets in the same paper and ink; toasts sit in the sky, never on the board */
+.toast { top: calc(48px + env(safe-area-inset-top)); background: var(--paper); color: var(--ink); border: 0; border-radius: 12px; box-shadow: inset 4px 0 0 var(--teal), 0 2px 0 rgba(37,49,46,.25), 0 8px 18px rgba(20,40,36,.25); font-weight: 800; }
+.app.peek .toast { top: calc(48px + env(safe-area-inset-top)); }
+.toast small { color: var(--teal); }
+.banner { background: var(--paper); box-shadow: 0 3px 0 rgba(37,49,46,.25), 0 10px 22px rgba(20,40,36,.3); }
+.banner span { color: var(--teal); }
+.disc { background: radial-gradient(circle, rgba(18,36,33,.3), rgba(18,36,33,.62)); }
+.disc .card, .robotCard .card { background: var(--paper); box-shadow: 0 4px 0 var(--paperD), 0 18px 40px rgba(10,25,22,.45); }
+.disc .tag { background: var(--coral); box-shadow: 0 2px 0 #a3432a; }
+.disc .sub { color: var(--teal); }
+.disc .bonus, .lvlUp span { background: var(--tealD); }
+.disc .tiers i { background: var(--paperD); }
+.lvlUp b { -webkit-text-stroke: 2px var(--mariD); text-shadow: 0 4px 0 var(--mariD), 0 8px 18px rgba(0,0,0,.3); }
+.bookSheet, .choice { background: rgba(18,36,33,.55); }
+.bookSheet .sheet, .choice .sheet { background: var(--paper); box-shadow: 0 4px 0 var(--paperD), 0 18px 40px rgba(10,25,22,.45); }
+.bookSheet .row i { background: #e3eadb; }
+.bookSheet .pt button { background: var(--teal); }
+.plus { text-shadow: 0 2px 0 rgba(34,80,75,.85), 0 0 8px rgba(0,0,0,.2); }
+
+/* ---- merges land on the floor: a ripple in the epoxy and a short dust ring */
+.floorRing { position: absolute; z-index: 19; pointer-events: none; border-radius: 50%; transform: translate(-50%, -50%) scale(.35); border: 3px solid rgba(255,255,255,.85); animation: floorRing .5s ease-out forwards; }
+.floorRing.big { border-color: rgba(255,226,140,.95); border-width: 4px; animation-duration: .7s; }
+@keyframes floorRing { to { transform: translate(-50%, -50%) scale(1.25); opacity: 0; border-width: 1px; } }
+body.reduced .site { animation: none; }
+
+/* the house mark, stencilled on the floor under the parts */
+.tray { background:
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 240'%3E%3Cpath fill-rule='evenodd' fill='%23ffffff' fill-opacity='.13' d='M200.0 120.0 L219.6 129.4 L216.9 144.9 L195.3 147.1 L189.3 160.0 L201.5 177.9 L191.4 190.0 L171.6 181.1 L160.0 189.3 L161.6 210.9 L146.9 216.3 L134.2 198.7 L120.0 200.0 L110.6 219.6 L95.1 216.9 L92.9 195.3 L80.0 189.3 L62.1 201.5 L50.0 191.4 L58.9 171.6 L50.7 160.0 L29.1 161.6 L23.7 146.9 L41.3 134.2 L40.0 120.0 L20.4 110.6 L23.1 95.1 L44.7 92.9 L50.7 80.0 L38.5 62.1 L48.6 50.0 L68.4 58.9 L80.0 50.7 L78.4 29.1 L93.1 23.7 L105.8 41.3 L120.0 40.0 L129.4 20.4 L144.9 23.1 L147.1 44.7 L160.0 50.7 L177.9 38.5 L190.0 48.6 L181.1 68.4 L189.3 80.0 L210.9 78.4 L216.3 93.1 L198.7 105.8Z M120 62 a58 58 0 1 0 .1 0Z M120 92 a28 28 0 1 1 -.1 0Z'/%3E%3Cpath fill='%23ffffff' fill-opacity='.13' d='M112 95 h16 v50 h-16z'/%3E%3C/svg%3E") center calc(50% + 4px) / min(70%, 300px) no-repeat,
+  radial-gradient(rgba(255,255,255,.07) 1px, transparent 1.6px) 0 0 / 9px 9px, linear-gradient(#b7cbb0, #a9bfa3); }
+.rail .slot::before { border-color: rgba(184,128,27,.28); }
+/* the dock bays: painted dividers between the three parking spots, not boxes */
+.rail .slot::before { inset: -6px auto -6px -6px; width: 0; border: 0; border-left: 2px solid rgba(184,128,27,.38); border-radius: 0; }
+.rail .slot:first-of-type::before { display: none; }
+.rail .slot::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 24px; height: 3px; margin-left: -12px; border-radius: 2px; background: rgba(184,128,27,.35); pointer-events: none; }

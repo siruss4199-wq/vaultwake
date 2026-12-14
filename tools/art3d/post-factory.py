@@ -3,13 +3,16 @@
 # module v5/factory-anchors.mjs (positions in % of the cropped stage).
 import json, glob, os
 from PIL import Image, ImageEnhance
-SRC, DST, W = 'tools/art3d/out', 'v5/assets', 1000
+SRC, DST, W = 'tools/art3d/out', 'v5/assets', 1200
 files = sorted(glob.glob(f'{SRC}/layer-*.png'))
 ims = {os.path.basename(f)[6:-4]: Image.open(f).convert('RGBA') for f in files}
 box = None
 for im in ims.values():
     a = im.getchannel('A').point(lambda v: 255 if v > 24 else 0).getbbox()
     if a: box = a if not box else (min(box[0], a[0]), min(box[1], a[1]), max(box[2], a[2]), max(box[3], a[3]))
+# the street runs edge to edge: crop the sides exactly at the ends of the road
+_A = json.load(open(f'{SRC}/anchors.json'))['anchors']
+if 'roadL' in _A and 'roadR' in _A: box = (round(_A['roadL'][0]), box[1], round(_A['roadR'][0]), box[3])
 bw, bh = box[2] - box[0], box[3] - box[1]
 H = round(W * bh / bw)
 for k, im in ims.items():

@@ -53,7 +53,7 @@ const grid = $('grid'), app = $('app'), fx = $('fx'), stage = $('stage');
 // the Clockwork Pup is the face of the game, down to the browser tab
 { const l = document.createElement('link'); l.rel = 'icon'; l.href = ART('bot-pup'); document.head.appendChild(l); }
 document.documentElement.style.setProperty('--bench', `url("${ART('world-bench')}")`);
-let peeking = false, peekT = null;
+let peeking = false, peekT = null, peekAt = null; // peekAt: the x (in % of the street) a peek centres on
 const cells = [];
 for (let i = 0; i < C.N; i++) {
   const d = document.createElement('div'); const [r, c] = C.rc(i);
@@ -62,31 +62,42 @@ for (let i = 0; i < C.N; i++) {
 function layout() {
   const H = app.clientHeight, W = app.clientWidth, short = H < 700;
   app.classList.toggle('short', short);
-  // The board takes all the width it can; the factory gets the height that is left (never less than a readable band).
-  const gap = short ? 2 : 3, pad = short ? 4 : 6, frame = 6, side = 4;
-  const dockH = document.querySelector('.dock').offsetHeight || 58;
+  // v0.12 one world, top to bottom: sky, the factory street, the loading dock with the
+  // order tickets, the factory floor (the board), the console. The board takes all the
+  // room it can; the street keeps its road and loses only sky and chimney tops on short phones.
+  const gap = short ? 2 : 3, pad = short ? 5 : 7, side = 5, edge = 7;
+  const navH = document.querySelector('.dock').offsetHeight || 54;
   sizeRail(W, short);
-  // the rail tucks over the island's base (below the road), so it costs little height
-  const railH = $('rail').offsetHeight || 56, tuck = Math.round(railH * 0.36), railNet = railH - tuck;
+  const railH = $('rail').offsetHeight || 58;
+  const streetH = W / ASPECT, tuck = Math.round(streetH * 0.07); // the dock lip covers the far curb
   $('rail').style.marginTop = -tuck + 'px';
-  const minWorld = Math.round(Math.max(short ? 130 : 170, H * (short ? 0.23 : 0.24)));
-  const cellW = (W - 2 * side - 2 * frame - 2 * pad - 6 * gap) / 7;
-  const cellH = (H - minWorld - railNet - dockH - 2 * frame - 2 * pad - 8 - 8 * gap) / 9;
-  const cell = Math.floor(Math.min(cellW, cellH, 66));
+  // the street wants nearly all of its height; it gives some back only to keep parts at least 40px
+  const cellW = (W - 2 * side - 2 * pad - 6 * gap) / 7;
+  const cellFor = world => (H - world - (railH - tuck) - navH - 2 * pad - 8 * gap - edge) / 9;
+  const want = Math.round(streetH * 0.93), floor = Math.round(streetH * 0.7);
+  let cell = Math.min(cellW, cellFor(want), 64);
+  if (cell < 40) cell = Math.min(cellW, 40, cellFor(floor));
+  cell = Math.floor(cell);
+  const minWorld = floor;
   grid.style.setProperty('--cell', cell + 'px'); grid.style.setProperty('--gap', gap + 'px'); grid.style.setProperty('--pad', pad + 'px');
-  const boardH = 9 * cell + 8 * gap + 2 * pad + 2 * frame + 8;
-  const worldH = Math.round(Math.min(Math.max(minWorld, H - boardH - railNet - dockH), W * 0.82));
+  const boardH = 9 * cell + 8 * gap + 2 * pad + edge;
+  const worldH = Math.max(minWorld, Math.floor(H - boardH - (railH - tuck) - navH));
   app.style.setProperty('--worldH', worldH + 'px');
-  // peek: the island band grows over the board for a closer look at the factory and its robots
+  // peek: the street band grows over the board for a closer look at the factory and its robots
   const peekH = peeking ? Math.round(Math.max(worldH * 1.55, H * 0.52)) : worldH;
   $('world').style.height = peekH + 'px'; $('world').style.marginBottom = worldH - peekH + 'px'; app.style.setProperty('--peekH', peekH + 'px');
-  // the island fills the band; its far tips may crop, the road and lots stay in view
-  const stageW = Math.min(W * (peeking ? 1.7 : 1.2), (peekH - 6) * ASPECT), stageH = stageW / ASPECT;
+  // tall phones: the street grows into the spare sky (its ends crop a little); peeking zooms on the pavement
+  const sky = short ? 30 : 46;
+  const stageW = peeking ? Math.min(W * 1.7, (peekH - 6) * ASPECT) : Math.min(W * 1.3, Math.max(W, (worldH - sky) * ASPECT)), stageH = stageW / ASPECT;
   stage.style.width = stageW + 'px'; stage.style.height = stageH + 'px';
-  stage.style.top = peekH - stageH - 2 + 'px';
-  // zoomed in, the stage centres on the pavement where the robots walk
-  stage.style.left = peeking ? Math.min(0, Math.max(W - stageW, W / 2 - stageW * 0.47)) + 'px' : '';
-  stage.style.transform = peeking ? 'none' : '';
+  stage.style.top = peekH - stageH + 'px';
+  const left = peeking && peekAt != null ? Math.min(0, Math.max(W - stageW, W / 2 - stageW * peekAt / 100)) : (W - stageW) / 2; stage.style.left = left + 'px'; stage.style.transform = 'none';
+  // each truck parks right above its ticket on the dock
+  if (!peeking) for (const [slot, s] of Object.entries(SLOT)) {
+    const el = $('rail').querySelector(`.slot[data-slot="${slot}"]`); if (!el) continue;
+    const cx = el.offsetLeft + el.offsetWidth / 2; s.u = Math.min(0.95, Math.max(0.05, (cx - left) / stageW));
+    const v = vehicles.get(slot); if (v) pos(v, roadAt(s.u));
+  }
   dodgeSign();
 }
 // Order cards share the rail evenly; their part icons shrink only when a card would not fit.
@@ -191,7 +202,7 @@ let shownCoins = state.coins;
 function renderHud(animate) {
   $('lvlNum').textContent = state.level;
   const lo = C.LEVEL_XP[state.level - 1] ?? 0, hi = C.LEVEL_XP[state.level] ?? lo + 300;
-  $('xpFill').style.width = Math.min(100, (state.xp - lo) / (hi - lo) * 100) + '%';
+  const xp = Math.min(100, (state.xp - lo) / (hi - lo) * 100); $('xpFill').style.width = xp + '%'; $('lvl').style.setProperty('--xp', xp.toFixed(1));
   if (!animate) { shownCoins = state.coins; $('coins').textContent = shownCoins; }
   renderGens();
   $('mute').classList.toggle('off', prefs.sound === 'off'); $('mute').classList.toggle('music', prefs.sound === 'all');
@@ -216,10 +227,10 @@ function layer(name, on) {
   return im;
 }
 // later buildings in the list sit in front (the art was drawn back to front)
-const ORDER = ['base', ...C.PROJECTS.flatMap(p => ['plot-' + p.id, 'frame-' + p.id, 'bld-' + p.id])];
+const ORDER = ['base', ...C.PROJECTS.flatMap(p => ['plot-' + p.id, 'frame-' + p.id, 'bld-' + p.id]), 'front'];
 function sortLayers() { [...layers.values()].sort((a, b) => ORDER.indexOf(a.dataset.layer) - ORDER.indexOf(b.dataset.layer)).forEach(im => $('layers').appendChild(im)); }
 function renderIsland() {
-  layer('base', true);
+  layer('base', true); layer('front', true);
   const next = C.nextProject(state);
   for (const p of C.PROJECTS) { layer('bld-' + p.id, state.built.includes(p.id)); layer('plot-' + p.id, next?.id === p.id && !state.framed); layer('frame-' + p.id, next?.id === p.id && state.framed); }
   renderLife(); renderBots();
@@ -236,7 +247,7 @@ function revealStage() {
 // Build sign floating over the next lot: what it is, what it costs, how close you are.
 let signEl = null;
 // a few lots sit behind a parked truck: lift their sign clear of the order bubble
-const SIGN_NUDGE = { toyshop: [0, 3], machine: [6, -5], rocket: [9, -12] };
+const SIGN_NUDGE = {};
 function renderSign() {
   const p = C.nextProject(state); renderGoal(p); revealStage();
   if (!p) { signEl?.remove(); signEl = null; return; }
@@ -254,7 +265,7 @@ function renderSign() {
   pos(signEl, [x + nx, Math.max(16, y + ny - (state.framed ? 4 : 0))]);
   signEl.style.display = '';
   const cost = C.stepCost(state), k = Math.min(1, state.coins / cost), ready = k >= 1;
-  signEl.querySelector('.bar i').style.width = k * 100 + '%';
+  signEl.querySelector('.bar i').style.width = k * 100 + '%'; signEl.style.setProperty('--k', k);
   signEl.querySelector('.cost b').textContent = ready ? cost : `${state.coins}/${cost}`;
   signEl.querySelector('.go').textContent = state.framed ? 'FINISH' : 'START';
   signEl.querySelectorAll('.steps i').forEach((el, n) => el.classList.toggle('on', n < (state.framed ? 1 : 0)));
@@ -476,7 +487,7 @@ $('goal').addEventListener('click', e => { e.stopPropagation(); unlockAudio(); i
 
 // ---------------------------------------------------------------- trucks and orders
 // parking spots along the road (0 = left end, 1 = right end), clear of the build signs
-const SLOT = { van: { u: 0.12, art: 'veh-van', w: 13, bi: 0.86 }, truck: { u: 0.38, art: 'veh-truck', w: 19, bi: 1 }, pickup: { u: 0.8, art: 'veh-van', w: 13, bi: 0.86, tint: true } };
+const SLOT = { van: { u: 1 / 6, art: 'veh-van', w: 12, bi: 0.86 }, truck: { u: 0.5, art: 'veh-truck', w: 17, bi: 1 }, pickup: { u: 5 / 6, art: 'veh-van', w: 12, bi: 0.86, tint: true } };
 const roadAt = u => { const [ax, ay] = ANCHORS.roadL, [bx, by] = ANCHORS.roadR; return [ax + (bx - ax) * u, ay + (by - ay) * u]; };
 const vehicles = new Map();
 function kickDust(v) {
@@ -551,8 +562,8 @@ function updateBubble(b, o, build) {
 // Tap the island (or meet a new robot): the band grows for a few seconds, then settles back.
 function peek(on, ms = 4200) {
   clearTimeout(peekT);
-  if (on === peeking) { if (on) peekT = setTimeout(() => peek(false), ms); return; }
-  peeking = on; app.classList.toggle('peek', on); layout();
+  if (on === peeking) { if (on) { layout(); peekT = setTimeout(() => peek(false), ms); } return; }
+  peeking = on; app.classList.toggle('peek', on); layout(); if (!on) peekAt = null;
   setTimeout(dodgeSign, 380);
   if (on) { peekT = setTimeout(() => peek(false), ms); tel.count('peek'); sfx('servo'); }
 }
@@ -633,6 +644,8 @@ function burst(i, t, chain = 'gear', scale = 1) {
   const cellEl = cells[i], { x, y, w } = cellPt(i), big = (1 + t * 0.13) * scale;
   const g = document.createElement('div'); g.className = 'glowUnder ' + chain; cellEl.insertBefore(g, cellEl.firstChild);
   g.animate([{ opacity: 0, transform: 'scale(.3)' }, { opacity: 1, transform: 'scale(1.3)', offset: 0.25 }, { opacity: 0, transform: 'scale(1.7)' }], { duration: 700, easing: 'ease-out' }).onfinish = () => g.remove();
+  // the part lands on the floor: an elliptical ripple runs out through the epoxy from under it
+  const fr = add('floorRing' + (t >= 4 ? ' big' : ''), x, y + w * 0.3, { width: w * 1.6 * big + 'px', height: w * 0.62 * big + 'px' }); setTimeout(() => fr.remove(), 760);
   const cols = chain === 'gold' ? GOLD_FX : CHAIN_FX[chain] || CHAIN_FX.gear;
   for (const [k, d] of [[0, 0], [1, 90]]) {
     const r = add('ring', x, y, { width: w + 'px', height: w + 'px', borderColor: k ? '#fff' : cols[1] });
@@ -1135,6 +1148,8 @@ async function doBuild() {
   if (step === 'framed') return doFrame(p, r);
   tel.moment('build', { id: p.id }); tel.first('build_' + p.id);
   sfx('build'); buzz('build');
+  // the street zooms in on the lot, so the new building goes up big in front of you
+  peekAt = ANCHORS['site-' + p.id][0]; peek(true, 4600); await wait(reduced ? 0 : 400);
   const site = stagePoint('site-' + p.id), top = stagePoint(p.id + '-top');
   dust(site, 9);
   await wait(500); dust(site, 7); await wait(450);
@@ -1145,6 +1160,8 @@ async function doBuild() {
   renderLife();
   banner(p);
   await wait(700);
+  // back to the board before the new machines fly onto it
+  if (peeking) { peek(false); await wait(reduced ? 0 : 360); }
   for (const e of r.events) {
     if (e.type === 'placed') { const to = cellPt(e.at); await flyImg(artOf(e.x), top, to, { size: to.w * 1.3, dur: 700, arc: -120, scaleTo: 0.8 }); renderCell(e.at, 'land'); burst(e.at, 3, e.x.c || 'gear', 0.8); sfx('click'); await wait(120); }
     if (e.type === 'powered') { renderCell(e.at, 'born'); burst(e.at, 5, 'power'); sfx('upgrade'); await wait(200); }
@@ -1164,6 +1181,7 @@ async function doBuild() {
 async function doFrame(p, r) {
   tel.moment('frame', { id: p.id }); tel.first('frame_' + p.id);
   sfx('frame'); buzz('build');
+  peekAt = ANCHORS['site-' + p.id][0]; peek(true, 3000); await wait(reduced ? 0 : 400);
   const site = stagePoint('site-' + p.id);
   dust(site, 8); await wait(380);
   layer('plot-' + p.id, false);
@@ -1171,6 +1189,7 @@ async function doFrame(p, r) {
   if (!reduced) { const [ox, oy] = ANCHORS['site-' + p.id]; im.style.transformOrigin = `${ox}% ${oy}%`; im.animate([{ transform: 'scale(1, .2)', opacity: 0 }, { transform: 'scale(1, 1.08)', opacity: 1, offset: 0.6 }, { transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.3,0,.4,1)' }); }
   await wait(300); dust(site, 6); hammer(stagePoint('frame-' + p.id));
   plus('Construction started!', { x: site.x, y: site.y - site.w * 0.6 }, 'gift');
+  await wait(reduced ? 0 : 500); if (peeking) { peek(false); await wait(reduced ? 0 : 360); }
   for (const e of r.events) if (e.type === 'gift') { await wait(250); await giftDrop(e); }
   for (const e of r.events) if (e.type === 'placed') { // the workshop needs wood: the Sawmill flies in from the lot
     await wait(200); const to = cellPt(e.at); await flyImg(artOf(e.x), site, to, { size: to.w * 1.3, dur: 700, arc: -120, scaleTo: 0.8 });

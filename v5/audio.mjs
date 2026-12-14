@@ -48,6 +48,7 @@ const SOUNDS = {
   merge: ({ tier = 2, combo = 0 } = {}) => {
     const n = note(tier - 2 + combo);
     tone(220 + tier * 30, 0.08, 0.07, 'sine', 0, 2.6);
+    tone(95 + tier * 6, 0.07, 0.06, 'sine', 0, 0.6); // the thunk of the part landing on the floor
     noise(0.05, 0.12, 2600 + tier * 250);
     bell(n, 0.05, 0.02, 0.28 + tier * 0.05);
     noise(0.18, 0.05, 7000, 0.05, 1.5, 'highpass');
