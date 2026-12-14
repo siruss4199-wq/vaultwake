@@ -170,6 +170,11 @@ function renderCell(i, cls) {
 // (or the refill price when it is empty), the part it takes to learn its next
 // ability (glowing when you have one), stars for its level and, once it is
 // its level plate (the art itself changes at every level).
+// the plan's next step, worked out once per board state (machines ask for it while drawing)
+let planMemo = { s: null, v: null };
+const planStepNow = () => { if (planMemo.s !== state) planMemo = { s: state, v: G.planStep(state) }; return planMemo.v; };
+// a part the building or the robot is counting on (as it is, or on its way up)
+const planCounts = i => { const f = T.forWhat(state, state.cells[i]); return !!f && f.o.kind !== 'order'; };
 function genTag(i) {
   const d = cells[i], x = state.cells[i], tag = d.querySelector('.hop'); if (!tag || x?.k !== 'gen') return;
   const cap = C.HOPPER[x.lv], n = x.n, owed = x.h > 0, empty = n <= 0 && !owed, cost = C.refillCost(state, i);
@@ -179,8 +184,14 @@ function genTag(i) {
   if (tag.dataset.h !== html) { tag.innerHTML = html; tag.dataset.h = html; }
   tag.classList.toggle('pips', !empty); tag.classList.toggle('big', cap > 3);
   d.classList.toggle('empty', empty); d.classList.toggle('poor', poor); d.classList.toggle('free', free);
+  // v0.18: a refill costs coins: the price is shown, but it only lights up when the plan's next step is this refill
+  const ps = empty && !free ? planStepNow() : null; d.classList.toggle('fillWant', !!ps && ps.k === 'refill' && ps.at === i);
   // the next ability: the part to drop on it
-  const need = C.upgradeNeed(state, i); let u = d.querySelector('.upg');
+  // v0.18: the next ability shows only when a part you hold fits it (and the plan is not counting on that part):
+  // otherwise it is one more badge to read. Its price is on the machine's info toast.
+  const fit = state.cells.findIndex(y => C.fitsMachine(state, y, i));
+  const spare = fit >= 0 && !planCounts(fit);
+  const need = spare ? C.upgradeNeed(state, i) : null; let u = d.querySelector('.upg');
   if (need && !u) { u = document.createElement('span'); u.className = 'upg'; u.innerHTML = '<img alt=""><b>▲</b>'; d.appendChild(u); }
   else if (!need && u) { u.remove(); u = null; }
   if (u) {
@@ -189,12 +200,12 @@ function genTag(i) {
     // the first time you hold a part that would teach this machine something, say what (once per ability)
     const key = x.g + need.lv;
     // (v0.15: the first upgrade is a tutorial of its own; the told list lives in the save)
-    if (ready && state.built.length && !state.tut.told.includes(key) && !building && !delivering && (!coachOn() || state.tut.done.upgrade)) { state.tut.told.push(key); save(); setTimeout(() => upgInfo(i), 600); }
+    if (ready && state.built.length && !state.tut.told.includes(key) && !building && !delivering && !coachCard && !task && (!coachOn() || state.tut.done.upgrade)) { state.tut.told.push(key); save(); setTimeout(() => upgInfo(i), 600); }
   }
   // the machine itself changes at every level (new art); a small plate names its level
   if (d.dataset.lv !== String(x.lv)) {
     d.dataset.lv = x.lv; d.querySelector('.lvMark')?.remove(); d.querySelector('.armMark')?.remove();
-    const m = document.createElement('span'); m.className = 'lvMark'; m.textContent = x.lv; d.appendChild(m);
+    const m = document.createElement('span'); m.className = 'lvMark'; m.textContent = 'Lv' + x.lv; d.appendChild(m);
   }
   d.setAttribute('aria-label', `${nameOf(x)}, level ${x.lv}: ${C.machineInfo(x).does}. ${empty ? (free ? 'Free refill' : `Refill for ${cost} coins`) : `${n} of ${cap} pairs left`}${need ? `. Drop ${an(C.itemName(need.c, need.t))} on it: ${C.MACHINES[x.g][need.lv].name}` : ''}`);
 }
@@ -203,13 +214,15 @@ function renderBoard() { for (let i = 0; i < C.N; i++) renderCell(i); markWants(
 function markWants() {
   const want = new Set();
   for (const o of state.orders) { const cs = C.orderCells(state, o); if (cs) cs.forEach(i => want.add(i)); }
-  cells.forEach((d, i) => d.classList.toggle('want', want.has(i)));
   // v0.14: parts the building site takes get a marigold badge (building comes first)
   const site = new Set(C.siteCells(state).map(([, i]) => i)); cells.forEach((d, i) => d.classList.toggle('swant', site.has(i)));
+  // v0.18: one badge per part, plan first: building (hammer), then robot (robot), then truck (truck);
+  // a truck badge never sits on a part the building or the robot is counting on
+  cells.forEach((d, i) => d.classList.toggle('want', want.has(i) && !site.has(i) && !planCounts(i) && !(C.bench(state) >= 0 && C.benchSlot(state, state.cells[i]) >= 0)));
   // parts the Workbench can take get a small robot badge (unless a truck is waiting for them)
   const bi = C.bench(state);
   let take = false;
-  cells.forEach((d, i) => { const f = bi >= 0 && C.benchSlot(state, state.cells[i]) >= 0; take ||= f; d.classList.toggle('bwant', f && !want.has(i)); });
+  cells.forEach((d, i) => { const f = bi >= 0 && C.benchSlot(state, state.cells[i]) >= 0; take ||= f; d.classList.toggle('bwant', f && !site.has(i)); });
   if (bi >= 0) cells[bi].classList.toggle('canTake', take); // the Workbench glows while a part on the board fits it
   renderGens();
   for (const o of state.orders) { const v = vehicles.get(o.slot); if (v && v.dataset.order === String(o.id)) updateBubble(v._b, o); }
@@ -282,7 +295,7 @@ function renderSign() {
     signEl = document.createElement('button'); signEl.type = 'button'; signEl.className = 'site'; signEl.dataset.id = p.id;
     signEl.innerHTML = `<img src="${ART(C.projectIcon(p))}" alt=""><span class="steps"><i></i><i></i></span><span class="bar"><i></i></span><span class="cost"><b></b></span><span class="go"></span>`;
     signEl.setAttribute('aria-label', `Build ${p.name}: ${p.does}`);
-    signEl.onclick = e => { e.stopPropagation(); doBuild(); };
+    signEl.onclick = e => { e.stopPropagation(); if (!C.siteReady(state)) { const k = T.siteKey(state); sfx('select'); return k ? openTask(k) : openPlan(); } doBuild(); };
     $('signs').appendChild(signEl);
   }
   // once the frame is up, the sign rises above the scaffolding so the frame stays in view
@@ -317,10 +330,11 @@ function renderGoal(p) {
   const con = C.contract(state), done = con.filter(n => n.done).length, take = [...C.siteCells(state), ...C.siteStore(state)], ready = take.length > 0;
   g.querySelector('.gbar i').style.transform = `scaleX(${done / con.length})`;
   const sk = T.objective(state, T.siteKey(state)), sst = sk ? T.status(state, sk) : [];
-  const html = ready ? (done + take.length >= con.length ? 'Finish' : 'Deliver') : con.map((n, k) => `<i class="need${n.done ? ' done' : sst[k] === 'ready' ? ' have' : ''}"><img src="${ART(n.c + n.t)}" alt=""></i>`).join('');
+  // v0.18: the parts are always shown (inspect: tap the chip); when some can go in, a separate button delivers them
+  const html = con.map((n, k) => `<i class="need${n.done ? ' done' : sst[k] === 'ready' || sst[k] === 'stored' ? ' have' : ''}"><img src="${ART(n.c + n.t)}" alt=""></i>`).join('') + (ready ? `<em class="go">${done + take.length >= con.length ? 'Finish' : 'Deliver'}</em>` : '');
   const b = g.querySelector('b'); if (b.dataset.h !== html) { b.innerHTML = html; b.dataset.h = html; }
   g.classList.toggle('ready', ready); g.classList.toggle('framed', state.framed); g.classList.add('plan');
-  g.setAttribute('aria-label', `${p.name}: needs ${con.filter(n => !n.done).map(n => C.itemName(n.c, n.t)).join(', ')}${ready ? '. Tap to deliver' : '. Tap to see how to make them'}`);
+  g.setAttribute('aria-label', `${p.name}: needs ${con.filter(n => !n.done).map(n => C.itemName(n.c, n.t)).join(', ')}${ready ? '. Deliver button: put the ready parts in' : ''}. Tap to see how to make them`);
 }
 // The sign must never sit on an order bubble (it would also steal its taps):
 // slide it sideways, toward the side with more room, until it clears every bubble.
@@ -486,7 +500,8 @@ mascotEl.addEventListener('click', e => {
   if (C.bench(state) >= 0) openBlueprint(false); else toast(`<img src="${ART('bot-pup')}" alt=""><span>${ghostLine()}</span>`, 2400);
 });
 
-$('goal').addEventListener('click', e => { e.stopPropagation(); unlockAudio(); clearHint(); if (C.siteReady(state)) return doBuild(); const k = T.siteKey(state); if (k) openTask(k); else openPlan(); });
+// v0.18: the chip's Deliver button delivers; the rest of the chip shows what the building needs
+$('goal').addEventListener('click', e => { e.stopPropagation(); unlockAudio(); clearHint(); if (e.target.closest('.go') && C.siteReady(state)) return doBuild(); const k = T.siteKey(state); if (k) openTask(k); else openPlan(); });
 
 // ---------------------------------------------------------------- trucks and orders
 // parking spots along the road (0 = left end, 1 = right end), clear of the build signs
@@ -517,7 +532,7 @@ function makeVehicle(o, enter) {
   v._b = b; b._v = v; $('lot').appendChild(v); vehicles.set(o.slot, v);
   $('rail').querySelector(`.slot[data-slot="${o.slot}"]`).appendChild(b); sizeRail();
   updateBubble(b, o, true);
-  b.onclick = e => { if (e.target.closest('.swapBtn')) { e.stopPropagation(); return swapTap(o.slot); } tryDeliver(o.slot); };
+  b.onclick = e => { if (e.target.closest('.swapBtn')) { e.stopPropagation(); return swapTap(o.slot); } tryDeliver(o.slot, { tap: true }); };
   if (enter && !reduced) {
     const [dx, dy] = roadVec(-stage.clientWidth * 0.7);
     v.animate([{ transform: `translate(-50%,-78%) translate(${dx}px, ${dy}px)` }, { transform: 'translate(-50%,-78%)' }], { duration: 950, easing: 'cubic-bezier(.2,.9,.3,1.05)' });
@@ -1067,11 +1082,13 @@ function upgInfo(i) {
 }
 function doOpen(i) { const r = C.open(state, i); if (!r.ok) return; apply(r); play(r.events).then(idle); }
 let delivering = false;
-async function tryDeliver(slot) {
+async function tryDeliver(slot, { tap = false } = {}) {
   if (delivering) return;
   const o = state.orders.find(x => x.slot === slot); if (!o) return;
   const v = vehicles.get(slot), b = v?._b; if (!b) return;
   const r = C.deliver(state, o.id);
+  // v0.18: tapping a truck that is not ready simply shows what it needs (no error: looking is not a mistake)
+  if (!r.ok && tap) { sfx('select'); openTask(T.orderKey(state, slot)); return; }
   if (!r.ok) { setTimeout(() => openTask(T.orderKey(state, slot)), 320); sfx('error'); b.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(5px)' }, { transform: 'translateX(-3px)' }, { transform: 'translateX(0)' }], { duration: 300 }); b.querySelectorAll('.need:not(.have) img').forEach(im => im.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.25)' }, { transform: 'scale(1)' }], { duration: 320 })); return; }
   delivering = true; unlockAudio(); clearHint();
   const ev = r.events.find(e => e.type === 'delivered'), target = centerOf(b), vip = !!o.special;
@@ -1492,7 +1509,9 @@ function showCoach(c) {
   if (c.mode === 'lesson') { if (!state.tut.shown[c.id]) { state.tut.shown[c.id] = 1; save(); } tel.log('tut', { id: c.id, kind: c.kind }); tel.count('tut'); }
   const el = coachEl;
   el.className = `coach show m-${c.mode} k-${c.kind || 'info'}`;
-  el.innerHTML = `<span class="demo">${demoHtml(c.demo || [])}</span><span class="txt"><small>${c.mode === 'lesson' && c.kind === 'info' ? TAG.info : TAG[c.mode] || ''}</small><b>${c.do}</b>${c.why ? `<span>${c.why}</span>` : ''}${c.get ? `<em>You get: ${c.get}</em>` : ''}</span>` +
+  // v0.18: smaller: a "do" lesson needs no label line, and what you get sits on the reason's line
+  const tag = c.mode === 'lesson' && c.kind === 'do' ? '' : c.mode === 'lesson' && c.kind === 'info' ? TAG.info : TAG[c.mode] || '';
+  el.innerHTML = `<span class="demo">${demoHtml(c.demo || [])}</span><span class="txt">${tag ? `<small>${tag}</small>` : ''}<b>${c.do}</b>${c.why || c.get ? `<span>${c.why || ''}${c.get ? `<em>${c.why ? ' · ' : ''}${c.get}</em>` : ''}</span>` : ''}</span>` +
     (c.mode === 'lesson' || c.mode === 'demo' ? `<button type="button" class="cskip">${c.mode === 'demo' ? 'Close' : c.skip}</button>` : '');
   el.dataset.id = c.id || ''; el.setAttribute('aria-label', [c.do, c.why, c.get && 'You get: ' + c.get].filter(Boolean).join('. '));
   playDemo(); markTargets(); placeCoach(); sfx('select');
@@ -1695,10 +1714,12 @@ function showTask(st, sig) {
   if (learn && !state.tut.shown[lid]) { state.tut.shown[lid] = 1; save(); }
   coachCard = { mode: 'task', kind: 'do', id: 'task', sig, step: st, live: true, focus: focusOf(st), t0: performance.now(), atMove: moves, ms: 0 };
   const done = o.needs.filter(n => n.done).length;
-  const head = o.kind === 'order' ? `${o.name.toUpperCase()} ORDER` : `${o.kind === 'bench' ? 'ROBOT' : 'BUILD'}: ${o.name.toUpperCase()} ${done}/${o.needs.length}`;
-  coachEl.className = 'coach show m-task k-do' + (was ? ' stepok' : '');
+  // v0.18: what kind of job (building, robot, truck) in its own colour, the name, how far along; one step below
+  const head = o.kind === 'order' ? `<i class="kind k-order">TRUCK</i>${o.name} · ${o.reward} coins` : `<i class="kind k-${o.kind}">${o.kind === 'bench' ? 'ROBOT' : 'BUILD'}</i>${o.name} ${done}/${o.needs.length}`;
+  const why = o.kind === 'order' ? '' : st.goal && (st.goal.c !== st.c || st.goal.t !== st.t) ? `for the ${C.itemName(st.goal.c, st.goal.t)}` : '';
+  coachEl.className = `coach show m-task k-do t-${o.kind}` + (was ? ' stepok' : '');
   coachEl.innerHTML = `<span class="thead"><small>${head}</small><button type="button" class="cskip" aria-label="Hide the guide">✕</button></span>` +
-    `<span class="tline">${stepChain(goal, st)}</span><span class="txt"><b>${T.stepText(state, st)}</b>${learn ? `<span>${learn}</span>` : ''}<em>${T.purpose(state, st)}</em></span>`;
+    `<span class="tline">${stepChain(goal, st)}</span><span class="txt"><b>${T.stepText(state, st)}</b>${learn ? `<span>${learn}</span>` : why ? `<span>${why}</span>` : ''}</span>`;
   coachEl.dataset.id = 'task'; coachEl.setAttribute('aria-label', [T.stepText(state, st), learn, T.purpose(state, st)].filter(Boolean).join('. '));
   markTargets(); markChain(goal); placeCoach();
   if (!reduced) setTimeout(() => { if (coachCard?.mode === 'task' && coachCard.sig === sig) coachHand(); }, 350);
@@ -1710,7 +1731,8 @@ function markChain(goal) {
   if (!goal || coachCard?.mode !== 'task') return;
   const { up, at } = T.chainCells(state, goal.c, goal.t);
   const mine = i => cells[i].classList.contains('tsrc') || cells[i].classList.contains('tdst');
-  up.forEach(i => { if (!mine(i)) cells[i].classList.add('tchain'); }); at.forEach(i => { if (!mine(i)) cells[i].classList.add('ttarget'); });
+  // v0.18: only the step's own two cells glow; parts already at the goal level get a small 'keep' tick (no more rings on the way up)
+  void up; at.forEach(i => { if (!mine(i)) cells[i].classList.add('ttarget'); });
 }
 // ---- pictures of a chain: the producer, each level (how many are on the board), the goal
 const nodeHtml = (art, cls = '', n = 0, tag = '') => `<i class="tn ${cls}${n ? ' has' : ''}"><img src="${ART(art)}" alt="">${n ? `<u>×${n}</u>` : ''}${tag ? `<s>${tag}</s>` : ''}</i>`;
@@ -1735,13 +1757,23 @@ function stepChain(goal, st) {
 }
 // ---- the task sheet: every part of a job, how it is made, and where it stands
 const STATUS = { done: ['✓ Delivered', 'done'], ready: ['Ready', 'ready'], stored: ['In Storage', 'ready'], missing: ['To make', 'miss'] };
+// the three kinds of jobs, named the same everywhere (task card, task sheet)
+const KIND = { site: 'BUILDING', bench: 'ROBOT', order: 'TRUCK ORDER · OPTIONAL' };
+// a part that is ready goes where it belongs, straight from the sheet
+function deliverNeed(o, k) {
+  if (o.kind === 'site') return doBuild();
+  if (o.kind === 'order') return tryDeliver(o.slot);
+  const bi = C.bench(state), at = T.alloc(state, o)[k];
+  if (at >= 0) return doDrop(at, bi, false);
+  if (at === T.STORE) return benchStore(bi);
+}
 function openTask(key, { fresh = false } = {}) {
   const o = key && T.objective(state, key); if (!o) return;
   document.querySelector('.taskSheet')?.remove();
   document.querySelectorAll('.banner').forEach(n => n.remove()); // a sheet replaces any passing banner
   sfx(fresh ? 'servo' : 'select'); tel.count('taskSheet'); tel.log('taskSheet', { key });
-  const st = T.status(state, o), done = st.filter(x => x === 'done').length;
-  const sub = o.kind === 'site' ? 'Make these parts, then tap the pin over the lot to deliver them.' : o.kind === 'order' ? `Optional buyer: pays <b>${o.reward} coins</b>${o.special ? ' and a gift' : ''}. Tap the truck when every part is ready.` : `Drop these parts on the Workbench. <b>${o.role}:</b> ${o.perk}`;
+  const st = T.status(state, o), done = st.filter(x => x === 'done').length, allIn = st.every(x => x === 'ready' || x === 'stored');
+  const sub = o.kind === 'site' ? 'Make these parts. Deliver puts ready ones into the building.' : o.kind === 'order' ? `Optional buyer: pays <b>${o.reward} coins</b>${o.special ? ' and a gift' : ''}. Tap the truck when every part is ready.` : `Drop these parts on the Workbench. <b>${o.role}:</b> ${o.perk}`;
   const rows = o.needs.map((n, k) => {
     const r = T.recipe(state, n.c, n.t), [lab, cls] = STATUS[st[k]];
     const label = st[k] === 'done' && o.kind === 'bench' ? '✓ In' : lab;
@@ -1750,11 +1782,13 @@ function openTask(key, { fresh = false } = {}) {
     // v0.17: the production line that can make it for you
     const line = st[k] === 'missing' && linesOn() && C.jobOpen(state, n.c) ? (() => { const cap = C.targetMax(state), lt = Math.min(cap, n.t), ws = C.workers(state, n.c).length, L = state.lines[n.c], on = L.target === 'auto' ? C.lineTarget(state, n.c) === lt : L.target === lt;
       return `<em class="tline2"><img src="${ART('icon-robot')}" alt="">${C.LINES[n.c]}${ws ? (on ? ` is making level ${lt}` : `: set it to Lv ${lt}`) : ': give it a robot'}${n.t > cap ? `, then merge up to ${n.t}` : ''}</em>`; })() : '';
-    return `<div class="trow s-${cls}"><span class="ttop"><b>${C.itemName(n.c, n.t)}</b><span class="tst">${label}</span>${st[k] !== 'done' ? `<button type="button" data-k="${k}">${st[k] === 'ready' || st[k] === 'stored' ? 'Deliver' : 'Guide me'}</button>` : ''}</span>${how}${line}</div>`;
+    // v0.18: Deliver delivers (Guide me guides): two different buttons for two different things
+    const has = st[k] === 'ready' || st[k] === 'stored', canGo = has && (o.kind !== 'order' || allIn);
+    return `<div class="trow s-${cls}"><span class="ttop"><b>${C.itemName(n.c, n.t)}</b><span class="tst">${label}</span>${st[k] === 'done' || (has && !canGo) ? '' : canGo ? `<button type="button" class="tdo" data-do="${k}">${o.kind === 'order' ? 'Sell' : 'Deliver'}</button>` : `<button type="button" data-k="${k}">Guide me</button>`}</span>${how}${line}</div>`;
   }).join('');
   const plan = o.kind === 'site' ? `<button type="button" data-a="plan" class="tsPlan${state.tut.done.plan ? '' : ' tdst'}"><img src="${ART('icon-rocket')}" alt="">Rocket Plan ${state.built.length}/${C.PROJECTS.length}</button>` : '';
   const d = document.createElement('div'); d.className = 'bookSheet taskSheet';
-  d.innerHTML = `<div class="sheet">${fresh ? '<span class="newTag">NEW: ROBOT WORKBENCH</span>' : ''}<header><b><img class="hi" src="${ART(o.icon)}" alt="">${o.name}</b><span>${done}/${o.needs.length}</span></header>` +
+  d.innerHTML = `<div class="sheet">${fresh ? '<span class="newTag">NEW: ROBOT WORKBENCH</span>' : ''}<header><b><img class="hi" src="${ART(o.icon)}" alt="">${o.name}</b><span>${done}/${o.needs.length}</span></header><small class="kind k-${o.kind}">${KIND[o.kind]}</small>` +
     `<p class="psub">${sub}</p><div class="tlist">${rows}</div><div class="pt">${plan}${linesOn() && st.some(x => x === 'missing') ? `<button type="button" data-a="factory" class="tsFac"><img src="${ART('icon-robot')}" alt="">Factory</button>` : ''}${st.some(x => x !== 'done') ? '<button type="button" data-a="guide" class="tgo">Guide me</button>' : ''}</div><footer>Tap outside to close</footer></div>`;
   app.appendChild(d);
   d.addEventListener('pointerdown', e => {
@@ -1763,6 +1797,7 @@ function openTask(key, { fresh = false } = {}) {
     e.stopPropagation(); d.remove();
     if (b.dataset.a === 'plan') return openPlan();
     if (b.dataset.a === 'factory') return openFactory();
+    if (b.dataset.do !== undefined) return deliverNeed(o, +b.dataset.do);
     startTask(key, b.dataset.k !== undefined ? +b.dataset.k : -1);
   });
 }

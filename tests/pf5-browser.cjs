@@ -43,7 +43,7 @@ async function play(browser, name, opts, mode, url) {
   // v0.16: the tutorial walks the first building through from the start: the task card shows the
   // job, the chain of the part (producer, each level with how many are on the board, the goal) and the step
   await p.waitForSelector('.coach.show.m-task', { timeout: 4000 });
-  { const t = await p.locator('.coach').innerText(); assert.match(t, /TOY WORKSHOP 0\/2/i); assert.match(t, /Merge two Planks/); assert.match(t, /level higher/i); assert.match(t, /Goal: Plank Bundle for the Toy Workshop/); }
+  { const t = await p.locator('.coach').innerText(); assert.match(t, /TOY WORKSHOP 0\/2/i); assert.match(t, /Merge two Planks/); assert.match(t, /level higher/i); assert.match(t, /BUILD\s*Toy Workshop/); assert.match(t, /GOAL/); /* v0.18: the kind label and the chain's GOAL tag name the target */ }
   assert.equal(await p.locator('.coach .tline .tn').count(), 3, 'Sawmill, Plank, Plank Bundle');
   assert.equal(await p.locator('.coach .tline .tn.goal s').textContent(), 'GOAL'); assert.equal(await p.locator('.coach .tline .tn.now u').textContent(), '×2', 'two Planks on the board');
   const [m1, m2] = await p.evaluate(() => { const st = __pf5.T.nextStep(__pf5.state, __pf5.T.siteKey(__pf5.state)); return [st.from, st.at]; });
@@ -95,7 +95,7 @@ async function play(browser, name, opts, mode, url) {
   await p.waitForFunction(() => __pf5.state.framed && document.querySelector('.layer[data-layer="frame-toyshop"]'));
   await p.waitForFunction(() => document.querySelectorAll('.bubble').length === 2, null, { timeout: 5000 });
   // the part went in: a confirmation, then the task goes on to the second part
-  await p.waitForFunction(() => /TOY WORKSHOP 1\/2/.test(document.querySelector('.coach.show.m-task')?.textContent || ''), null, { timeout: 12000 });
+  await p.waitForFunction(() => /TOY WORKSHOP 1\/2/i.test(document.querySelector('.coach.show.m-task')?.textContent || ''), null, { timeout: 12000 });
   assert.equal(await p.locator('.site.ready').count(), 0, 'coins do not raise buildings');
   // the last part (Twin Gears) finishes it: the press and the robot Workbench land
   await putItem({ k: 'item', c: 'gear', t: 3 });
@@ -105,7 +105,7 @@ async function play(browser, name, opts, mode, url) {
   await p.waitForFunction(() => document.querySelector('.cell.mach .pc') && document.querySelector('.cell.bench'), null, { timeout: 8000 });
   // v0.16: then the first robot is walked through (no pop-up; the Workbench's parts and their chains on the card)
   for (const gi of (await S(p)).cells.map((x, k) => (x?.k === 'gift' ? k : -1)).filter(k => k >= 0)) { await p.evaluate(() => document.querySelectorAll('.disc').forEach(d => d.dispatchEvent(new Event('pointerdown')))); await tapCell(gi); await p.waitForTimeout(400); }
-  await p.waitForFunction(() => /ROBOT: CLOCKWORK PUP/.test(document.querySelector('.coach.show.m-task')?.textContent || ''), null, { timeout: 12000 }); assert.equal(await p.locator('.bpSheet, .taskSheet').count(), 0);
+  await p.waitForFunction(() => /ROBOT\s*Clockwork Pup/.test(document.querySelector('.coach.show.m-task')?.textContent || ''), null, { timeout: 12000 }); assert.equal(await p.locator('.bpSheet, .taskSheet').count(), 0);
   const st = await S(p); const press = st.cells.findIndex(x => x?.k === 'mach');
   const g = st.cells.findIndex(x => x?.k === 'item' && x.c === 'gear'), c = st.cells.findIndex(x => x?.k === 'item' && x.c === 'crate');
   for (const from of [g, c]) {
@@ -120,7 +120,7 @@ async function play(browser, name, opts, mode, url) {
   await p.evaluate(() => { let s = structuredClone(__pf5.state);
     s.cells = s.cells.map(x => (x?.k === 'gift' || (x?.k === 'item' && x.c === 'toy') ? null : x)); s.coins = 0; const put = x => { const i = s.cells.findIndex((y, k) => !y && k > 20); s.cells[i] = x; };
     put({ k: 'item', c: 'gear', t: 3 }); put({ k: 'item', c: 'toy', t: 2 }); __pf5.set(s); });
-  await p.waitForFunction(() => document.querySelector('.cell.bench .slots i') && document.querySelectorAll('.cell.bwant').length === 2, null, { timeout: 5000 });
+  await p.waitForFunction(() => document.querySelector('.cell.bench .slots i') && document.querySelectorAll('.cell.bwant, .cell.swant').length === 2, null, { timeout: 5000 }); /* v0.18: one badge per part, the building first */
   for (const want of [['gear', 3], ['toy', 2]]) {
     const st2 = await S(p), bi = st2.cells.findIndex(x => x?.k === 'bench'), from = st2.cells.findIndex(x => x?.k === 'item' && x.c === want[0] && x.t === want[1]);
     if (mode === 'drag') { const a = await center(p, from), b = await center(p, bi); await p.mouse.move(a.x, a.y); await p.mouse.down(); for (let k = 1; k <= 6; k++) await p.mouse.move(a.x + (b.x - a.x) * k / 6, a.y + (b.y - a.y) * k / 6); await p.mouse.up(); }

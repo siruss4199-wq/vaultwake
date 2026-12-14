@@ -1087,3 +1087,44 @@ body.reduced .cell.tdst, body.reduced .site.tdst, body.reduced .bubble.tdst, bod
 .taskSheet .tsFac { display: flex; align-items: center; gap: 4px; } .taskSheet .tsFac img { width: 22px; height: 22px; object-fit: contain; }
 .taskSheet .tline2 { display: flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 12px; font-weight: 800; font-style: normal; color: #2f6f55; }
 .taskSheet .tline2 img { width: 20px; height: 20px; object-fit: contain; }
+
+/* ---- v0.18: one guide, a lighter screen ------------------------------------------------ */
+/* the guide card: smaller type, smaller pictures, fewer lines */
+.coach { padding: 5px 7px; gap: 7px; border-radius: 15px; }
+.coach .demo { padding: 2px 4px; border-radius: 10px; }
+.coach .demo img { width: 28px; height: 28px; }
+.coach .demo i { font-size: 13px; }
+.coach .txt b { font-size: 14px; line-height: 1.1; }
+.coach .txt span { font-size: 11.5px; line-height: 1.15; }
+.coach .txt span em { display: inline; font-style: normal; font-weight: 900; color: #2f8f3a; }
+.coach .cskip { min-width: 40px; font-size: 10.5px; }
+.coach.m-task { gap: 2px; padding: 4px 7px 5px; }
+.coach.m-task .tline .tn img, .coach.m-task .tline img { max-width: 26px; max-height: 26px; }
+.coach.m-task .tline .tn { width: 30px; height: 30px; }
+.coach.m-task .txt b { font-size: 14px; }
+.coach.m-task .thead small { display: flex; align-items: center; gap: 5px; font-size: 10px; letter-spacing: .04em; color: var(--ink2); }
+/* the three kinds of jobs, the same colours everywhere: building marigold, robot sky, truck teal */
+.kind { display: inline-block; font-style: normal; font-weight: 900; font-size: 9px; letter-spacing: .07em; line-height: 1; padding: 3px 6px 2px; border-radius: 6px; color: #fff; }
+.kind.k-site { background: #e0901a; } .kind.k-bench { background: #2a9fc4; } .kind.k-order { background: #3b7d74; }
+.coach.m-task.t-site { border-color: #f2b730; } .coach.m-task.t-bench { border-color: #39c6e8; } .coach.m-task.t-order { border-color: #6fb3a8; }
+.taskSheet small.kind { margin: -2px 0 4px; }
+.taskSheet .trow button.tdo { background: var(--ok, #45b649); color: #fff; }
+/* the goal chip: the parts always show; Deliver is its own button */
+.goal .go { font-style: normal; margin-left: 4px; padding: 4px 9px 3px; border-radius: 12px; background: #3fa73a; color: #fff; font: 900 12.5px/1 "Baloo 2", system-ui, sans-serif; box-shadow: 0 2px 0 #23702a; animation: goalPulse 1.4s ease-in-out infinite; }
+.goal.ready { background: var(--paper); animation: none; }
+body.reduced .goal .go { animation: none; }
+/* machines: the level reads as a level, an empty machine is calm unless the plan needs that refill */
+.cell.gen .lvMark { min-width: 0; padding: 0 4px; font-size: 9px; letter-spacing: 0; }
+.cell.gen.empty .hop { background: var(--tealD); color: #fff; animation: none; }
+.cell.gen.empty .hop img { opacity: .85; }
+.cell.gen.empty.fillWant .hop { background: var(--mari); color: var(--ink); animation: refillPulse 1.4s ease-in-out infinite; }
+.cell.gen.free .hop { background: var(--ok); color: #fff; }
+/* what each part is for: building = hammer, robot = robot, truck = truck (one badge per part) */
+.cell.bwant::before { width: 16px; height: 16px; border: 2px solid var(--paper); background: #2a9fc4 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect x='4' y='6' width='12' height='9' rx='2.5' fill='%23fff'/%3E%3Ccircle cx='8' cy='10.5' r='1.4' fill='%232a9fc4'/%3E%3Ccircle cx='12' cy='10.5' r='1.4' fill='%232a9fc4'/%3E%3Cpath d='M10 3v3' stroke='%23fff' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") center/13px no-repeat; }
+.cell.want::after { width: 16px; height: 16px; background: #3b7d74 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M2.5 6h9v7h-9z' fill='%23fff'/%3E%3Cpath d='M11.5 8.5h3.2l2.3 2.6V13h-5.5z' fill='%23fff'/%3E%3Ccircle cx='6' cy='14.5' r='1.7' fill='%23fff' stroke='%233b7d74'/%3E%3Ccircle cx='14' cy='14.5' r='1.7' fill='%23fff' stroke='%233b7d74'/%3E%3C/svg%3E") center/13px no-repeat; }
+/* during a guided step only its two cells glow; a part already at the goal level gets a quiet tick */
+.cell.tchain { box-shadow: none; }
+.cell.ttarget { box-shadow: inset 0 0 0 2px rgba(69,182,73,.55); }
+.goal b { display: flex; align-items: center; white-space: nowrap; }
+.goal.ready b { min-width: 0; }
+.goal.ready .need { margin-right: -2px; }

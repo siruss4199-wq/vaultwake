@@ -54,7 +54,7 @@ async function run([name, TAG, dev]) {
   });
   await p.goto(url); await p.waitForSelector('.cell .pc'); await p.waitForTimeout(800);
   await shot('06-launch-ready');
-  await p.locator('#goal').click({ force: true }); await p.waitForSelector('.choice.perks', { timeout: 15000 });
+  await p.locator('#goal .go').click({ force: true }); await p.waitForSelector('.choice.perks', { timeout: 15000 });
   await shot('07-upgrade-pick');
   await p.locator('.choice.perks button').first().click(); await p.waitForTimeout(500);
   const post = await p.evaluate(() => ({ launches: __pf5.state.launches, perks: __pf5.state.perks, next: __pf5.C.nextProject(__pf5.state).name, coins: __pf5.state.coins }));
