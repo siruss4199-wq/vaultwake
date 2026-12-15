@@ -1,0 +1,46 @@
+name: Pocket Foundry rebuild checks
+# v0.22: the rebuild branch had no CI. Core rules, the launch regressions (docs/PF22_LAUNCH.md)
+# and the browser suites run on every push to pf-rebuild. Nothing here publishes anything.
+on:
+  push:
+    branches: [pf-rebuild]
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Core rules, tasks, guide and launch adapter tests
+        run: node --test tests/pf5-core.test.mjs tests/pf15-coach.test.mjs tests/pf16-task.test.mjs tests/pf17-factory.test.mjs tests/pf18-guide.test.mjs tests/pf22-launch.test.mjs
+      - name: Pacing model
+        run: mkdir -p test-artifacts && node tools/pf5-pacing.mjs 35 | tee test-artifacts/pacing.txt
+      - run: npm install --no-save playwright@1.62.1 esbuild@0.25.11 && npx playwright install --with-deps chromium
+      - name: Builds (web, CrazyGames package, offline file)
+        run: node scripts/build-web.mjs site && node scripts/build-web.mjs dist/crazygames --cg && node scripts/build-v5.mjs
+      - name: Start a local server
+        run: |
+          python3 -m http.server 8080 >/tmp/pf-http.log 2>&1 &
+          for i in $(seq 50); do curl -sf -o /dev/null http://127.0.0.1:8080/site/index.html && break; sleep 0.2; done
+      - name: Launch regressions (storage, load failure, SDK lifecycle, frame sizes, first minute)
+        run: node tests/pf22-browser.cjs
+      - name: Entry audit (cold load, throttled phone, faults, iframes)
+        run: PF_PROFILES=desktop,slow4g node tools/pf-entry.cjs http://127.0.0.1:8080/site/index.html test-artifacts/entry.json 1
+      - name: Gameplay browser suites
+        run: |
+          PF_BASE=http://127.0.0.1:8080 node tests/pf5-browser.cjs
+          PF_BASE=http://127.0.0.1:8080 node tests/pf17-browser.cjs
+          PF_BASE=http://127.0.0.1:8080 node tests/pf18-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf-rebuild-checks
+          path: test-artifacts/

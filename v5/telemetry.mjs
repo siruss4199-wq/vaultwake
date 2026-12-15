@@ -2,6 +2,7 @@
 // the observer exports the JSON by hand (Collection book, with ?playtest).
 // Routine actions are counted, not logged one by one; notable moments are logged
 // with their time, so the export shows the rhythm of a session.
+import { store } from './store.mjs';
 const MAX_EVENTS = 1500;
 const IDLE_MS = 60000;      // no input for a minute: not active play
 const GAP_MS = 20000;       // a no-input stretch this long is a "gap" (waiting or confused)
@@ -9,7 +10,7 @@ const QUIET_MS = 90000;     // active play this long without a celebration is a 
 
 export function createTelemetry(key, version, meta = {}) {
   let d = null;
-  try { d = JSON.parse(localStorage.getItem(key) || 'null'); } catch { d = null; }
+  d = store.json(key, null);
   if (!d || d.v !== 2 || !Array.isArray(d.events)) d = { v: 2, sessions: 0, events: [], firsts: {}, counts: {}, activeMs: 0, inputs: 0, gaps: 0, maxGapMs: 0, quiet: 0, maxQuietMs: 0, sessionLog: [] };
   d.sessions++;
   const sid = d.sessions, t0 = performance.now();
@@ -42,7 +43,7 @@ export function createTelemetry(key, version, meta = {}) {
       if (!visible) { lastMoment += dt; return; } // time away does not count as quiet
       if (performance.now() - lastInput < IDLE_MS) { d.activeMs += dt; sessionActive += dt; } else lastMoment += dt;
     },
-    save() { d.sessionLog[d.sessionLog.length - 1].activeMs = Math.round(sessionActive); try { localStorage.setItem(key, JSON.stringify(d)); } catch { /* optional */ } },
+    save() { d.sessionLog[d.sessionLog.length - 1].activeMs = Math.round(sessionActive); store.set(key, JSON.stringify(d)); },
     // the readable part of the export; `state` adds where the player got to
     summary(state) {
       const at = id => d.firsts[id] ? d.firsts[id].activeS : null, c = d.counts, min = Math.max(0.1, d.activeMs / 60000);
@@ -57,6 +58,6 @@ export function createTelemetry(key, version, meta = {}) {
       };
     },
     export(state) { return JSON.stringify({ summary: this.summary(state), ...d }, null, 1); },
-    reset() { localStorage.removeItem(key); }
+    reset() { store.remove(key); }
   };
 }

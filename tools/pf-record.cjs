@@ -12,8 +12,17 @@ fs.mkdirSync(OUT, { recursive: true });
 (async () => {
   const b = await chromium.launch();
   const dev = DEV === 'desktop' ? { viewport: { width: 1280, height: 800 } } : { ...devices['iPhone 13'], hasTouch: false };
-  const ctx = await b.newContext({ ...dev, recordVideo: { dir: OUT, size: dev.viewport } });
+  const VIDEO = !process.env.PF_NOVIDEO;
+  const ctx = await b.newContext({ ...dev, ...(VIDEO ? { recordVideo: { dir: OUT, size: dev.viewport } } : {}) });
   const p = await ctx.newPage();
+  // v0.22: every overlay, card, banner, toast and tip that appears, with its time (the interruption log)
+  await p.addInitScript(() => {
+    const L = (window.__ui = []), t0 = performance.now(), seen = new WeakSet();
+    const SEL = '.disc, .choice, .sheet, .bookSheet, .lvlUp, .banner, .toast.show, .coach.show, .coach.on, .tease';
+    const note = el => { if (seen.has(el)) return; seen.add(el); L.push({ t: +((performance.now() - t0) / 1000).toFixed(1), cls: String(el.className).slice(0, 60), text: (el.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 90), blocks: getComputedStyle(el).pointerEvents !== 'none' && /disc|choice|sheet|bookSheet/.test(el.className) }); };
+    const start = () => new MutationObserver(() => { for (const el of document.querySelectorAll(SEL)) note(el); for (const el of document.querySelectorAll('.toast:not(.show), .coach:not(.show):not(.on)')) seen.delete(el); }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+    if (document.documentElement) start(); else addEventListener('DOMContentLoaded', start);
+  });
   const errors = []; p.on('pageerror', e => errors.push(e.message));
   await p.goto(`${BASE}${PATH}?debug&reset&seed=${SEED}`);
   await p.waitForTimeout(1500);
@@ -40,8 +49,11 @@ fs.mkdirSync(OUT, { recursive: true });
     await p.waitForTimeout(950 + Math.random() * 500);
   }
   const st = await p.evaluate(() => ({ built: __pf5.state.built, coins: __pf5.state.coins }));
-  const v = p.video(); await ctx.close(); const vp = await v.path();
-  fs.renameSync(vp, path.join(OUT, 'play.webm'));
+  const ui = await p.evaluate(() => window.__ui || []);
+  const tel = await p.evaluate(() => __pf5.telemetry().summary).catch(() => null);
+  fs.writeFileSync(path.join(OUT, 'ui-log.json'), JSON.stringify({ ui, tel }, null, 1));
+  const v = p.video(); await ctx.close();
+  if (v) fs.renameSync(await v.path(), path.join(OUT, 'play.webm'));
   console.log(JSON.stringify({ moves, secs: SECS, ...st, errors }));
   await b.close();
 })();

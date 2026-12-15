@@ -18,8 +18,8 @@ html = html.replace('<link rel="stylesheet" href="hud.css">', () => '<style>' + 
 html = html.replace('<link rel="stylesheet" href="boards.css">', () => '<style>' + readFileSync(resolve(root, 'boards.css'), 'utf8').replace(/url\(assets\/(tex-[a-z]+\.webp)\)/g, (_, f) => `url(data:image/webp;base64,${readFileSync(resolve(root, 'assets', f)).toString('base64')})`) + '</style>');
 html = html.replace(/src="assets\/([\w-]+)\.webp"/g, (_, k) => { if (!assets[k]) throw Error('missing asset ' + k); return `src="${assets[k]}"`; });
 const code = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
-const tag = '<script type="module" src="game.mjs"></script>';
-if (!html.includes(tag)) throw Error('entry script tag not found');
+const tag = /<script type="module" src="game\.mjs"[^>]*><\/script>/;
+if (!tag.test(html)) throw Error('entry script tag not found');
 html = html.replace(tag, () => `<script>globalThis.PF_ASSETS=${JSON.stringify(assets)};</script><script>${code}</script>`);
 mkdirSync('dist', { recursive: true });
 const out = `dist/Pocket_Foundry_ToyFactory_v${VERSION}.html`;

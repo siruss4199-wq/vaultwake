@@ -10,6 +10,10 @@ import { FIT } from './item-fit.mjs';
 import { BOXES } from './factory-boxes.mjs';
 import { sfx, unlockAudio, setMuted, setMusic, musicPlaying, buzz, setHaptics } from './audio.mjs';
 import { createTelemetry } from './telemetry.mjs';
+import { store, storageOk } from './store.mjs';
+import { createFunnel } from './funnel.mjs';
+import * as PF from './platform.mjs';
+PF.initPlatform(); // starts the portal SDK (if this build has one) without waiting for it
 
 const $ = id => document.getElementById(id);
 const ART = k => globalThis.PF_ASSETS?.[k] || `assets/${k}.webp`; // the offline build inlines the art
@@ -29,30 +33,44 @@ const GOLD_FX = ['#fff6c2', '#ffd34d', '#ffffff', '#ffb000', '#fff0a0'];
 const CHAIN_FX = { gear: ['#fff6c2', '#ffd34d', '#ffffff', '#ffb347'], crate: ['#fff1d6', '#ffb35c', '#ffffff', '#ff8f3a'], power: ['#e9fdff', '#7fe9ff', '#ffffff', '#5fb8ff'], toy: ['#ffe3f1', '#ff7ab8', '#ffffff', '#ffd34d', '#7fe0ff', '#9be86a'] };
 
 // ---------------------------------------------------------------- state
+let returning = false;
 let state = load();
 // sound: 'all' (music + sounds), 'sfx' (sounds only) or 'off'; v0.8 prefs only knew muted
-let prefs = JSON.parse(localStorage.getItem('pf6-prefs') || '{}');
+let prefs = store.json('pf6-prefs', {});
 if (!['all', 'sfx', 'off'].includes(prefs.sound)) prefs.sound = prefs.muted ? 'off' : 'all';
-const applySound = () => { setMuted(prefs.sound === 'off'); setMusic(prefs.sound === 'all'); };
+// the portal's mute (CrazyGames muteAudio) wins over the game's own setting
+let siteMuted = false;
+const applySound = () => { setMuted(siteMuted || prefs.sound === 'off'); setMusic(!siteMuted && prefs.sound === 'all'); };
+PF.onMute(m => { siteMuted = m; applySound(); });
 applySound(); setHaptics(true);
 function load() {
-  if (params.has('reset')) { localStorage.removeItem(C.SAVE_KEY); for (const k of [...C.OLD_SAVE_KEYS, 'pf7-telemetry', 'pf8-telemetry', 'pf9-telemetry']) localStorage.removeItem(k); clearLegacy(); }
+  if (params.has('reset')) { store.remove(C.SAVE_KEY); for (const k of [...C.OLD_SAVE_KEYS, 'pf7-telemetry', 'pf8-telemetry', 'pf9-telemetry']) store.remove(k); store.set('pf-reset-at', Date.now()); clearLegacy(); }
   // one economy (v0.9.3): every new factory is the same game; older saves keep playing
-  let saved = C.validate(localStorage.getItem(C.SAVE_KEY));
-  if (!saved && !params.has('reset')) for (const k of C.OLD_SAVE_KEYS) { saved = C.validate(localStorage.getItem(k)); if (saved) break; }
+  let saved = C.validate(store.get(C.SAVE_KEY));
+  if (!saved && !params.has('reset')) for (const k of C.OLD_SAVE_KEYS) { saved = C.validate(store.get(k)); if (saved) break; }
+  returning = !!saved;
   const s = saved || C.createState({ seed: +params.get('seed') || 1 + Math.floor(Math.random() * 2e9) });
   // v0.15: tutorial flags moved from loose localStorage keys into the save (a new game resets them all)
-  if (s.tut.mig) { const t = localStorage.getItem('pf10-told'); if (t) s.tut.told = t.split(',').filter(Boolean); if (localStorage.getItem('pf13-intro')) s.tut.intro = 1; K.migrate(s); }
+  if (s.tut.mig) { const t = store.get('pf10-told'); if (t) s.tut.told = t.split(',').filter(Boolean); if (store.get('pf13-intro')) s.tut.intro = 1; K.migrate(s); }
   clearLegacy();
   return s;
 }
 function clearLegacy() {
-  for (const k of ['pf13-intro', 'pf10-told', 'pf9-swapTip', 'pf13-swapTip', 'pf13-rescueTip']) localStorage.removeItem(k);
-  for (let n = localStorage.length - 1; n >= 0; n--) { const k = localStorage.key(n); if (k?.startsWith('pf9-tease-')) localStorage.removeItem(k); }
+  for (const k of ['pf13-intro', 'pf10-told', 'pf9-swapTip', 'pf13-swapTip', 'pf13-rescueTip']) store.remove(k);
+  for (const k of store.keys()) if (k.startsWith('pf9-tease-')) store.remove(k);
 }
 let resetting = false; // a new game is loading: nothing may write the old board back
 const tel = createTelemetry('pf9-telemetry', C.VERSION, { spawnMode: state.spawnMode, exp: state.exp, firstBot: state.firstBot, sound: prefs.sound });
-function save() { if (resetting) return; try { localStorage.setItem(C.SAVE_KEY, JSON.stringify(state)); } catch { /* storage full: play on */ } tel.save(); }
+let booted = false; // the board is up (set on the first frame after boot)
+const funnel = createFunnel({ version: C.VERSION, platform: PF.platformInfo.sdk || globalThis.CrazyGames ? 'crazygames' : 'web', returning });
+// the funnel hears the moments the playtest log already marks
+{ const F = { merge: 'firstMerge', spawn: 'firstMake', deliver: 'firstDeliver', supplied: 'firstDeliver' };
+  const first = tel.first, moment = tel.moment, count = tel.count;
+  tel.first = (type, extra) => { first(type, extra); if (F[type]) funnel.mark(F[type]); };
+  tel.count = (type, n) => { count(type, n); if (F[type]) funnel.mark(F[type]); };
+  tel.moment = (type, extra) => { moment(type, extra); if (type === 'build') funnel.mark('firstBuild'); if (type === 'assembled') funnel.mark('firstRobot'); }; }
+// saves go to this browser and, on CrazyGames, to the Data module (PF.dataSet coalesces the writes)
+function save() { if (resetting) return; const raw = JSON.stringify(state); store.set(C.SAVE_KEY, raw); PF.dataSet(C.SAVE_KEY, raw); tel.save(); }
 function apply(r) {
   state = r.state;
   const learnt = K.settle(state); save(); moves++; lastEv = new Set((r.events || []).map(e => e.type));
@@ -91,7 +109,31 @@ for (let i = 0; i < C.N; i++) {
 // floor is small, pulling back as the hall grows) and pans to the next lot after each building.
 let camFx = null; // the x (in % of the street) the camera centres on; null: the next lot
 function camFocus() { if (camFx != null) return camFx; const p = C.nextProject(state); const a = p && ANCHORS['site-' + sid(p)]; return a ? a[0] : 50; }
+// v0.22: a landscape frame (CrazyGames' desktop embeds are 16:9, 907 x 510 the most common) puts the
+// street beside the board instead of above it: the same board, the same pieces, cells ~44px not 24px.
+const wideOk = () => { const VW = document.documentElement.clientWidth, VH = innerHeight; return VW >= 640 && VW >= VH * 1.25; };
+function layoutWide() {
+  const VW = document.documentElement.clientWidth, H = app.clientHeight, short = H < 700, tiny = H < 620;
+  app.classList.toggle('short', short); app.classList.toggle('tiny', tiny);
+  const gap = tiny ? 2 : short ? 3 : 4, pad = short ? 8 : 10, side = 6, edge = 8, rows = C.ROWS, cols = C.COLS;
+  const guideH = $('guide').offsetHeight || 48;
+  let cell = Math.floor(Math.min(88, (H - guideH - 2 * pad - (rows - 1) * gap - edge - 10) / rows));
+  const boardW = Math.ceil(cols * cell + (cols - 1) * gap + 2 * pad + 2 * side + 8);
+  const leftW = Math.floor(Math.max(300, Math.min(VW - boardW, 820, H * 1.6)));
+  app.style.width = leftW + boardW + 'px'; app.style.setProperty('--leftW', leftW + 'px'); app.style.setProperty('--boardW', boardW + 'px');
+  grid.style.setProperty('--cell', cell + 'px'); grid.style.setProperty('--gap', gap + 'px'); grid.style.setProperty('--pad', pad + 'px');
+  sizeRail(leftW, short);
+  const navH = document.querySelector('.dock').offsetHeight || 54, railH = $('rail').offsetHeight || 58;
+  $('rail').style.marginTop = '0px';
+  const worldH = Math.max(120, H - railH - navH);
+  app.style.setProperty('--worldH', worldH + 'px'); app.style.setProperty('--peekH', worldH + 'px');
+  $('world').style.height = worldH + 'px'; $('world').style.marginBottom = '0px';
+  camera(leftW, worldH, worldH);
+}
 function layout() {
+  const isWide = wideOk(); app.classList.toggle('wide', isWide);
+  if (isWide) return layoutWide();
+  app.style.width = '';
   const H = app.clientHeight, W = app.clientWidth, short = H < 700;
   app.classList.toggle('short', short);
   // one world, top to bottom: the factory street, the loading dock with the order tickets,
@@ -119,11 +161,15 @@ function layout() {
   // peek: the street band grows over the board for a closer look at the factory and its robots
   const peekH = peeking ? Math.round(Math.max(worldH * 1.55, H * 0.52)) : worldH;
   $('world').style.height = peekH + 'px'; $('world').style.marginBottom = worldH - peekH + 'px'; app.style.setProperty('--peekH', peekH + 'px');
+  camera(W, worldH, peekH);
+}
+// the street camera and the trucks over their tickets, for a band W wide
+function camera(W, worldH, peekH) {
   // the camera: the street is a little taller than the band (the sky crops), never narrower than the screen
   // the camera crops the curb and the sky, never the top of the building it is looking at
   const p = C.nextProject(state), box = p && BOXES['bld-' + sid(p)], CURB = 0.05, topOk = box ? Math.max(0.02, box[1] / 100 - 0.02) : 0.1;
   const tall = Math.min(1.35, 1 / (1 - CURB - topOk));
-  const stageW = peeking ? Math.min(W * 2, (peekH - 6) * ASPECT) : Math.max(W, Math.min(W * 1.7, worldH * tall * ASPECT)), stageH = stageW / ASPECT;
+  const stageW = peeking ? Math.min(W * 2, (peekH - 6) * ASPECT) : Math.max(W, Math.min(W * (app.classList.contains('wide') ? 3 : 1.7), worldH * tall * ASPECT)), stageH = stageW / ASPECT;
   const fx = peeking && peekAt != null ? peekAt : camFocus();
   stage.style.width = stageW + 'px'; stage.style.height = stageH + 'px';
   stage.style.top = peekH - stageH * (peeking ? 1 : 1 - CURB) + 'px';
@@ -137,7 +183,7 @@ function layout() {
   dodgeSign();
 }
 // Order cards share the rail evenly; their part icons shrink only when a card would not fit.
-function sizeRail(W = app.clientWidth, short = app.clientHeight < 700) {
+function sizeRail(W = app.classList.contains('wide') ? $('world').clientWidth : app.clientWidth, short = app.clientHeight < 700) {
   const per = (W - 16 - 2 * 8) / 3, base = Math.min(40, Math.max(28, W * (short ? 0.082 : 0.092)));
   $('rail').style.setProperty('--rb', Math.floor(base) + 'px');
   for (const [slot, v] of vehicles) {
@@ -618,6 +664,7 @@ function updateBubble(b, o, build) {
 // Tap the island (or meet a new robot): the band grows for a few seconds, then settles back.
 function peek(on, ms = 4200) {
   clearTimeout(peekT);
+  if (on && app.classList.contains('wide')) return; // the street is already big beside the board
   if (on === peeking) { if (on) { layout(); peekT = setTimeout(() => peek(false), ms); } return; }
   peeking = on; app.classList.toggle('peek', on); layout(); if (!on) peekAt = null;
   setTimeout(dodgeSign, 380);
@@ -756,19 +803,18 @@ function discover(c, t, coins, gold = false, at = -1) {
   if (!gold && t < 5) { if (at >= 0) { const p = cellPt(at); plus(`New: ${C.itemName(c, t)}`, { x: p.x, y: p.y - p.w * 0.55 }, 'newItem'); } sfx('discover'); tel.moment('discover', { c, t }); return; }
   discQueue.push([c, t, coins, gold]); if (discQueue.length === 1) showDisc();
 }
+// v0.22: a rare or golden find is a spotlight over the street, not a card over the board. Play goes
+// on underneath (in v0.21 a "GOLDEN!" card covered the board mid-merge, ~60 s into a first visit).
 function showDisc() {
   const [c, t, coins, gold] = discQueue[0];
   sfx(gold ? 'gold' : 'discover'); buzz('milestone'); tel.moment(gold ? 'goldFound' : 'discover', { c, t });
-  const d = document.createElement('div'); d.className = `disc c-${c}` + (gold ? ' golden' : '') + (t >= 5 ? ` rare t${t}` : '');
   if (t >= 5 && !gold) { sfx('bigmerge', { tier: t }); mascot('happy'); }
-  const book = gold ? state.gold : state.seen;
-  const tiers = Array.from({ length: C.MAX_TIER }, (_, k) => `<i class="${book[c + (k + 1)] ? '' : 'q'}${k + 1 === t ? ' cur' : ''}"><img src="${ART(c + (k + 1))}" alt=""></i>`).join('');
-  const sub = gold ? '<span class="sub">Golden parts pay double</span>' : coins ? `<span class="bonus"><img src="${ART('world-coin')}" alt="">+${coins}</span>` : '';
-  d.innerHTML = `<div class="card"><div class="rays"></div><span class="tag">${gold ? 'GOLDEN!' : t >= 7 ? 'LEGENDARY' : 'NEW!'}</span><span class="stage"><i class="spot"></i><img class="hero" src="${ART(c + t)}" alt=""><i class="plinth"></i></span>${t >= 5 ? `<span class="lv">${'<i></i>'.repeat(t)}</span>` : ''}<b>${gold ? 'Golden ' : ''}${C.itemName(c, t)}</b>${sub}<div class="tiers">${tiers}</div></div>`;
+  const d = document.createElement('div'); d.className = `spot c-${c}` + (gold ? ' golden' : '') + (t >= 5 ? ` rare t${t}` : ''); d.setAttribute('role', 'status');
+  const sub = gold ? '<em>Golden parts pay double</em>' : coins ? `<em><img src="${ART('world-coin')}" alt="">+${coins}</em>` : '';
+  d.innerHTML = `<img class="hero" src="${ART(c + t)}" alt=""><span><small>${gold ? 'GOLDEN FIND' : t >= 7 ? 'LEGENDARY' : 'NEW PART'}</small><b>${gold ? 'Golden ' : ''}${C.itemName(c, t)}</b>${sub}</span>`;
   app.appendChild(d);
-  const close = () => { if (!d.isConnected) return; d.remove(); if (coins) { countCoins(); renderHud(true); } discQueue.shift(); if (discQueue.length) setTimeout(showDisc, 120); };
-  d.addEventListener('pointerdown', e => { e.stopPropagation(); close(); });
-  setTimeout(close, 2300);
+  if (coins) { countCoins(); renderHud(true); }
+  setTimeout(() => { d.classList.add('out'); setTimeout(() => { d.remove(); discQueue.shift(); if (discQueue.length) setTimeout(showDisc, 120); }, 320); }, reduced ? 1800 : 2400);
 }
 function levelUp(level) {
   sfx('level'); buzz('milestone'); tel.moment('level', { level });
@@ -1349,7 +1395,7 @@ function intro(force = false) {
 }
 // Playtest export (only with ?playtest): the observer copies or saves the local log by hand.
 function exportPlaytest(how) {
-  const json = tel.export(state);
+  let json = tel.export(state); try { json = JSON.stringify({ ...JSON.parse(json), funnel: JSON.parse(funnel.export() || '[]'), platform: PF.platformInfo }, null, 1); } catch { /* the playtest log alone */ }
   if (how === 'copy') navigator.clipboard?.writeText(json).then(() => toast('<span style="padding-left:8px">Copied playtest data</span>'), () => toast('<span style="padding-left:8px">Copy failed: use Save file</span>'));
   else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' })); a.download = `toy-factory-playtest-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
 }
@@ -1357,7 +1403,7 @@ function exportPlaytest(how) {
 // ---------------------------------------------------------------- input (pointer: touch + mouse)
 let press = null, drag = null, selected = -1;
 const targetAt = (x, y) => { const el = document.elementFromPoint(x, y); if (el?.closest?.('#bin')) return { bin: true }; if (el?.closest?.('#factory') && app.classList.contains('s-lines')) return { store: true }; const b = el?.closest?.('.bubble'); if (b) return { slot: b.dataset.slot }; const c = el?.closest?.('.cell'); return c ? { cell: +c.dataset.i } : {}; };
-addEventListener('pointerdown', () => { lastInputAt = performance.now(); }, true);
+addEventListener('pointerdown', () => { lastInputAt = performance.now(); funnel.input(); }, true);
 $('world').addEventListener('click', e => {
   if (e.target.closest('.bubble, .site')) return;
   unlockAudio(); tel.input();
@@ -1912,16 +1958,31 @@ function pointHand(a, b) {
 // the sound button cycles: music + sounds -> sounds only -> off
 $('mute').onclick = () => {
   unlockAudio(); prefs.sound = { all: 'sfx', sfx: 'off', off: 'all' }[prefs.sound]; prefs.muted = prefs.sound === 'off';
-  applySound(); localStorage.setItem('pf6-prefs', JSON.stringify(prefs)); renderHud(); if (prefs.sound !== 'off') sfx('select');
+  applySound(); store.set('pf6-prefs', JSON.stringify(prefs)); renderHud(); if (prefs.sound !== 'off') sfx('select');
   toast(`<span style="padding-left:8px">${SOUND_LABEL[prefs.sound]}</span>`, 1200); tel.log('sound', { mode: prefs.sound });
 };
 $('book').onclick = () => { unlockAudio(); openBook(); };
 // a new factory starts everything over: the board, every tutorial and the Rocket Plan intro
-$('restart').onclick = () => { if (confirm('Start a new factory? Your current board is lost.')) { resetting = true; for (const k of [C.SAVE_KEY, ...C.OLD_SAVE_KEYS]) localStorage.removeItem(k); clearLegacy(); location.reload(); } };
+// v0.22: an in-game question (a native confirm() can be blocked inside a portal's iframe)
+$('restart').onclick = () => {
+  if (document.querySelector('.choice')) return;
+  const d = document.createElement('div'); d.className = 'choice confirm';
+  d.innerHTML = `<div class="sheet"><header><b>Start a new factory?</b><span>Your current board is lost</span></header><button type="button" data-k="yes"><b>Start over</b></button><button type="button" data-k="no"><b>Keep playing</b></button></div>`;
+  app.appendChild(d);
+  d.addEventListener('click', async ev => {
+    const k = ev.target.closest('button')?.dataset.k; if (!k && ev.target !== d) return; d.remove(); if (k !== 'yes') return;
+    resetting = true; for (const k of [C.SAVE_KEY, ...C.OLD_SAVE_KEYS]) store.remove(k); store.set('pf-reset-at', Date.now()); clearLegacy();
+    tel.log('restart'); funnel.end('restart'); PF.dataSet(C.SAVE_KEY, ''); await PF.flush(); location.reload();
+  });
+};
 $('help').onclick = () => { unlockAudio(); openHelp(); };
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { clearSel(); const d = document.querySelector('.disc, .bookSheet'); if (d?.classList.contains('helpSheet')) d.remove(); else d?.dispatchEvent(new Event('pointerdown')); } });
-addEventListener('visibilitychange', () => { if (document.hidden) save(); });
-setInterval(() => tel.tick(1000, !document.hidden), 1000);
+// the tab goes to the background: save, and tell the portal gameplay paused (it resumes on return)
+document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); PF.flush(); funnel.hidden(); PF.setPlaying(false); } else if (booted) PF.setPlaying(true); });
+addEventListener('pagehide', () => { save(); PF.flush(); funnel.end('pagehide'); });
+addEventListener('error', e => funnel.error(e.message, booted ? 'run' : 'boot'));
+addEventListener('unhandledrejection', e => funnel.error('rejection: ' + (e.reason?.message || e.reason), booted ? 'run' : 'boot'));
+setInterval(() => { tel.tick(1000, !document.hidden); funnel.tick(); }, 1000);
 addEventListener('resize', layout);
 
 // ---------------------------------------------------------------- boot
@@ -2138,7 +2199,29 @@ setInterval(coachTick, 700); setTimeout(coachTick, 300);
 requestAnimationFrame(() => requestAnimationFrame(() => app.classList.add('settled')));
 if (state.choice === 'perk') setTimeout(openPerks, 900); else if (state.choice) setTimeout(askFocus, 800);
 renderFactory(); setTimeout(awayCatchUp, 600); setInterval(factoryTick, 1000);
-tel.log('boot', { spawnMode: state.spawnMode, exp: state.exp, level: state.level, built: state.built.length, robots: state.robots.length });
+tel.log('boot', { spawnMode: state.spawnMode, exp: state.exp, level: state.level, built: state.built.length, robots: state.robots.length, storage: storageOk ? 1 : 0 });
+// v0.22: the board is up and playable: the loading screen goes, the portal hears gameplay started
+// (once, guarded in platform.mjs), and the funnel notes when the board's pictures are all decoded
+requestAnimationFrame(() => {
+  booted = true; funnel.mark('ready'); try { performance.mark('pf:ready'); } catch { /* old browser */ }
+  globalThis.__pfBoot?.done(); if (!document.hidden) PF.setPlaying(true);
+  const imgs = [...grid.querySelectorAll('img')], left = imgs.filter(i => !i.complete);
+  Promise.all(left.map(i => new Promise(r => { i.addEventListener('load', r, { once: true }); i.addEventListener('error', r, { once: true }); }))).then(() => { funnel.mark('assets'); try { performance.mark('pf:assets'); } catch { /* old browser */ } });
+});
+// v0.22: a save kept by the portal (CrazyGames Data module: another device, or this browser's
+// storage was cleared) arrives after the board is up. It replaces the board only if it is further
+// along, and never one the player restarted on purpose.
+const progressOf = s => (s.level || 0) * 1e6 + (s.built?.length || 0) * 1e4 + (s.xp || 0);
+PF.dataGet(C.SAVE_KEY).then(raw => {
+  if (!raw || raw === store.get(C.SAVE_KEY)) return;
+  const v = C.validate(raw); if (!v) return;
+  const resetAt = +(store.get('pf-reset-at') || 0);
+  if ((resetAt && (v.clock || 0) <= resetAt) || progressOf(v) <= progressOf(state)) { save(); return; } // ours wins: write it there
+  if (drag || building || delivering || document.querySelector('.disc, .choice')) return; // never mid-move; the next visit adopts it
+  state = v; store.set(C.SAVE_KEY, raw); tel.log('adoptRemote', { level: v.level });
+  renderBoard(); renderHud(); renderIsland(); renderFactory(); syncVehicles(false); layout(); idle();
+  toast(`<span style="padding-left:8px">Progress restored</span>`, 1600); setTimeout(awayCatchUp, 400);
+}).catch(() => { /* the game plays on with the browser copy */ });
 if (debug) window.__pf5 = {
   get state() { return state; }, C, drop: (a, b) => doDrop(a, b, false), spawn: doSpawn, deliver: tryDeliver, tap, build: doBuild, book: openBook,
   peek, swap: swapTap, tapBot: id => tapBot($('bots').querySelector(`.bot[data-id="${id}"]`)), tease: teaseRobot, orderAge, get sound() { return prefs.sound; }, music: musicPlaying,
@@ -2147,5 +2230,6 @@ if (debug) window.__pf5 = {
   telemetry: () => JSON.parse(tel.export(state)), blueprint: openBlueprint,
   coach: () => coachCard && { id: coachCard.id, mode: coachCard.mode, kind: coachCard.kind, focus: coachCard.focus }, help: openHelp, K, T,
   task: () => task && { key: task.key, id: task.id, step: coachCard?.mode === 'task' ? coachCard.step : null }, openTask, startTask,
+  funnel, platform: PF.platformInfo,
   factory: openFactory, tick: sec => { pendSec += sec; factoryTick(true); }, away: sec => { state.clock = Date.now() - sec * 1000; awayCatchUp(); }
 };

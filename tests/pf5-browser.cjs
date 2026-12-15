@@ -234,7 +234,9 @@ async function play(browser, name, opts, mode, url) {
   assert.equal(await q.locator('#goal .need').count(), 2, 'the top bar still says what is next: the Toy Workshop parts');
   const [q1, q2] = await q.evaluate(() => __pf5.C.nextAction(__pf5.state).pair); await q.locator(`.cell[data-i="${q1}"]`).click(); await q.locator(`.cell[data-i="${q2}"]`).click();
   await q.waitForFunction(() => __pf5.state.stats.merges >= 1); await q.waitForTimeout(500);
-  q.on('dialog', d => d.accept()); await q.locator('#restart').click();
+  // v0.22: an in-game question (a browser confirm() can be blocked in a portal iframe); Keep playing first
+  await q.locator('#restart').click(); await q.locator('.choice.confirm button[data-k="no"]').click(); assert.equal((await S(q)).stats.merges >= 1, true, 'Keep playing keeps the board');
+  await q.locator('#restart').click(); await q.locator('.choice.confirm button[data-k="yes"]').click();
   await q.waitForFunction(() => __pf5.state.stats.merges === 0, null, { timeout: 8000 }); await q.waitForSelector('.cell .pc');
   const fresh = await S(q); assert.deepEqual(fresh.tut.done, {}); assert.equal(fresh.tut.off, false); assert.equal(fresh.stats.merges, 0, 'a new board');
   await q.waitForSelector('.coach.show.m-task', { timeout: 4000 });
