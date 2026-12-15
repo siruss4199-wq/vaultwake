@@ -1,0 +1,571 @@
+{
+ "url": "http://127.0.0.1:8080/site/index.html",
+ "at": "2026-12-15T10:19:21.015Z",
+ "profiles": {
+  "desktop": {
+   "median": {
+    "fcp": 40,
+    "dom": 77,
+    "ready": 77,
+    "kbAtReady": 640,
+    "reqsAtReady": 27,
+    "kbTotal": 640,
+    "reqsTotal": 27,
+    "tapToItemMs": 421,
+    "worstInputMs": 56
+   },
+   "runs": [
+    {
+     "name": "desktop",
+     "ok": true,
+     "wall": 3080,
+     "fcp": 56,
+     "dom": 122,
+     "ready": 123,
+     "kbAtReady": 640,
+     "reqsAtReady": 27,
+     "kbTotal": 640,
+     "reqsTotal": 27,
+     "tapToItemMs": 429,
+     "slowInputs": 0,
+     "worstInputMs": 72,
+     "errors": [],
+     "marks": [
+      [
+       "pf:init",
+       22
+      ],
+      [
+       "pf:ready",
+       123
+      ],
+      [
+       "pf:assets",
+       123
+      ]
+     ]
+    },
+    {
+     "name": "desktop",
+     "ok": true,
+     "wall": 3032,
+     "fcp": 40,
+     "dom": 77,
+     "ready": 77,
+     "kbAtReady": 640,
+     "reqsAtReady": 27,
+     "kbTotal": 640,
+     "reqsTotal": 27,
+     "tapToItemMs": 421,
+     "slowInputs": 0,
+     "worstInputMs": 56,
+     "errors": [],
+     "marks": [
+      [
+       "pf:init",
+       11
+      ],
+      [
+       "pf:ready",
+       77
+      ],
+      [
+       "pf:assets",
+       78
+      ]
+     ]
+    },
+    {
+     "name": "desktop",
+     "ok": true,
+     "wall": 3103,
+     "fcp": 24,
+     "dom": 66,
+     "ready": 66,
+     "kbAtReady": 640,
+     "reqsAtReady": 27,
+     "kbTotal": 640,
+     "reqsTotal": 27,
+     "tapToItemMs": 421,
+     "slowInputs": 0,
+     "worstInputMs": 32,
+     "errors": [],
+     "marks": [
+      [
+       "pf:init",
+       8
+      ],
+      [
+       "pf:ready",
+       66
+      ],
+      [
+       "pf:assets",
+       66
+      ]
+     ]
+    },
+    {
+     "name": "desktop",
+     "ok": true,
+     "wall": 3023,
+     "fcp": 40,
+     "dom": 72,
+     "ready": 72,
+     "kbAtReady": 640,
+     "reqsAtReady": 27,
+     "kbTotal": 640,
+     "reqsTotal": 27,
+     "tapToItemMs": 419,
+     "slowInputs": 0,
+     "worstInputMs": 56,
+     "errors": [],
+     "marks": [
+      [
+       "pf:init",
+       10
+      ],
+      [
+       "pf:ready",
+       72
+      ],
+      [
+       "pf:assets",
+       72
+      ]
+     ]
+    },
+    {
+     "name": "desktop",
+     "ok": true,
+     "wall": 3028,
+     "fcp": 44,
+     "dom": 82,
+     "ready": 82,
+     "kbAtReady": 640,
+     "reqsAtReady": 27,
+     "kbTotal": 640,
+     "reqsTotal": 27,
+     "tapToItemMs": 418,
+     "slowInputs": 0,
+     "worstInputMs": 72,
+     "errors": [],
+     "marks": [
+      [
+       "pf:init",
+       14
+      ],
+      [
+       "pf:ready",
+       83
+      ],
+      [
+       "pf:assets",
+       83
+      ]
+     ]
+    }
+   ]
+  },
+  "4g": {
+   "median": {
+    "fcp": 220,
+    "dom": 914,
+    "ready": 916,
+    "kbAtReady": 579,
+    "reqsAtReady": 22,
+    "kbTotal": 640,
+    "reqsTotal": 27,
+    "tapToItemMs": 588,
+    "worstInputMs": 152
+   },
+   "runs": [
+    {
+     "name": "4g",
+     "ok": true,
+     "wall": 4111,
+     "fcp": 208,
+     "dom": 989,
+     "ready": 991,
+     "kbAtReady": 640,
+     "reqsAtReady": 27,
+     "kbTotal": 640,
+     "reqsTotal": 27,
+     "tapToItemMs": 521,
+     "slowInputs": 6,
+     "worstInputMs": 152,
+     "errors": [],
+     "marks": [
+      [
+       "pf:init",
+       78
+      ],
+      [
+       "pf:ready",
+       992
+      ],
+      [
+       "pf:assets",
+       994
+      ]
+     ]
+    },
+    {
+     "name": "4g",
+     "ok": true,
+     "wall": 3936,
+     "fcp": 220,
+     "dom": 799,
+     "ready": 799,
+     "kbAtReady": 579,
+     "reqsAtReady": 22,
+     "kbTotal": 640,
+     "reqsTotal": 27,
+     "tapToItemMs": 588,
+     "slowInputs": 6,
+     "worstInputMs": 152,
+     "errors": [],
+     "marks": [
+      [
+       "pf:init",
+       90
+      ],
+      [
+       "pf:ready",
+       801
+      ],
+      [
+       "pf:assets",
+       801
+      ]
+     ]
+    },
+    {
+     "name": "4g",
+     "ok": true,
+     "wall": 4113,
+     "fcp": 240,
+     "dom": 914,
+     "ready": 916,
+     "kbAtReady": 579,
+     "reqsAtReady": 22,
+     "kbTotal": 640,
+     "reqsTotal": 27,
+     "tapToItemMs": 631,
+     "slowInputs": 32,
+     "worstInputMs": 168,
+     "errors": [],
+     "marks": [
+      [
+       "pf:init",
+       111
+      ],
+      [
+       "pf:ready",
+       917
+      ],
+      [
+       "pf:assets",
+       918
+      ]
+     ]
+    },
+    {
+     "name": "4g",
+     "ok": true,
+     "wall": 3875,
+     "fcp": 200,
+     "dom": 800,
+     "ready": 800,
+     "kbAtReady": 579,
+     "reqsAtReady": 22,
+     "kbTotal": 640,
+     "reqsTotal": 27,
+     "tapToItemMs": 528,
+     "slowInputs": 6,
+     "worstInputMs": 144,
+     "errors": [],
+     "marks": [
+      [
+       "pf:init",
+       78
+      ],
+      [
+       "pf:ready",
+       801
+      ],
+      [
+       "pf:assets",
+       802
+      ]
+     ]
+    },
+    {
+     "name": "4g",
+     "ok": true,
+     "wall": 4188,
+     "fcp": 280,
+     "dom": 939,
+     "ready": 941,
+     "kbAtReady": 640,
+     "reqsAtReady": 27,
+     "kbTotal": 640,
+     "reqsTotal": 27,
+     "tapToItemMs": 644,
+     "slowInputs": 32,
+     "worstInputMs": 200,
+     "errors": [],
+     "marks": [
+      [
+       "pf:init",
+       143
+      ],
+      [
+       "pf:ready",
+       943
+      ],
+      [
+       "pf:assets",
+       944
+      ]
+     ]
+    }
+   ]
+  },
+  "slow4g": {
+   "median": {
+    "fcp": 428,
+    "dom": 3727,
+    "ready": 3729,
+    "kbAtReady": 579,
+    "reqsAtReady": 22,
+    "kbTotal": 640,
+    "reqsTotal": 27,
+    "tapToItemMs": 756,
+    "worstInputMs": 224
+   },
+   "runs": [
+    {
+     "name": "slow4g",
+     "ok": true,
+     "wall": 7143,
+     "fcp": 428,
+     "dom": 3778,
+     "ready": 3778,
+     "kbAtReady": 579,
+     "reqsAtReady": 22,
+     "kbTotal": 640,
+     "reqsTotal": 27,
+     "tapToItemMs": 740,
+     "slowInputs": 32,
+     "worstInputMs": 224,
+     "errors": [],
+     "marks": [
+      [
+       "pf:init",
+       294
+      ],
+      [
+       "pf:ready",
+       3779
+      ],
+      [
+       "pf:assets",
+       3784
+      ]
+     ]
+    },
+    {
+     "name": "slow4g",
+     "ok": true,
+     "wall": 6820,
+     "fcp": 360,
+     "dom": 3647,
+     "ready": 3647,
+     "kbAtReady": 579,
+     "reqsAtReady": 22,
+     "kbTotal": 640,
+     "reqsTotal": 27,
+     "tapToItemMs": 607,
+     "slowInputs": 6,
+     "worstInputMs": 168,
+     "errors": [],
+     "marks": [
+      [
+       "pf:init",
+       227
+      ],
+      [
+       "pf:ready",
+       3649
+      ],
+      [
+       "pf:assets",
+       3649
+      ]
+     ]
+    },
+    {
+     "name": "slow4g",
+     "ok": true,
+     "wall": 7129,
+     "fcp": 376,
+     "dom": 3727,
+     "ready": 3729,
+     "kbAtReady": 579,
+     "reqsAtReady": 22,
+     "kbTotal": 640,
+     "reqsTotal": 27,
+     "tapToItemMs": 815,
+     "slowInputs": 32,
+     "worstInputMs": 192,
+     "errors": [],
+     "marks": [
+      [
+       "pf:init",
+       234
+      ],
+      [
+       "pf:ready",
+       3730
+      ],
+      [
+       "pf:assets",
+       3732
+      ]
+     ]
+    },
+    {
+     "name": "slow4g",
+     "ok": true,
+     "wall": 6939,
+     "fcp": 456,
+     "dom": 3622,
+     "ready": 3623,
+     "kbAtReady": 579,
+     "reqsAtReady": 22,
+     "kbTotal": 640,
+     "reqsTotal": 27,
+     "tapToItemMs": 756,
+     "slowInputs": 32,
+     "worstInputMs": 264,
+     "errors": [],
+     "marks": [
+      [
+       "pf:init",
+       286
+      ],
+      [
+       "pf:ready",
+       3625
+      ],
+      [
+       "pf:assets",
+       3626
+      ]
+     ]
+    },
+    {
+     "name": "slow4g",
+     "ok": true,
+     "wall": 7758,
+     "fcp": 468,
+     "dom": 3894,
+     "ready": 3897,
+     "kbAtReady": 579,
+     "reqsAtReady": 22,
+     "kbTotal": 640,
+     "reqsTotal": 27,
+     "tapToItemMs": 1262,
+     "slowInputs": 32,
+     "worstInputMs": 304,
+     "errors": [],
+     "marks": [
+      [
+       "pf:init",
+       285
+      ],
+      [
+       "pf:ready",
+       3900
+      ],
+      [
+       "pf:assets",
+       3900
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ "faults": {
+  "storageThrows": {
+   "ok": true,
+   "cells": 63,
+   "text": "Pocket Foundry TOY FACTORY 15 12 Toy Workshop 0/2 ?",
+   "retry": false,
+   "errors": []
+  },
+  "storageFull": {
+   "ok": true,
+   "tapWorks": true,
+   "errors": []
+  },
+  "artMissing": {
+   "cells": 63,
+   "text": "15 12 Toy Workshop 0/2 ? Merge two Planks Two the same make one part a level higher ✕",
+   "retry": false
+  },
+  "moduleFails": {
+   "cells": 0,
+   "text": "Pocket Foundry TOY FACTORY The factory couldn't start. Check your connection and try again. Try again 1 0 ?",
+   "retry": true
+  },
+  "resume": {
+   "tapWorks": true,
+   "errors": []
+  },
+  "iframe": {
+   "907x510": {
+    "ok": true,
+    "tapWorks": true,
+    "cell": 45,
+    "gridBottom": 448,
+    "appH": 510,
+    "appW": 907,
+    "fits": true,
+    "userSelect": "none"
+   },
+   "800x450": {
+    "ok": true,
+    "tapWorks": true,
+    "cell": 38,
+    "gridBottom": 386,
+    "appH": 450,
+    "appW": 800,
+    "fits": true,
+    "userSelect": "none"
+   },
+   "1216x684": {
+    "ok": true,
+    "tapWorks": true,
+    "cell": 63,
+    "gridBottom": 618,
+    "appH": 684,
+    "appW": 1216,
+    "fits": true,
+    "userSelect": "none"
+   },
+   "360x640": {
+    "ok": true,
+    "tapWorks": true,
+    "cell": 38,
+    "gridBottom": 548,
+    "appH": 640,
+    "appW": 360,
+    "fits": true,
+    "userSelect": "none"
+   }
+  }
+ }
+}

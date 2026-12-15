@@ -98,10 +98,11 @@ window.CrazyGames={SDK:{init:function(){return new Promise(function(r){setTimeou
   }
   ok('every CrazyGames frame size: cells readable, board on screen, no text selection');
 
-  // 9. the first minute has no blocking card: scripted play (core.nextAction) for 60 s on a phone
+  // 9. the first minute has no blocking card: scripted play (core.nextAction) for 60 s on a phone.
+  //    The first-robot card (earned, ~50 s in at a brisk pace, closes by itself in 3.4 s) is the one allowed.
   { const { ctx, p, errs } = await fresh(); await p.goto(BASE + WEB + '?debug&reset&seed=21');
     await p.waitForFunction(() => window.__pf5);
-    await p.evaluate(() => { window.__blocks = []; new MutationObserver(() => { for (const d of document.querySelectorAll('.disc, .choice')) if (!d.__seen) { d.__seen = 1; window.__blocks.push(d.className); } }).observe(document.body, { childList: true, subtree: true }); });
+    await p.evaluate(() => { window.__blocks = []; new MutationObserver(() => { for (const d of document.querySelectorAll('.disc:not(.robotCard), .choice')) if (!d.__seen) { d.__seen = 1; window.__blocks.push(d.className); } }).observe(document.body, { childList: true, subtree: true }); });
     const t0 = Date.now(); let merges = 0;
     const center = async i => { const r = await p.locator(`.cell[data-i="${i}"]`).boundingBox(); return r && { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
     while (Date.now() - t0 < 60000) {

@@ -2231,6 +2231,6 @@ if (debug) window.__pf5 = {
   telemetry: () => JSON.parse(tel.export(state)), blueprint: openBlueprint,
   coach: () => coachCard && { id: coachCard.id, mode: coachCard.mode, kind: coachCard.kind, focus: coachCard.focus }, help: openHelp, K, T,
   task: () => task && { key: task.key, id: task.id, step: coachCard?.mode === 'task' ? coachCard.step : null }, openTask, startTask,
-  funnel, platform: PF.platformInfo,
+  funnel, platform: PF.platformInfo, find: (c, t, gold) => discover(c, t, 0, gold),
   factory: openFactory, tick: sec => { pendSec += sec; factoryTick(true); }, away: sec => { state.clock = Date.now() - sec * 1000; awayCatchUp(); }
 };

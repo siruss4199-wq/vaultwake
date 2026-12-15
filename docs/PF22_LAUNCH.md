@@ -174,9 +174,88 @@ Findings (v0.21, medians of 3):
 
 ---
 
-## 5. Before / after
+## 5. Before / after (same scripts, same conditions, run one after the other)
 
-*(filled in from the measurement runs below)*
+### 5.1 Loading on the real preview (Cloudflare, brotli), medians of 3 cold visits
+
+Measured with `tools/pf-entry.cjs` on `https://v0-19-rebuild-pocket-foundry-test.siruss4199.workers.dev/`:
+- v0.21 measured just before the deploy;
+- v0.22 measured just after it.
+
+Raw data: `docs/pf22/entry-preview-v21.json`, `entry-preview-v22.json`. Requests go through this container's proxy, which adds latency to both versions alike.
+
+| | v0.21 | v0.22 | change |
+|---|---|---|---|
+| **slow4g** (low-end phone): first paint | 972 ms | 364 ms | loading screen at once |
+| **slow4g**: board playable | 3,326 ms | **2,398 ms** | −28% |
+| **slow4g**: worst input stall during load | 744 ms | 168 ms | −77% |
+| **4g** (mid phone): board playable | 1,094 ms | **720 ms** | −34% |
+| **4g**: first paint | 396 ms | 384 ms | = |
+| **desktop**: board playable | 663 ms | 489 ms | −26% |
+| Bytes before the board (compressed) | 469 KB | 354 KB | −25% |
+| Requests before the board | 39 | 22 | −44% |
+| Tap a producer → part on the board (incl. its fly-in animation) | 422–575 ms | 420–605 ms | = (animation-bound) |
+
+**Locally, uncompressed, medians of 5** (`entry-local-v21.json` / `entry-local-v22.json`):
+- slow4g board 4,590 → 3,729 ms;
+- first paint 1,944 → 428 ms;
+- worst input 1,760 → 224 ms.
+
+**Fault cases**
+
+| Case | v0.21 | v0.22 |
+|---|---|---|
+| Storage refused | blank screen | plays |
+| Code fails to load | frozen, no way out | message + Try again (works) |
+| iframe 907×510 | 24 px parts | 45 px |
+| iframe 800×450 | 17 px | 38 px |
+| iframe 1216×684 | 38 px | 63 px |
+| Phone 390×844 / 360×640 / 320×568 | portrait, unchanged | portrait, unchanged |
+
+**Images:**
+- `docs/pf22/embed-907x510-v21-vs-v22.jpg`
+- `docs/pf22/embed-800x450-v21-vs-v22.jpg`
+- `docs/pf22/v22-iphone-boot.jpg`: loading screen, board, failure screen.
+
+### 5.2 The first minute and the first ten minutes (scripted play, not people)
+
+`tools/pf-record.cjs`:
+- plays the game's own advice (`core.nextAction`) with real pointer input on an iPhone 13 viewport, at about one move per 1–1.5 s;
+- logs every card, banner, toast and sheet that appears (`ui-log.json`);
+- seed 21, run on both versions.
+
+A person will be slower and will explore. These times show the game's pacing at a brisk pace, not what players do.
+
+| Moment | v0.21 | v0.22 | Target (brief) |
+|---|---|---|---|
+| Board playable (4g, real preview) | 1.1 s | 0.7 s | 0–3 s playable |
+| First merge | 1 s of play | 1 s | 5–10 s |
+| First delivery | 8 s | 7 s | 10–20 s |
+| Toy Workshop built | 14 s | 12–14 s | 20–40 s |
+| Power Station frame (next goal) | 23 s | 22 s | — |
+| First robot (Clockwork Pup) | ~52 s | ~51 s | 40–60 s: a reason to continue |
+| **Blocking cards in the first 60 s** | **2**: "GOLDEN! Golden Plank Bundle" at 2.8 s, the robot card at 52 s | **1**: the robot card at 51 s | — |
+| "GOLDEN! Golden Spinning Top" (the card from the owner's recording) | blocking card at 61.5 s | spotlight, play goes on | — |
+| Rare "NEW! Gearbox" at ~2.7 min | blocking card | spotlight | — |
+| Non-blocking moments in the first minute | level 2 (11 s), Workshop banner (18 s), level 3 (29 s) | same | — |
+
+**Remaining interruptions, by choice:**
+- **The robot card** is the first robot, ~50 s in. It is earned, closes by itself after 3.4 s, and any tap closes it. It is the "reason to continue" moment, so it stays.
+- **The "Stage 2 of 4" card** at ~3.3 min appears when the Robot Line opens production. It stays too: it introduces a new way of playing and waits until no other card is up.
+
+**10 minutes of scripted play** (wall clock; ~4.3 min of active play, because this container's CPU was shared):
+- both versions built the Toy Workshop, Power Station and Robot Line;
+- no gap without input over 20 s;
+- longest stretch without a celebration ~40 s, no stretch over 90 s.
+
+**Not changed, and why:**
+- The pacing of the first ten minutes already meets the brief's targets at a scripted pace, with no dead stretch over 40 s.
+- Changing rewards or production without evidence from people would be a guess. The playtest (`PF22_PLAYTEST.md`) is the next evidence.
+
+**Recordings:**
+- `docs/pf22/first-minute-iphone-v21-vs-v22.mp4`: side by side, the same seed and moves; note the golden card at ~3 s on the left.
+- `docs/pf22/first-minute-v22-desktop.mp4`: 1280×800, the wide layout.
+- `docs/pf22/golden-v21-vs-v22-iphone.jpg`.
 
 ---
 
@@ -196,7 +275,7 @@ Findings (v0.21, medians of 3):
 
 **Privacy and safety:**
 - No ids, no cookies, no network.
-- The last 30 visits stay in this browser. They are read with `PFFunnel`… (debug: `__pf5.funnel`) or exported with the playtest log (`?playtest`).
+- The last 30 visits stay in this browser. They are read with `__pf5.funnel.export()` (with `?debug`) or exported with the playtest log (`?playtest`, Collection book → Export).
 - Every call is wrapped. A storage or sink failure cannot reach the game, and nothing waits on telemetry (unit-tested with a sink that throws).
 
 **What only CrazyGames analytics can see:**

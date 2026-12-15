@@ -1,0 +1,204 @@
+{
+ "url": "https://v0-19-rebuild-pocket-foundry-test.siruss4199.workers.dev/index.html",
+ "at": "2026-12-15T10:21:03.875Z",
+ "profiles": {
+  "desktop": {
+   "median": {
+    "fcp": 252,
+    "dom": 313,
+    "ready": 663,
+    "kbAtReady": 469,
+    "reqsAtReady": 39,
+    "kbTotal": 469,
+    "reqsTotal": 39,
+    "tapToItemMs": 422,
+    "worstInputMs": 24
+   },
+   "runs": [
+    {
+     "name": "desktop",
+     "ok": true,
+     "wall": 4193,
+     "fcp": 760,
+     "dom": 943,
+     "ready": 1224,
+     "kbAtReady": 469,
+     "reqsAtReady": 39,
+     "kbTotal": 469,
+     "reqsTotal": 39,
+     "tapToItemMs": 422,
+     "slowInputs": 0,
+     "worstInputMs": 16,
+     "errors": [],
+     "marks": []
+    },
+    {
+     "name": "desktop",
+     "ok": true,
+     "wall": 3666,
+     "fcp": 252,
+     "dom": 313,
+     "ready": 663,
+     "kbAtReady": 469,
+     "reqsAtReady": 39,
+     "kbTotal": 469,
+     "reqsTotal": 39,
+     "tapToItemMs": 426,
+     "slowInputs": 0,
+     "worstInputMs": 24,
+     "errors": [],
+     "marks": []
+    },
+    {
+     "name": "desktop",
+     "ok": true,
+     "wall": 3544,
+     "fcp": 168,
+     "dom": 299,
+     "ready": 511,
+     "kbAtReady": 469,
+     "reqsAtReady": 39,
+     "kbTotal": 469,
+     "reqsTotal": 39,
+     "tapToItemMs": 422,
+     "slowInputs": 0,
+     "worstInputMs": 24,
+     "errors": [],
+     "marks": []
+    }
+   ]
+  },
+  "4g": {
+   "median": {
+    "fcp": 396,
+    "dom": 769,
+    "ready": 1094,
+    "kbAtReady": 469,
+    "reqsAtReady": 39,
+    "kbTotal": 469,
+    "reqsTotal": 39,
+    "tapToItemMs": 507,
+    "worstInputMs": 216
+   },
+   "runs": [
+    {
+     "name": "4g",
+     "ok": true,
+     "wall": 4144,
+     "fcp": 400,
+     "dom": 769,
+     "ready": 1094,
+     "kbAtReady": 469,
+     "reqsAtReady": 39,
+     "kbTotal": 523,
+     "reqsTotal": 43,
+     "tapToItemMs": 507,
+     "slowInputs": 7,
+     "worstInputMs": 216,
+     "errors": [],
+     "marks": []
+    },
+    {
+     "name": "4g",
+     "ok": true,
+     "wall": 3953,
+     "fcp": 272,
+     "dom": 588,
+     "ready": 896,
+     "kbAtReady": 469,
+     "reqsAtReady": 39,
+     "kbTotal": 469,
+     "reqsTotal": 39,
+     "tapToItemMs": 497,
+     "slowInputs": 7,
+     "worstInputMs": 200,
+     "errors": [],
+     "marks": []
+    },
+    {
+     "name": "4g",
+     "ok": true,
+     "wall": 4197,
+     "fcp": 396,
+     "dom": 819,
+     "ready": 1146,
+     "kbAtReady": 469,
+     "reqsAtReady": 39,
+     "kbTotal": 469,
+     "reqsTotal": 39,
+     "tapToItemMs": 514,
+     "slowInputs": 7,
+     "worstInputMs": 216,
+     "errors": [],
+     "marks": []
+    }
+   ]
+  },
+  "slow4g": {
+   "median": {
+    "fcp": 972,
+    "dom": 1875,
+    "ready": 3326,
+    "kbAtReady": 469,
+    "reqsAtReady": 39,
+    "kbTotal": 469,
+    "reqsTotal": 39,
+    "tapToItemMs": 575,
+    "worstInputMs": 744
+   },
+   "runs": [
+    {
+     "name": "slow4g",
+     "ok": true,
+     "wall": 6438,
+     "fcp": 972,
+     "dom": 1875,
+     "ready": 3315,
+     "kbAtReady": 469,
+     "reqsAtReady": 39,
+     "kbTotal": 469,
+     "reqsTotal": 39,
+     "tapToItemMs": 575,
+     "slowInputs": 33,
+     "worstInputMs": 744,
+     "errors": [],
+     "marks": []
+    },
+    {
+     "name": "slow4g",
+     "ok": true,
+     "wall": 6563,
+     "fcp": 1092,
+     "dom": 1979,
+     "ready": 3420,
+     "kbAtReady": 457,
+     "reqsAtReady": 38,
+     "kbTotal": 469,
+     "reqsTotal": 39,
+     "tapToItemMs": 572,
+     "slowInputs": 33,
+     "worstInputMs": 864,
+     "errors": [],
+     "marks": []
+    },
+    {
+     "name": "slow4g",
+     "ok": true,
+     "wall": 6493,
+     "fcp": 944,
+     "dom": 1866,
+     "ready": 3326,
+     "kbAtReady": 469,
+     "reqsAtReady": 39,
+     "kbTotal": 469,
+     "reqsTotal": 39,
+     "tapToItemMs": 613,
+     "slowInputs": 33,
+     "worstInputMs": 736,
+     "errors": [],
+     "marks": []
+    }
+   ]
+  }
+ }
+}
