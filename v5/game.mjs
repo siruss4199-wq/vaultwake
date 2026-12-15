@@ -70,6 +70,8 @@ const nameOf = x => x.k === 'gen' ? C.machineInfo(x).name || GEN_NAME[x.g] || 'P
 
 // ---------------------------------------------------------------- layout
 const grid = $('grid'), app = $('app'), fx = $('fx'), stage = $('stage');
+// the camera glides: keep the build sign on screen where the glide ends, not where it began
+stage.addEventListener('transitionend', e => { if (e.target === stage) dodgeSign(); });
 // the workbench the whole factory sits on (rendered with tools/art3d/backdrop.html)
 // the Clockwork Pup is the face of the game, down to the browser tab
 { const l = document.createElement('link'); l.rel = 'icon'; l.href = ART('bot-pup'); document.head.appendChild(l); }
@@ -89,7 +91,8 @@ function layout() {
   app.classList.toggle('short', short);
   // one world, top to bottom: the factory street, the loading dock with the order tickets,
   // the factory floor (the board: only its open part, as big as it fits), the console.
-  const gap = short ? 3 : 4, pad = short ? 8 : 10, side = 6, edge = 8;
+  const tiny = H < 620; app.classList.toggle('tiny', tiny); // 320 x 568 class phones: the street yields so parts stay >= 34px
+  const gap = tiny ? 2 : short ? 3 : 4, pad = short ? 8 : 10, side = 6, edge = 8;
   const navH = document.querySelector('.dock').offsetHeight || 54;
   sizeRail(W, short);
   const railH = $('rail').offsetHeight || 58;
@@ -100,7 +103,7 @@ function layout() {
   const guideH = $('guide').offsetHeight || 48;
   const cellFor = world => (H - world - (railH - tuck) - navH - guideH - 2 * pad - (rows - 1) * gap - edge) / rows;
   // the street keeps at least a good look at the lot; the floor gets the rest (parts at least 40px)
-  const want = Math.round(Math.max(streetH * 0.93, H * (short ? 0.3 : 0.33))), floor = Math.round(streetH * 0.7);
+  const want = Math.round(Math.max(streetH * 0.93, H * (short ? 0.3 : 0.33))), floor = Math.round(streetH * (tiny ? 0.52 : 0.7));
   let cell = Math.min(cellW, cellFor(want), 68);
   if (cell < 40) cell = Math.min(cellW, 40, cellFor(floor));
   cell = Math.floor(cell);

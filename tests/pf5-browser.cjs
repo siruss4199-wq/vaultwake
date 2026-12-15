@@ -81,10 +81,10 @@ async function play(browser, name, opts, mode, url) {
   // a paid refill: one tap, the whole batch
   await setGen({ gen: { n: 0 }, coins: 30 }); await p.waitForSelector(`.cell[data-i="${G}"].empty`); assert.match(await p.locator(`.cell[data-i="${G}"] .hop`).textContent(), /12/);
   await tapCell(G); await p.waitForFunction(g => __pf5.state.cells[g].n === 3 && __pf5.state.coins === 18, G);
-  await p.evaluate(k => { const s = JSON.parse(k); __pf5.set(s); }, keep); await p.waitForTimeout(300);
+  await p.evaluate(k => { const s = JSON.parse(k); __pf5.set(s); }, keep); await p.waitForTimeout(1200); // the camera glide (0.9 s) settles
   // the factory: build sign in view, the Toy Workshop builds and drops the press on the board
   const sign = await p.locator('.site').boundingBox();
-  assert.ok(sign && sign.y >= 0 && sign.x >= 0 && sign.x + sign.width <= vp.width + 1, `${name}: build sign on screen`);
+  assert.ok(sign && sign.y >= 0 && sign.x >= 0 && sign.x + sign.width <= vp.width + 1, `${name}: build sign on screen ${JSON.stringify(sign)}`);
   for (const b of await p.locator('.bubble').all()) { const r = await b.boundingBox(); assert.ok(r.y >= 0 && r.x >= -1 && r.x + r.width <= vp.width + 1, `${name}: order bubble on screen`); }
   // v0.14: the first part (the Plank Bundle) raises the frame within the opening; the van arrives
   const putItem = x => p.evaluate(x => { const s = structuredClone(__pf5.state); s.cells[s.cells.findIndex((y, k) => !y && k > 20)] = x; __pf5.set(s); }, x);

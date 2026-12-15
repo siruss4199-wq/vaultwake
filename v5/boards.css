@@ -163,3 +163,5 @@ html[data-board] .drag { filter: drop-shadow(0 18px 10px rgba(30,24,16,.28)); }
 html[data-board] .drag.over { filter: drop-shadow(0 7px 4px rgba(30,24,16,.36)) brightness(1.04); }
 html[data-board=bench] .cell.can::before { content: ""; position: absolute; inset: 14%; border-radius: 30%; background: radial-gradient(closest-side, rgba(40,90,30,.22), transparent); pointer-events: none; }
 body.reduced .pc.land { animation: none; }
+.app.tiny .guide { height: 40px; padding: 4px 8px; }
+.app.tiny .coach { min-height: 32px; max-height: 32px; }
