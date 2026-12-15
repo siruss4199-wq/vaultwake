@@ -68,7 +68,8 @@ const funnel = createFunnel({ version: C.VERSION, platform: PF.platformInfo.sdk 
   const first = tel.first, moment = tel.moment, count = tel.count;
   tel.first = (type, extra) => { first(type, extra); if (F[type]) funnel.mark(F[type]); };
   tel.count = (type, n) => { count(type, n); if (F[type]) funnel.mark(F[type]); };
-  tel.moment = (type, extra) => { moment(type, extra); if (type === 'build') funnel.mark('firstBuild'); if (type === 'assembled') funnel.mark('firstRobot'); }; }
+  // the portal's celebration (CrazyGames happytime) only for the big moments: a building opens, the first robot
+  tel.moment = (type, extra) => { moment(type, extra); if (type === 'build') { funnel.mark('firstBuild'); PF.happytime(); } if (type === 'assembled' && funnel.record.t.firstRobot == null) { funnel.mark('firstRobot'); PF.happytime(); } }; }
 // saves go to this browser and, on CrazyGames, to the Data module (PF.dataSet coalesces the writes)
 function save() { if (resetting) return; const raw = JSON.stringify(state); store.set(C.SAVE_KEY, raw); PF.dataSet(C.SAVE_KEY, raw); tel.save(); }
 function apply(r) {

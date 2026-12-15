@@ -210,12 +210,17 @@ async function play(browser, name, opts, mode, url) {
   // v0.9: the sound button cycles music + sounds -> sounds only -> off -> back
   const labels = []; for (let k = 0; k < 3; k++) { await p.locator('#mute').click(); labels.push(await p.locator('#mute').getAttribute('aria-label')); }
   assert.deepEqual(labels, ['Sounds only', 'Sound off', 'Music and sounds']);
+  // v0.22: a wide frame shows the street beside the board, already big: no peek there
+  const wide = await p.evaluate(() => document.querySelector('#app').classList.contains('wide'));
+  if (wide) { const w = await p.locator('#world').boundingBox(), g = await p.locator('#grid').boundingBox(); assert.ok(g.x >= w.x + w.width - 1, `${name}: the board sits beside the street`); }
+  else {
   // v0.9: tap the island to peek; tap again to close
   await p.locator('#world').click({ position: { x: 8, y: 60 } }); await p.waitForTimeout(450);
   assert.ok(await p.evaluate(() => document.querySelector('#app').classList.contains('peek')), `${name}: island peek opens`);
   const stg = await p.locator('#stage').boundingBox(); assert.ok(stg.width > (await p.locator('#app').boundingBox()).width * 1.1, `${name}: the island zooms in`);
   await p.locator('#world').click({ position: { x: 8, y: 60 } }); await p.waitForTimeout(450);
   assert.ok(!(await p.evaluate(() => document.querySelector('#app').classList.contains('peek'))));
+  }
   await p.screenshot({ path: `${OUT}/pf5-${name}.png` });
   // v0.9: a v0.8 save (old key, no firstBot) keeps playing with its board
   const v8 = await p.evaluate(() => { const s = JSON.parse(JSON.stringify(__pf5.state)); delete s.firstBot; delete s.stats.swapped; localStorage.setItem('pocket-foundry-v8', JSON.stringify(s)); localStorage.removeItem(__pf5.C.SAVE_KEY); Storage.prototype.setItem = () => {}; /* the leaving page must not save over it */ return JSON.stringify(s.cells); });
