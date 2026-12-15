@@ -39,3 +39,23 @@ A live 3D street remains possible later, behind the same `layout()` camera.
 ## Honest limits
 - All evidence is scripted play (a bot choosing moves with `core.nextAction` and real pointer input) and screenshots. **No human playtest was run.**
 - The item art and building art are the v0.18 renders. The rebuild changes framing, materials, interaction, motion, sound and chrome, not the 68 part sprites.
+
+## Verification (2026-12-14)
+- Core: `pf5-core`, `pf15-coach`, `pf16-task`, `pf17-factory`, `pf18-guide`: 83/83 pass. One fixture changed: the "full board" test fills the locked floor too.
+- Browser: `pf5-browser` passes on iPhone 13 touch, 320×568 touch, desktop mouse and the offline single file. `pf17-browser` and `pf18-browser` pass on iPhone 13, 320×568 and desktop mouse. The pf5 checks were updated for the new design:
+  - there is no opening card;
+  - the floor opens at 5 × 6;
+  - the guide card sits under the bench and never over it;
+  - tutorial tips are switched off from the ? guide.
+- Pacing (`tools/pf5-pacing.mjs 35`): identical to v0.18.
+- Before/after at the same states, same seed, scripted player (`tools/pf-compare.cjs`): `docs/pf19/v18-v19-compare.jpg`, `pair-00-open.jpg` and `pair-03-built.jpg`. The Toy Workshop stands at 25 s in both and the second building at 94–95 s, so the speed of progress is unchanged. What changed is what the player sees and feels.
+- Recording: `docs/pf19/v19-first-150s.mp4` (scripted play, iPhone 13). Before: `docs/pf19/v18-first-2min.mp4`.
+- Deploy: a Cloudflare preview version `448453e7` at https://v0-19-rebuild-pocket-foundry-test.siruss4199.workers.dev (`version.json` 0.19.0). Production https://pocket-foundry-test.siruss4199.workers.dev still serves 0.18.0, and the v0.8 alias is untouched. Command:
+  `wrangler versions upload -c deploy/pocket-foundry-test.embedded.jsonc --preview-alias v0-19-rebuild`.
+
+## Publisher-eye review (what is still weak)
+- The part sprites and the street are v0.18 renders. They are good toys, but the street art is now seen closer, and some of its low detail shows. A re-render at 2× for the close camera is the next art step.
+- The rail of order tickets is a plain paper strip. It works, but it is not yet a "loading dock".
+- The first-merge golden card (seed 7) still interrupts at about 2 s. It is a chance event, but an early full-screen card is the same kind of interruption the opening card was.
+- Sheets (Factory, Collection, Plan) only got the ink border. Their insides still use the v0.18 layout.
+- None of this has been played by a person. Whether 5 × 6 feels generous or cramped, and whether the camera moves feel good or busy, needs a human playtest.
