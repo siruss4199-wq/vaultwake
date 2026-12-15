@@ -12,7 +12,7 @@
 // parts you manufacture (the Rocket Tower takes a Toy Rocket). Coins only buy
 // production, and a player who cannot pay always gets a small free batch.
 export const COLS = 7, ROWS = 9, N = COLS * ROWS, MAX_TIER = 7;
-export const VERSION = '0.19.0';
+export const VERSION = '0.20.0';
 export const SAVE_KEY = 'pocket-foundry-v9';
 export const OLD_SAVE_KEYS = ['pocket-foundry-v8', 'pocket-foundry-v7']; // older saves keep playing
 // First-robot experiment: 'start' = the Workbench is on the board from the first
@@ -222,24 +222,6 @@ function parse(tok) {
   return box ? B(c, t) : I(c, t);
 }
 
-// v0.19: the factory floor opens in stages. A new factory starts on a small, close-up
-// floor (5 x 6 cells, so every part is big); each of the first buildings clears more
-// of the hall. Locked cells hold { k: 'lock' }: nothing lands on them, nothing moves them.
-// Saves from before v0.19 have no locks: their floor stays fully open.
-export const FLOOR = [
-  { r0: 2, r1: 7, c0: 1, c1: 5 },  // the opening: 5 x 6
-  { r0: 1, r1: 7, c0: 0, c1: 6 },  // the Toy Workshop: 7 x 7
-  { r0: 0, r1: 8, c0: 0, c1: 6 }   // the Sawmill Yard onward: the whole hall, 7 x 9
-];
-export const floorStage = s => Math.min(FLOOR.length - 1, s.built.length);
-const inFloor = (f, i) => { const [r, c] = rc(i); return r >= f.r0 && r <= f.r1 && c >= f.c0 && c <= f.c1; };
-// the open rectangle right now (a save without locks is all open)
-export function floorBox(s) { if (!s.cells.some(x => x?.k === 'lock')) return FLOOR[FLOOR.length - 1]; let r0 = 9, r1 = -1, c0 = 9, c1 = -1; s.cells.forEach((x, i) => { if (x?.k === 'lock') return; const [r, c] = rc(i); r0 = Math.min(r0, r); r1 = Math.max(r1, r); c0 = Math.min(c0, c); c1 = Math.max(c1, c); }); return { r0, r1, c0, c1 }; }
-function openFloor(s, ev) {
-  const f = FLOOR[floorStage(s)], opened = [];
-  s.cells.forEach((x, i) => { if (x?.k === 'lock' && inFloor(f, i)) { s.cells[i] = null; opened.push(i); } });
-  if (opened.length) ev.push({ type: 'floor', opened, stage: floorStage(s) });
-}
 const START_BENCH = 4 * COLS + 6; // right edge, middle row: in view, out of the opening pairs' way
 export function createState({ spawnMode = 'pair', seed = 12345, exp = 'assembly', firstBot = 'early' } = {}) {
   const s = {
@@ -248,8 +230,7 @@ export function createState({ spawnMode = 'pair', seed = 12345, exp = 'assembly'
     stats: { merges: 0, manual: 0, spawns: 0, taps: 0, delivered: 0, specials: 0, reveals: 0, recycled: 0, toys: 0, robot: 0, gifts: 0, toyOrders: 0, golds: 0, milestones: 0, assembled: 0, slotted: 0, tools: 0, fetched: 0, swapped: 0 }
   };
   for (const x of s.cells) if (x?.k === 'item') s.seen[x.c + x.t] = true;
-  s.cells = s.cells.map((x, i) => (inFloor(FLOOR[0], i) ? x : x ?? { k: 'lock' }));
-  if (s.exp === 'assembly' && s.firstBot === 'start') s.cells[s.cells[START_BENCH] ? nearestEmpty(s, START_BENCH) : START_BENCH] = { k: 'bench', load: blueprint(s).needs.map(() => null) };
+  if (s.exp === 'assembly' && s.firstBot === 'start') s.cells[START_BENCH] = { k: 'bench', load: blueprint(s).needs.map(() => null) };
   // One scripted first order: a Bolt sells for 12. The first Bolt can also go into
   // the Toolbox (Big Hopper). The van arrives with the Sawmill and the Workshop frame.
   s.van = false;
@@ -305,7 +286,7 @@ export const rc = i => [Math.floor(i / COLS), i % COLS];
 export const neighbours = i => { const [r, c] = rc(i); return [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]].filter(([y, x]) => y >= 0 && y < ROWS && x >= 0 && x < COLS).map(([y, x]) => y * COLS + x); };
 export const canMerge = (a, b) => !!a && !!b && a.k === 'item' && b.k === 'item' && a.c === b.c && a.t === b.t && a.t < MAX_TIER;
 const sealed = x => x?.k === 'box' || x?.k === 'gift';
-const fixed = x => x?.k === 'bench' || x?.k === 'lock';
+const fixed = x => x?.k === 'bench';
 
 // First sight of an item pays a little; every fourth discovery from the 8th drops a gift.
 // Golden items are tracked separately (a second, rarer collection).
@@ -350,7 +331,6 @@ export function drop(state, from, to) {
   const a = state.cells[from], b = state.cells[to];
   if (!a || sealed(a) || fixed(a)) return fail(state, 'empty');
   if (sealed(b)) return fail(state, 'boxed');
-  if (b?.k === 'lock') return fail(state, 'locked');
   if (b?.k === 'mach' && a.k === 'item') return feed(state, from, to);
   if (b?.k === 'gen' && a.k === 'item') return a.c === 'power' && GENS[b.g] !== 'power' ? fuel(state, from, to) : invest(state, from, to);
   if (b?.k === 'bench') return a.k === 'item' ? assemble(state, from, to) : fail(state, 'boxed');
@@ -694,7 +674,6 @@ export function build(state) {
   }
   s.built.push(p.id);
   ev.push({ type: 'built', id: p.id });
-  openFloor(s, ev);
   const place = (x, near = 31) => { const at = nearestEmpty(s, near); if (at < 0) return -1; s.cells[at] = x; ev.push({ type: 'placed', at, x }); return at; };
   if (p.id === 'toyshop') {
     const pi = place({ k: 'mach', m: 'press', load: { gear: 0, crate: 0 } });
@@ -798,6 +777,8 @@ export function validate(raw) {
       if (s.site && !(typeof s.site.id === 'string' && Array.isArray(s.site.done))) s.site = null;
       if (s.exp === 'assembly' && s.firstBot === 'early' && s.built.includes('toyshop') && !s.robots?.length && !s.cells.some(x => x?.k === 'bench')) { const at = nearestEmpty(s, 31); if (at >= 0) s.cells[at] = { k: 'bench', load: blueprint(s).needs.map(() => null) }; }
     }
+    // v0.19.1: the board is always the full 7 x 9 again; a v0.19 preview save's locked cells become open floor
+    if (s && Array.isArray(s.cells)) s.cells = s.cells.map(x => (x?.k === 'lock' ? null : x));
     if (s?.stats && s.stats.swapped === undefined) s.stats.swapped = 0;
     // v0.17: production lines, Storage, launch upgrades (an older save starts them empty)
     if (s && s.v === 4) {
@@ -826,11 +807,9 @@ export function validate(raw) {
       else if (x.k === 'mach') { if (x.m !== 'press' || !x.load) return null; }
       else if (x.k === 'bench') { if (!Array.isArray(x.load)) return null; }
       else if (x.k === 'tool') { if (!TOOLS[x.tool]) return null; }
-      else if (x.k === 'lock') continue;
       else if (!((x.k === 'item' || x.k === 'box' || x.k === 'gift') && tierOk(x))) return null;
     }
     if (!s.built.every(id => PROJECTS.some(p => p.id === id))) return null;
-    if (s.cells.some(x => x?.k === 'lock')) openFloor(s, []);
     if (!Number.isFinite(s.coins) || !Number.isFinite(s.xp) || !Number.isInteger(s.level)) return null;
     return s;
   } catch { return null; }

@@ -579,3 +579,12 @@ test('a v0.10 save keeps playing: Self-Loading machines keep level 4 and become 
   assert.equal(v.cells[gs[1]].h, undefined, 'an impossible owed count is dropped');
   assert.ok(C.spawn(v, gs[0]).ok, 'and it still works');
 });
+
+// v0.20: the board is the full 7 x 9 from the start; a v0.19 preview save with a locked floor loads fully open
+test('v0.20: 63 playable cells from the first second, and v0.19 locked cells reopen on load', () => {
+  const s = C.createState({ seed: 5 });
+  assert.equal(s.cells.length, 63); assert.ok(!s.cells.some(x => x?.k === 'lock'));
+  const old = JSON.parse(JSON.stringify(s)); for (let i = 0; i < 14; i++) if (!old.cells[i]) old.cells[i] = { k: 'lock' };
+  const v = C.validate(JSON.stringify(old)); assert.ok(v, 'the save loads');
+  assert.ok(!v.cells.some(x => x?.k === 'lock')); assert.equal(v.cells.filter(x => x === null).length, s.cells.filter(x => x === null).length);
+});

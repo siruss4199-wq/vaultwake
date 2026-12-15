@@ -12,7 +12,7 @@ export const COST = { swap: 2, merge: 2.8, spawn: 1.2, feed: 3.0, deliver: 3.5, 
 // a frame or building, a special delivery, a level-up, a golden find, a tier 5+ merge.
 const MOMENT = new Set(['discovered', 'opened', 'framed', 'built', 'levelUp', 'goldFound', 'assembled', 'chosen', 'wrenched', 'capsule', 'invested']); // light golden finds included
 // swapAfter: minutes an order may wait before the bot swaps it (null = never; a player sees the swap button after 90 s)
-export function simulate({ minutes = 35, cost = COST, spawnMode = 'pair', seed = 12345, exp = 'assembly', firstBot = 'early', swapAfter = 2, upgrades = 0.2 } = {}) {
+export function simulate({ minutes = 35, cost = COST, spawnMode = 'pair', seed = 12345, exp = 'assembly', firstBot = 'early', swapAfter = 2, upgrades = 0.2, watch = null } = {}) {
   let s = C.createState({ spawnMode, seed, exp, firstBot });
   let t = 0; const log = { builds: {}, frames: {}, levels: {}, at: {}, counts: {}, spawnStreak: 0, stuck: 0, perMin: [], moments: [], ev: {} };
   let streak = 0, turn = 0, uturn = 0, cturn = 0;
@@ -20,7 +20,7 @@ export function simulate({ minutes = 35, cost = COST, spawnMode = 'pair', seed =
   const act = (kind, r) => {
     if (!r.ok) return false;
     const dc = r.state.coins - s.coins; (log.coinsBy ||= {})[kind] = (log.coinsBy[kind] || 0) + dc;
-    s = r.state; t += cost[kind]; log.maxDebt = Math.max(log.maxDebt || 0, s.debt || 0); if (r.events.some(e => e.type === 'refilled' && e.free)) (log.rescueAt ||= []).push(+(t / 60).toFixed(1)); for (const e of r.events) if (e.type === 'invested') (log.invested ||= []).push([e.c + e.lv, +(t / 60).toFixed(1)]); log.counts[kind] = (log.counts[kind] || 0) + 1;
+    s = r.state; t += cost[kind]; watch?.(s, t); log.maxDebt = Math.max(log.maxDebt || 0, s.debt || 0); if (r.events.some(e => e.type === 'refilled' && e.free)) (log.rescueAt ||= []).push(+(t / 60).toFixed(1)); for (const e of r.events) if (e.type === 'invested') (log.invested ||= []).push([e.c + e.lv, +(t / 60).toFixed(1)]); log.counts[kind] = (log.counts[kind] || 0) + 1;
     const m = Math.floor(t / 60); (log.perMin[m] ||= {})[kind] = (log.perMin[m][kind] || 0) + 1;
     streak = kind === 'spawn' ? streak + 1 : 0; log.spawnStreak = Math.max(log.spawnStreak, streak);
     for (const e of r.events) { log.ev[e.type] = (log.ev[e.type] || 0) + 1; if (['spawned', 'opened', 'bonusPart', 'fetched'].includes(e.type)) (log.units ||= {})[e.type] = (log.units[e.type] || 0) + C.value(e.t); if (MOMENT.has(e.type) || (e.type === 'merged' && e.t >= 5) || (e.type === 'delivered' && e.order.special)) log.moments.push(t / 60); if (e.type === 'assembled') (log.robots ||= []).push([e.id + (e.g ? '*' : ''), +(t / 60).toFixed(1)]); if (e.type === 'framed') log.frames[e.id] = +(t / 60).toFixed(1); if (e.type === 'discovered') t += cost.discover; if (e.type === 'levelUp') t += cost.level; if (e.type === 'built') log.builds[e.id] = +(t / 60).toFixed(1); if (e.type === 'levelUp') log.levels[e.level] = +(t / 60).toFixed(1); }

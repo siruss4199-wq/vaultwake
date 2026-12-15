@@ -55,7 +55,7 @@ function apply(r) {
   if (sw) { tel.count('autoSwap'); setTimeout(() => { if (!delivering) syncVehicles(); const n = state.orders.find(o => o.slot === sw.slot); if (n) toast(`<img src="${ART(n.needs[0].c + n.needs[0].t)}" alt=""><span><small>${n.buyer ? 'A BUYER ARRIVED' : 'NEW TRUCK'}</small>${n.buyer ? 'It buys a part you already have' : 'A job you can do right now'}</span>`, 2600); }, 450); }
 }
 const an = w => (/^[aeiou]/i.test(w) ? 'an ' : 'a ') + w;
-const artOf = x => !x || x.k === 'lock' ? '' : x.k === 'gen' ? ART('gen-' + x.g + (x.lv >= 2 ? Math.min(4, x.lv) : '')) : x.k === 'mach' ? ART(state.powered ? 'mach-press2' : 'mach-press') : x.k === 'bench' ? ART('mach-bench') : x.k === 'tool' ? ART('mach-' + x.tool)
+const artOf = x => !x ? '' : x.k === 'gen' ? ART('gen-' + x.g + (x.lv >= 2 ? Math.min(4, x.lv) : '')) : x.k === 'mach' ? ART(state.powered ? 'mach-press2' : 'mach-press') : x.k === 'bench' ? ART('mach-bench') : x.k === 'tool' ? ART('mach-' + x.tool)
   : x.k === 'box' ? boxArt(x) : x.k === 'gift' ? ART('mach-gift') : ART(x.c + x.t);
 // every board sprite is scaled and centred so parts read at an even size (tools/item-fit.py)
 const FIT_URL = new Map(Object.entries(FIT).map(([k, v]) => [ART(k), v]));
@@ -93,9 +93,7 @@ function layout() {
   const railH = $('rail').offsetHeight || 58;
   const streetH = W / ASPECT, tuck = Math.round(streetH * 0.07); // the dock lip covers the far curb
   $('rail').style.marginTop = -tuck + 'px';
-  const f = C.floorBox(state), cols = f.c1 - f.c0 + 1, rows = f.r1 - f.r0 + 1;
-  cells.forEach((d, i) => { const [r, c] = C.rc(i); d.classList.toggle('off', r < f.r0 || r > f.r1 || c < f.c0 || c > f.c1); });
-  grid.style.setProperty('--cols', cols);
+  const cols = C.COLS, rows = C.ROWS; // v0.20: the full 7 x 9 board, always
   const cellW = (W - 2 * side - 2 * pad - (cols - 1) * gap) / cols;
   const guideH = $('guide').offsetHeight || 48;
   const cellFor = world => (H - world - (railH - tuck) - navH - guideH - 2 * pad - (rows - 1) * gap - edge) / rows;
@@ -147,7 +145,7 @@ function setArt(i, key, cls) {
   if (cls) { img.classList.remove('born', 'land', 'squash', 'pop'); void img.offsetWidth; img.classList.add(cls); }
 }
 function renderCell(i, cls) {
-  const x0 = state.cells[i], d = cells[i], x = x0?.k === 'lock' ? null : x0; d.classList.toggle('lock', x0?.k === 'lock');
+  const x = state.cells[i], d = cells[i];
   for (const k of ['item', 'gen', 'box', 'mach', 'gift', 'iron', 'gold', 'spent', 'bench', 'tool', 't5', 't6', 't7']) d.classList.remove(k);
   // high levels are alive: they breathe, shine and (at the top) sparkle
   if (x?.k === 'item' && x.t >= 5) d.classList.add('t' + x.t);
@@ -1225,7 +1223,6 @@ async function finishBuild(p, r) {
   // back to the board before the new machines fly onto it
   if (peeking) { peek(false); await wait(reduced ? 0 : 360); }
   for (const e of r.events) {
-    if (e.type === 'floor') await growFloor(e);
     if (e.type === 'placed' && e.why !== 'sawmill') { const to = cellPt(e.at); await flyImg(artOf(e.x), top, to, { size: to.w * 1.3, dur: 700, arc: -120, scaleTo: 0.8 }); renderCell(e.at, 'land'); burst(e.at, 3, e.x.c || 'gear', 0.8); sfx('click'); await wait(120); }
     if (e.type === 'powered') { renderCell(e.at, 'born'); burst(e.at, 5, 'power'); sfx('upgrade'); await wait(200); }
     if (e.type === 'upgraded') { renderCell(e.at, 'born'); burst(e.at, 4, 'gear'); sfx('upgrade'); await wait(160); }
@@ -1240,18 +1237,6 @@ async function finishBuild(p, r) {
   if (r.events.some(e => e.type === 'choose')) setTimeout(askFocus, 600);
   if (r.events.some(e => e.type === 'benchArrived') && !coachOn()) setTimeout(() => openBlueprint(true), 900);
   renderIsland(); idle();
-}
-// v0.19: a building clears more of the hall: the bench grows, new wells open one after another
-async function growFloor(e) {
-  layout(); renderBoard();
-  if (reduced) return;
-  const g = grid.getBoundingClientRect(), a = appRect();
-  e.opened.forEach((i, n) => { const d = cells[i]; d.classList.remove('opened'); d.style.animationDelay = Math.min(600, n * 18) + 'ms'; void d.offsetWidth; d.classList.add('opened'); setTimeout(() => { d.classList.remove('opened'); d.style.animationDelay = ''; }, 1300); });
-  sfx('grow'); buzz('build');
-  const t = document.createElement('div'); t.className = 'floorTag'; t.innerHTML = `The hall grows!<small>${C.floorBox(state).c1 - C.floorBox(state).c0 + 1} x ${C.floorBox(state).r1 - C.floorBox(state).r0 + 1} floor</small>`;
-  t.style.top = g.top - a.top + g.height / 2 + 'px'; fx.appendChild(t);
-  t.animate([{ transform: 'translate(-50%,-50%) scale(.4) rotate(-6deg)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1.08) rotate(-3deg)', opacity: 1, offset: 0.25 }, { transform: 'translate(-50%,-50%) scale(1) rotate(-3deg)', opacity: 1, offset: 0.8 }, { transform: 'translate(-50%,-70%) scale(.9) rotate(-3deg)', opacity: 0 }], { duration: 1700, easing: 'ease-out' }).onfinish = () => t.remove();
-  await wait(700);
 }
 // Step one of a building: the crew pours a slab and raises scaffolding, then leaves a gift.
 async function doFrame(p, r, more = false) {

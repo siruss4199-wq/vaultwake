@@ -18,7 +18,7 @@ async function play(browser, name, opts, mode, url) {
   const box = await p.locator('#grid').boundingBox(), vp = p.viewportSize();
   assert.ok(box.x >= 0 && box.x + box.width <= vp.width + 1 && box.y + box.height <= vp.height + 1, `${name}: board on screen`);
   assert.equal(await p.locator('.cell').count(), 63);
-  const cellW = (await p.locator('.cell:not(.off)').first().boundingBox()).width;
+  const cellW = (await p.locator('.cell').first().boundingBox()).width;
   assert.ok(cellW >= 34, `${name}: cells big enough to touch (${cellW})`);
   // v0.10 first session: one producer with a small batch, one truck, one instruction; the rest is hidden until it matters
   const G = await p.evaluate(() => __pf5.C.START_GEN), goal = () => p.locator('#goal b').textContent();
@@ -36,8 +36,8 @@ async function play(browser, name, opts, mode, url) {
   };
   // v0.19: no opening card: the factory is working from the first second (the goal lives under ? > The goal)
   await p.waitForTimeout(600); assert.equal(await p.locator('.disc.intro').count(), 0, `${name}: no opening card`);
-  // v0.19: the floor opens small (5 x 6, big parts) and grows with the buildings
-  assert.equal(await p.locator('.cell:not(.off)').count(), 30, `${name}: a 5 x 6 floor to start`);
+  // v0.20: the full 7 x 9 board is playable from the first second
+  assert.equal(await p.locator('.cell').count(), 63); assert.equal(await p.locator('.cell:visible').count(), 63, `${name}: all 63 cells in play`);
   // v0.14 opening: both producers, a handcrafted set of parts and sealed crates; the first job is a building
   assert.equal(await p.locator('.bubble').count(), 1, 'one truck');
   // v0.16: the tutorial walks the first building through from the start: the task card shows the
