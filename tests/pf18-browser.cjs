@@ -34,7 +34,7 @@ async function run(b, TAG, dev) {
   await loadScenario('playtest');
   await p.waitForSelector('.coach.show.m-task', { timeout: 8000 }); await p.waitForTimeout(1500);
   let m = await screen();
-  assert.match(m.card, /finish the Toy Workshop/, `${TAG}: the guide asks to finish the building (${m.card})`);
+  assert.match(m.card, /Tap the pin or Finish/, `${TAG}: the guide asks to finish the building (${m.card})`); assert.match(await p.locator('#goal .gname').textContent(), /Toy Workshop/, `${TAG}: the bar beside it names the building`); // v0.21: the step uses the button's word; the bar names the building
   assert.doesNotMatch(m.all, /refill/i, `${TAG}: no refill instruction while the building can be finished`);
   assert.equal(m.fillWant, 0, `${TAG}: the empty machine's price is not lit up`);
   assert.ok(m.hands <= 1 && m.offTarget === 0, `${TAG}: one instruction: one hand, no other hint`);
@@ -75,7 +75,7 @@ async function run(b, TAG, dev) {
   // the Robot Line ready while the robot also wants parts and a truck is ready: the building first
   await loadScenario('robotLine');
   await p.waitForSelector('.coach.show.m-task', { timeout: 8000 }); await p.waitForTimeout(1200);
-  m = await screen(); assert.match(m.card, /finish the Robot Line/, `${TAG}: ${m.card}`); assert.ok(m.offTarget === 0);
+  m = await screen(); assert.match(m.card, /Tap the pin or Finish/, `${TAG}: ${m.card}`); assert.match(await p.locator('#goal .gname').textContent(), /Robot Line/); assert.ok(m.offTarget === 0);
   await shot('05-robot-line-first');
   // the player picks the truck order themselves: their choice is guided, not overridden
   await p.locator('.bubble[data-slot="truck"]').evaluate(b => b.querySelector('.need') && 0);

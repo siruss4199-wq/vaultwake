@@ -18,6 +18,11 @@ if (reduced) document.body.classList.add('reduced');
 const params = new URLSearchParams(location.search);
 // v0.20 board looks (prototype switch: ?board=bench|panel|mat)
 document.documentElement.dataset.board = ['bench', 'panel', 'mat'].includes(params.get('board')) ? params.get('board') : 'bench';
+// v0.21 task HUD layouts (prototype switch: ?hud=a|b|c)
+const HUD = ['a', 'b', 'c'].includes(params.get('hud')) ? params.get('hud') : 'a';
+document.documentElement.dataset.hud = HUD;
+// layout b: the objective is a nameplate on the bench frame above the board; the strip below is for instructions
+if (HUD === 'b') { const pl = document.createElement('section'); pl.className = 'plate'; pl.id = 'plate'; pl.appendChild(document.getElementById('goal')); document.getElementById('tray').before(pl); }
 const debug = params.has('debug');
 const wait = ms => new Promise(r => setTimeout(r, reduced ? Math.min(ms, 40) : ms));
 const GOLD_FX = ['#fff6c2', '#ffd34d', '#ffffff', '#ffb000', '#fff0a0'];
@@ -100,7 +105,7 @@ function layout() {
   $('rail').style.marginTop = -tuck + 'px';
   const cols = C.COLS, rows = C.ROWS; // v0.20: the full 7 x 9 board, always
   const cellW = (W - 2 * side - 2 * pad - (cols - 1) * gap) / cols;
-  const guideH = $('guide').offsetHeight || 48;
+  const guideH = ($('guide').offsetHeight || 48) + ($('plate')?.offsetHeight || 0);
   const cellFor = world => (H - world - (railH - tuck) - navH - guideH - 2 * pad - (rows - 1) * gap - edge) / rows;
   // the street keeps at least a good look at the lot; the floor gets the rest (parts at least 40px)
   const want = Math.round(Math.max(streetH * 0.93, H * (short ? 0.3 : 0.33))), floor = Math.round(streetH * (tiny ? 0.52 : 0.7));
@@ -344,20 +349,30 @@ function renderSign() {
 }
 // The next objective, always in the same place at the top: a lesson step, or the next building and how close you are.
 function renderGoal(p) {
-  // v0.18: the chip always shows the next building (the guide card says what to do)
+  // v0.21: the objective bar. The building (its art in a progress ring), the parts it takes (each in a
+  // pocket: missing, ready, delivered) and one action button (Deliver / Finish). Instructions live apart.
   const g = $('goal');
+  renderPlanRow();
   if (!p || building) { g.hidden = true; return; }
   g.hidden = false;
   const im = g.querySelector('img'), src = ART(C.projectIcon(p)); if (im.dataset.k !== src) { im.src = src; im.dataset.k = src; }
-  // v0.13: the next building's contract, part by part (delivered parts are ticked off)
   const con = C.contract(state), done = con.filter(n => n.done).length, take = [...C.siteCells(state), ...C.siteStore(state)], ready = take.length > 0;
+  g.style.setProperty('--k', (done / con.length).toFixed(3));
   g.querySelector('.gbar i').style.transform = `scaleX(${done / con.length})`;
   const sk = T.objective(state, T.siteKey(state)), sst = sk ? T.status(state, sk) : [];
-  // v0.18: the parts are always shown (inspect: tap the chip); when some can go in, a separate button delivers them
-  const html = `<span class="gname">${p.name}</span>` + con.map((n, k) => `<i class="need${n.done ? ' done' : sst[k] === 'ready' || sst[k] === 'stored' ? ' have' : ''}"><img src="${ART(n.c + n.t)}" alt=""></i>`).join('') + (ready ? `<em class="go">${done + take.length >= con.length ? 'Finish' : 'Deliver'}</em>` : '');
+  const finish = ready && done + take.length >= con.length;
+  const html = `<span class="gname">${p.name}</span><span class="gcount">${done}/${con.length}</span><span class="needs">` + con.map((n, k) => `<i class="need${n.done ? ' done' : sst[k] === 'ready' || sst[k] === 'stored' ? ' have' : ''}"><img src="${ART(n.c + n.t)}" alt=""></i>`).join('') + '</span>' + (ready ? `<em class="go${finish ? ' fin' : ''}">${finish ? 'Finish' : 'Deliver'}</em>` : '');
   const b = g.querySelector('b'); if (b.dataset.h !== html) { b.innerHTML = html; b.dataset.h = html; }
-  g.classList.toggle('ready', ready); g.classList.toggle('framed', state.framed); g.classList.add('plan');
-  g.setAttribute('aria-label', `${p.name}: needs ${con.filter(n => !n.done).map(n => C.itemName(n.c, n.t)).join(', ')}${ready ? '. Deliver button: put the ready parts in' : ''}. Tap to see how to make them`);
+  g.classList.toggle('ready', ready); g.classList.toggle('framed', state.framed); g.classList.add('plan', 'job', 'k-site');
+  g.setAttribute('aria-label', `${p.name}: needs ${con.filter(n => !n.done).map(n => C.itemName(n.c, n.t)).join(', ')}${ready ? `. ${finish ? 'Finish' : 'Deliver'} button: put the ready parts in` : ''}. Tap to see how to make them`);
+  if (coachCard) placeCoach();
+}
+// layouts b and c keep a quiet line under the objective when nothing needs saying: the Rocket Plan, building by building
+function renderPlanRow() {
+  const r = $('planRow'); if (!r) return;
+  const next = C.nextProject(state)?.id;
+  const html = C.PROJECTS.map(p => `<i class="${state.built.includes(p.id) ? 'b' : p.id === next ? 'n' : ''}"><img src="${ART(C.projectIcon(p))}" alt=""></i>`).join('<s></s>') + `<span>Rocket Plan ${state.built.length}/${C.PROJECTS.length}</span>`;
+  if (r.dataset.h !== html) { r.innerHTML = html; r.dataset.h = html; }
 }
 // The sign must never sit on an order bubble (it would also steal its taps):
 // slide it sideways, toward the side with more room, until it clears every bubble.
@@ -1552,7 +1567,7 @@ function refreshCoach(c) { Object.assign(coachCard, { focus: c.focus, live: c.li
 function hideCoach(quiet) {
   clearTimeout(coachTimer); coachTimer = null; clearInterval(demoT);
   if ((coachCard?.mode === 'lesson' || coachCard?.mode === 'task') && hand) clearHint();
-  coachCard = null; markTargets(); markChain(null); coachEl?.classList.remove('stepok');
+  coachCard = null; markTargets(); markChain(null); coachEl?.classList.remove('stepok', 'chainOpen');
   if (coachEl) { coachEl.classList.remove('show'); coachEl.dataset.id = ''; }
   if (!quiet) renderGoal(C.nextProject(state));
 }
@@ -1578,7 +1593,15 @@ function markTargets() {
 // v0.19: guidance always sits in the guide strip under the bench (over the next-building line), never on the parts
 function placeCoach() {
   if (!coachEl || !coachCard) return;
-  const g = $('guide'); coachEl.style.top = g.offsetTop + 'px'; coachEl.style.height = g.offsetHeight + 'px';
+  const g = $('guide');
+  if (HUD === 'a') {
+    // the lane between the building's token and its action button: progress and the action stay in view
+    const goal = $('goal'), on = !goal.hidden, tok = on ? goal.querySelector('img').getBoundingClientRect() : null, go = on ? goal.querySelector('.go')?.getBoundingClientRect() : null, a = app.getBoundingClientRect();
+    coachEl.style.left = (tok ? tok.right - a.left + 6 : 8) + 'px'; coachEl.style.right = (go ? a.right - go.left + 6 : 8) + 'px';
+    const gr = on ? goal.getBoundingClientRect() : null;
+    coachEl.style.top = (gr ? gr.top - a.top : g.offsetTop + 5) + 'px'; coachEl.style.setProperty('height', (gr ? gr.height : g.offsetHeight - 10) + 'px', 'important');
+  } else if (HUD === 'c') { const row = $('planRow'); coachEl.style.top = g.offsetTop + row.offsetTop + 'px'; coachEl.style.height = row.offsetHeight + 'px'; }
+  else { coachEl.style.top = g.offsetTop + 4 + 'px'; coachEl.style.height = g.offsetHeight - 8 + 'px'; }
 }
 function coachHand() {
   const c = coachCard; if (!c?.live || reduced) return;
@@ -1745,14 +1768,19 @@ function showTask(st, sig) {
   const head = o.kind === 'order' ? `<i class="kind k-order">TRUCK</i>${o.name} · ${o.reward} coins` : `<i class="kind k-${o.kind}">${o.kind === 'bench' ? 'ROBOT' : 'BUILD'}</i>${o.name} ${done}/${o.needs.length}`;
   const why = o.kind === 'order' ? '' : st.goal && (st.goal.c !== st.c || st.goal.t !== st.t) ? `for the ${C.itemName(st.goal.c, st.goal.t)}` : '';
   coachEl.className = `coach show m-task k-do t-${o.kind}` + (was ? ' stepok' : '');
-  coachEl.innerHTML = `<span class="thead"><small>${head}</small><button type="button" class="cskip" aria-label="Hide the guide">✕</button></span>` +
-    // a delivery needs no recipe: the chain row is only for steps that make something
-    (['site', 'truck', 'bench', 'benchStore'].includes(st.k) ? '' : `<span class="tline">${stepChain(goal, st)}</span>`) + `<span class="txt"><b>${T.stepText(state, st)}</b>${learn ? `<span>${learn}</span>` : why ? `<span>${why}</span>` : ''}</span>`;
+  // v0.21: the job's own art (building, robot, truck) marks whose step this is; the chain opens on demand
+  const chain = ['site', 'truck', 'bench', 'benchStore'].includes(st.k) ? '' : stepChain(goal, st);
+  coachEl.innerHTML = `<span class="tjob k-${o.kind}"><img src="${ART(o.icon)}" alt=""></span><span class="thead"><small>${head}</small></span>` +
+    `<span class="txt"><b>${stepWords(st)}</b>${learn ? `<span>${learn}</span>` : why && !chain ? `<span>${why}</span>` : ''}</span>` +
+    (chain ? `<button type="button" class="chainBtn" aria-label="How it is made"><img src="${ART(goal.c + goal.t)}" alt=""></button><span class="tline">${chain}</span>` : '') +
+    `<button type="button" class="cskip" aria-label="Hide the guide">✕</button>`;
   coachEl.dataset.id = 'task'; coachEl.setAttribute('aria-label', [T.stepText(state, st), learn, T.purpose(state, st)].filter(Boolean).join('. '));
   markTargets(); markChain(goal); placeCoach();
   if (!reduced) setTimeout(() => { if (coachCard?.mode === 'task' && coachCard.sig === sig) coachHand(); }, 350);
   renderGoal(C.nextProject(state));
 }
+// v0.21: a delivery step says the same thing as the button right beside it, in as few words
+const stepWords = st => (st.k === 'site' ? `Tap the pin or ${st.ready >= st.left ? 'Finish' : 'Deliver'}` : T.stepText(state, st));
 // the parts of the goal's chain on the board: ringed on the way up, marked at the goal level
 function markChain(goal) {
   document.querySelectorAll('.tchain, .ttarget').forEach(e => e.classList.remove('tchain', 'ttarget'));
@@ -2096,6 +2124,7 @@ function openPerks() {
 }
 coachEl = document.createElement('div'); coachEl.className = 'coach'; coachEl.setAttribute('role', 'status'); app.appendChild(coachEl);
 coachEl.addEventListener('pointerdown', e => {
+  if (e.target.closest('.chainBtn') || (e.target.closest('.tline') && coachEl.classList.contains('chainOpen'))) { e.stopPropagation(); coachEl.classList.toggle('chainOpen'); sfx('select'); tel.log('chainOpen'); return; }
   if (!e.target.closest('.cskip') || !coachCard) return;
   e.stopPropagation(); const c = coachCard;
   if (c.mode === 'task') { endTask('closed'); coachUntil = performance.now() + 1500; return; }
@@ -2117,6 +2146,6 @@ if (debug) window.__pf5 = {
   set(patch) { state = { ...state, ...patch }; save(); renderBoard(); renderHud(); renderIsland(); },
   telemetry: () => JSON.parse(tel.export(state)), blueprint: openBlueprint,
   coach: () => coachCard && { id: coachCard.id, mode: coachCard.mode, kind: coachCard.kind, focus: coachCard.focus }, help: openHelp, K, T,
-  task: () => task && { key: task.key, id: task.id, step: coachCard?.mode === 'task' ? coachCard.step : null }, openTask,
+  task: () => task && { key: task.key, id: task.id, step: coachCard?.mode === 'task' ? coachCard.step : null }, openTask, startTask,
   factory: openFactory, tick: sec => { pendSec += sec; factoryTick(true); }, away: sec => { state.clock = Date.now() - sec * 1000; awayCatchUp(); }
 };

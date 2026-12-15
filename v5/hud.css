@@ -1,0 +1,138 @@
+/* ================================================================ v0.21 task HUD
+   One language for every job: the job's own art in a round token (building teal, robot blue,
+   truck coral), its parts in small maple pockets (missing: a pale ghost; ready: full with a green
+   dot; delivered: ticked), one action button (Deliver green, Finish marigold). Instructions are a
+   separate white tip; the recipe chain opens on demand. Layouts: ?hud=a (lane, default) | b | c. */
+html[data-hud] {
+  --kSite: #2f8f86; --kBench: #4a7fd0; --kOrder: #e0773f;
+  --pocket: #efe2c8; --pocketIn: inset 0 1.5px 1.5px rgba(120,82,38,.22), inset 0 -1px 0 rgba(255,255,255,.6);
+  --card: #fffaf1; --cardSh: 0 1px 1px rgba(30,36,44,.12), 0 3px 10px rgba(30,36,44,.14);
+  --go: #3aa356; --goD: #2a7d40; --fin: #f2b33d; --finD: #b9801c; --txt: #2a3138; --txt2: #6a6f73;
+}
+
+/* ---------------------------------------------------------------- the objective bar */
+html[data-hud] .goal.job, html[data-hud] .guide .goal.job, html[data-hud] .guide .goal.job.ready {
+  position: relative; display: flex; align-items: center; gap: 8px; width: 100%; height: 100%; padding: 0 6px 0 4px; border: 0; border-radius: 14px;
+  background: var(--card); color: var(--txt); box-shadow: var(--cardSh); animation: none; justify-content: flex-start; }
+html[data-hud] .goal.job > img { flex: none; width: 40px; height: 40px; margin: 0; padding: 4px; border-radius: 50%; box-sizing: border-box; object-fit: contain; filter: none;
+  background: radial-gradient(circle, #fff 0 61%, transparent 62%), conic-gradient(var(--kSite) calc(var(--k, 0) * 360deg), #dfe6e4 0); }
+html[data-hud] .goal.job .gbar { display: none; }
+html[data-hud] .goal.job > b { flex: 1; min-width: 0; display: grid; grid-template-columns: auto 1fr auto; grid-template-rows: auto auto; align-items: center; column-gap: 6px; row-gap: 1px; padding: 0; font-size: 12px; }
+html[data-hud] .goal.job .gname { grid-row: 1; grid-column: 1; font: 800 12px/1.1 "Baloo 2", system-ui, sans-serif; color: var(--txt2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; }
+html[data-hud] .goal.job .gcount { grid-row: 1; grid-column: 2; font: 800 11px/1.1 "Baloo 2", system-ui, sans-serif; color: var(--kSite); }
+html[data-hud] .goal.job .needs { grid-row: 2; grid-column: 1 / 3; display: flex; gap: 4px; }
+html[data-hud] .goal.job .go { grid-row: 1 / 3; grid-column: 3; }
+/* a part: a small pocket in the same maple as the bench */
+html[data-hud] .goal.job .need { position: relative; width: 28px; height: 28px; border-radius: 8px; background: var(--pocket); box-shadow: var(--pocketIn); }
+html[data-hud] .goal.job .need img { width: 30px; height: 30px; margin: -1px; filter: grayscale(.55) opacity(.62); }
+html[data-hud] .goal.job .need.have img { filter: drop-shadow(0 1px 1px rgba(0,0,0,.2)); }
+html[data-hud] .goal.job .need.have::after { content: ""; position: absolute; right: -2px; top: -2px; width: 9px; height: 9px; border-radius: 50%; background: var(--go); box-shadow: 0 0 0 1.5px #fff; }
+html[data-hud] .goal.job .need.done { background: #dcefd3; box-shadow: inset 0 0 0 1.5px rgba(58,163,86,.45); }
+html[data-hud] .goal.job .need.done img { filter: none; opacity: .9; }
+html[data-hud] .goal.job .need.done::after { right: -3px; bottom: -3px; width: 12px; height: 12px; box-shadow: 0 0 0 1.5px #fff; }
+/* the action: one button, its own colour, an icon that says what it does */
+html[data-hud] .goal.job .go { display: inline-flex; align-items: center; gap: 4px; margin: 0; padding: 0 11px 0 8px; height: 34px; border: 0; border-radius: 11px;
+  background: var(--go); color: #fff; box-shadow: 0 2px 0 var(--goD), 0 3px 8px rgba(40,110,50,.3); font: 800 14px/1 "Baloo 2", system-ui, sans-serif; font-style: normal; animation: hudGo 1.6s ease-in-out infinite; }
+html[data-hud] .goal.job .go::before { content: ""; width: 16px; height: 16px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1.5v7.5M4.8 6.2 8 9.4l3.2-3.2' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M2.5 9.5v3.2c0 .6.5 1 1 1h9c.6 0 1-.4 1-1V9.5' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center/16px no-repeat; }
+html[data-hud] .goal.job .go.fin { background: var(--fin); color: #3a2a0c; box-shadow: 0 2px 0 var(--finD), 0 3px 10px rgba(190,130,20,.4); }
+html[data-hud] .goal.job .go.fin::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 14 9 7' stroke='%233a2a0c' stroke-width='2.2' stroke-linecap='round'/%3E%3Cpath d='M7.5 3.5 10 1l5 5-2.5 2.5z' fill='%233a2a0c'/%3E%3C/svg%3E"); }
+@keyframes hudGo { 0%, 100% { transform: none; } 50% { transform: translateY(-1px) scale(1.04); } }
+body.reduced html[data-hud] .goal.job .go { animation: none; }
+html[data-hud] .goal.job.ready { box-shadow: var(--cardSh), inset 0 0 0 1.5px rgba(58,163,86,.35); }
+html[data-hud] .goal.job.tdst { box-shadow: var(--cardSh), 0 0 0 3px rgba(242,179,61,.8); }
+
+/* ---------------------------------------------------------------- the tip (instructions) */
+html[data-hud] .coach, html[data-hud] .coach.m-task { display: flex; flex-direction: row; align-items: center; gap: 6px; box-sizing: border-box; min-height: 0; max-height: none;
+  padding: 0 4px 0 5px; border-radius: 12px; background: #fff !important; border: 0 !important; transform: none; margin: 0; bottom: auto;
+  box-shadow: 0 1px 1px rgba(30,36,44,.1), 0 2px 8px rgba(30,36,44,.16) !important; }
+html[data-hud] .coach::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 3px; border-radius: 0 3px 3px 0; background: var(--fin); }
+html[data-hud] .coach.m-task::before { background: var(--kSite); }
+html[data-hud] .coach.m-task.t-bench::before { background: var(--kBench); }
+html[data-hud] .coach.m-task.t-order::before { background: var(--kOrder); }
+html[data-hud] .coach.m-ok { background: #eef9e8 !important; }
+html[data-hud] .coach.m-ok::before { background: var(--go); }
+html[data-hud] .coach .demo { flex: none; display: flex; align-items: center; gap: 0; padding: 0 2px; border-radius: 8px; background: var(--pocket); box-shadow: var(--pocketIn); max-width: 40%; overflow: hidden; }
+html[data-hud] .coach .demo img { width: 24px !important; height: 24px !important; }
+html[data-hud] .coach .demo i { font-size: 11px; margin: 0; color: var(--txt2); }
+html[data-hud] .coach .demo:empty { display: none; }
+html[data-hud] .coach .txt { flex: 1; min-width: 0; line-height: 1.08; }
+html[data-hud] .coach .txt small { display: none; }
+html[data-hud] .coach .txt b { display: block; font: 800 13.5px/1.1 "Baloo 2", system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--txt); }
+html[data-hud] .coach .txt span { display: block; font-size: 11px; font-weight: 700; color: var(--txt2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-hud] .coach .txt em { display: inline; color: var(--goD); }
+/* whose step it is: the job's art in its kind colour */
+html[data-hud] .coach .tjob { flex: none; width: 28px; height: 28px; border-radius: 50%; padding: 2px; box-sizing: border-box; background: #fff; box-shadow: 0 0 0 2px var(--kSite); margin-left: 3px; }
+html[data-hud] .coach .tjob.k-bench { box-shadow: 0 0 0 2px var(--kBench); }
+html[data-hud] .coach .tjob.k-order { box-shadow: 0 0 0 2px var(--kOrder); }
+html[data-hud] .coach .tjob img { width: 100%; height: 100%; object-fit: contain; display: block; }
+/* the job's name and count are on the objective bar (or the ticket): the tip keeps them for screen readers only */
+html[data-hud] .coach .thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); display: block; }
+/* how it is made: a button with the part's own picture; the chain opens above the strip */
+html[data-hud] .coach .chainBtn { flex: none; position: relative; width: 32px; height: 30px; border-radius: 8px; background: var(--pocket); box-shadow: var(--pocketIn); padding: 0; }
+html[data-hud] .coach .chainBtn img { width: 26px; height: 26px; margin-top: 1px; }
+html[data-hud] .coach .chainBtn::after { content: "?"; position: absolute; right: -3px; bottom: -3px; width: 13px; height: 13px; border-radius: 50%; background: var(--txt); color: #fff; font: 900 9px/13px system-ui, sans-serif; text-align: center; box-shadow: 0 0 0 1.5px #fff; }
+html[data-hud] .coach.chainOpen .chainBtn { background: #ffe9b8; }
+html[data-hud] .coach .tline { display: none; }
+html[data-hud] .coach.chainOpen .tline { display: flex; position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); max-width: none; align-items: center; justify-content: center; gap: 2px; padding: 6px 8px; border-radius: 12px;
+  background: #fff; box-shadow: 0 2px 4px rgba(30,36,44,.12), 0 8px 20px rgba(30,36,44,.22); animation: tipUp .18s ease-out; overflow: visible; }
+html[data-hud] .coach.chainOpen .tline .tn { width: 34px; height: 34px; }
+html[data-hud] .coach.chainOpen .tline .tn img { width: 32px !important; height: 32px !important; }
+html[data-hud] .coach.chainOpen .tline .tn s { display: block; }
+@keyframes tipUp { from { opacity: 0; transform: translateY(6px); } }
+html[data-hud] .coach .cskip, html[data-hud] .coach.m-task .cskip { flex: none; order: 0; align-self: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 8px; background: transparent; color: var(--txt2); font-size: 12px; box-shadow: none; }
+html[data-hud] .coach.m-lesson .cskip, html[data-hud] .coach.m-demo .cskip { background: #f3eee4; font-size: 11px; }
+
+/* ---------------------------------------------------------------- the Rocket Plan line (b, c) */
+.planRow { display: none; }
+html[data-hud=b] .planRow, html[data-hud=c] .planRow { display: flex; align-items: center; justify-content: center; gap: 0; height: 100%; }
+.planRow i { width: 26px; height: 26px; border-radius: 50%; background: rgba(255,255,255,.5); display: grid; place-items: center; }
+.planRow i img { width: 22px; height: 22px; filter: grayscale(1) opacity(.45); }
+.planRow i.b { background: #fff; } .planRow i.b img { filter: none; }
+.planRow i.n { background: #fff; box-shadow: 0 0 0 2px var(--kSite); } .planRow i.n img { filter: none; }
+.planRow s { width: 10px; height: 2px; background: rgba(255,255,255,.45); }
+.planRow span { margin-left: 8px; font: 800 11px/1 "Baloo 2", system-ui, sans-serif; color: rgba(255,255,255,.9); letter-spacing: .02em; }
+
+/* ---------------------------------------------------------------- A. lane: one strip under the bench */
+html[data-hud=a] .guide { height: 58px; padding: 5px 8px; }
+html[data-hud=a] .app.short .guide { height: 54px; }
+html[data-hud=a] .app.tiny .guide { height: 50px; padding: 4px 6px; }
+html[data-hud=a] .app.tiny .goal.job > img { width: 36px; height: 36px; }
+html[data-hud=a] .app.tiny .goal.job .need { width: 25px; height: 25px; } html[data-hud=a] .app.tiny .goal.job .need img { width: 27px; height: 27px; }
+
+/* ---------------------------------------------------------------- B. nameplate over the bench, tips under it */
+html[data-hud=b] .plate { flex: none; position: relative; z-index: 3; height: 52px; padding: 5px 8px 3px; box-sizing: border-box;
+  background: url(assets/tex-paint.webp) #8e9a98; background-blend-mode: luminosity; background-size: 256px; }
+html[data-hud=b] .app.tiny .plate { height: 46px; }
+html[data-hud=b] .guide { height: 46px; padding: 4px 8px; }
+html[data-hud=b] .app.tiny .guide { height: 40px; }
+html[data-hud=b] .goal.job { border-radius: 12px; }
+
+/* ---------------------------------------------------------------- C. console: objective and tip, one panel */
+html[data-hud=c] .guide { height: 92px; padding: 5px 8px 4px; display: flex; flex-direction: column; gap: 3px; box-sizing: border-box; }
+html[data-hud=c] .app.short .guide { height: 88px; }
+html[data-hud=c] .app.tiny .guide { height: 80px; }
+html[data-hud=c] .guide .goal.job { flex: 1 1 54%; height: auto; }
+html[data-hud=c] .planRow { flex: 1 1 40%; height: auto; }
+
+/* ---------------------------------------------------------------- A refinements (after the first comparison)
+   the tip covers the whole lane (no part pockets peeking under it); a building step needs no second
+   building picture (the token beside it is that building); the tip's text gets the room */
+html[data-hud=a] .coach { border-radius: 10px; }
+html[data-hud=a] .coach .tjob.k-site { display: none; }
+html[data-hud=a] .coach::before { top: 8px; bottom: 8px; }
+html[data-hud=a] .coach .txt { padding-left: 4px; }
+html[data-hud=a] .coach.m-task .txt b { font-size: 13px; }
+html[data-hud=a] .coach .chainBtn { width: 30px; height: 30px; }
+/* while a tip is up the bar keeps its token and its action; the token says whose progress it is */
+html[data-hud] .coach, html[data-hud] .app.short .coach, html[data-hud] .app.tiny .coach { min-height: 0 !important; max-height: none !important; }
+/* a step with nothing under it may use two lines */
+html[data-hud] .coach .txt b:only-child { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.12; }
+
+/* ---------------------------------------------------------------- one palette for the three kinds of job everywhere
+   (task sheet labels, order tickets): building teal, robot blue, truck coral */
+html[data-hud] .kind.k-site { background: var(--kSite); } html[data-hud] .kind.k-bench { background: var(--kBench); } html[data-hud] .kind.k-order { background: var(--kOrder); }
+html[data-hud] .taskSheet header .hi { border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px var(--kSite); }
+html[data-hud] .rail .bubble .need { border-radius: 8px; background: var(--pocket); box-shadow: var(--pocketIn); margin: 0 1px; }
+html[data-hud] .rail .bubble .need:not(.have) img { opacity: 1; filter: none; }
+html[data-hud] .rail .bubble { box-shadow: inset 0 3px 0 var(--kOrder), 0 0 0 1px rgba(30,36,44,.1), 0 4px 10px rgba(30,36,44,.14); }
+html[data-hud] .rail .bubble.ready { box-shadow: inset 0 3px 0 var(--go), 0 0 0 2px var(--go), 0 4px 10px rgba(30,36,44,.16); }
