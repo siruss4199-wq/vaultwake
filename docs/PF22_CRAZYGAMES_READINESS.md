@@ -17,7 +17,7 @@
 
 | Requirement (CrazyGames docs) | Pocket Foundry v0.22 | Status |
 |---|---|---|
-| Total size ≤ 250 MB, ≤ 1,500 files | ~1.4 MB, 98 files | PASS (auto: `tests/pf22-browser.cjs` check 1) |
+| Total size ≤ 250 MB, ≤ 1,500 files | 1.46 MB unpacked (1.2 MB zip), 99 files | PASS (auto: `tests/pf22-browser.cjs` check 1) |
 | Initial download ≤ 50 MB (≤ 20 MB for the mobile homepage), counted up to the first `gameplayStart` | ~0.6 MB before the board is playable (`tools/pf-entry.cjs`, kbAtReady) | PASS (auto) |
 | Relative paths only | Every `src`/`href` in the package is relative, except the SDK script | PASS (auto: check 1) |
 | No external dependencies except the SDK | The font is in the package; nothing else is fetched | PASS (auto: check 1, and the request list in the entry audit) |
@@ -48,13 +48,13 @@
 | `loadingStart`/`loadingStop` (optional) | Only if the SDK is ready while still loading (rare). Never after gameplay started. | PASS (auto: unit) |
 | `happytime()` sparingly | First Toy Workshop, each building finished, first robot | PASS (code review) |
 | Full: respect `settings.muteAudio`, over the game's own sound setting | `PF.onMute` → `applySound()`; the in-game toggle cannot unmute | PASS (auto: check 7) |
-| Full: Data module for progress (guest and logged in); `dataModuleDisabled` handled | Saves go to the Data module and this browser. A save there that is further along is adopted after boot. A disabled module answers `null`. | PASS (auto: unit + check 6) / **OPEN**: real SDK in private QA (Vaultwake failed exactly here on 2026-11-09) |
+| Full: Data module for progress (guest and logged in); `dataModuleDisabled` handled | Saves go to the Data module and this browser. Nothing is written there before it has been read. Its save wins if the player has not touched the board yet, or if it is further along. A disabled module answers `null`. | PASS (auto: unit + check 6 + **real SDK 3.8.2 local mode**, `tests/pf22-realsdk.cjs`) / **OPEN**: CrazyGames servers, logged-in, second device. Owner script: `docs/PF22_CG_QA.md` |
 | Never read `SDK.game` / `SDK.data` before init | All reads behind `await init`, each in `try` | PASS (auto: the stand-in SDK throws before init, as the real one does) |
 | No ads in Basic Launch | No ad calls exist | PASS (code review) |
 
 ## Owner-only gates before a Basic Launch submission
 
-1. **CrazyGames QA tool / private preview with the real SDK.**
+1. **CrazyGames QA tool / private preview with the real SDK** (step-by-step: `docs/PF22_CG_QA.md`).
    - New guest: board up, `gameplayStart` once (QA tool event log).
    - Reload: progress kept.
    - Logged-in player: progress kept across two devices.

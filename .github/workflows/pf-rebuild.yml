@@ -32,6 +32,8 @@ jobs:
           for i in $(seq 50); do curl -sf -o /dev/null http://127.0.0.1:8080/site/index.html && break; sleep 0.2; done
       - name: Launch regressions (storage, load failure, SDK lifecycle, frame sizes, first minute)
         run: node tests/pf22-browser.cjs
+      - name: Real CrazyGames SDK (local mode; skips if the SDK host is unreachable)
+        run: node tests/pf22-realsdk.cjs
       - name: Entry audit (cold load, throttled phone, faults, iframes)
         run: PF_PROFILES=desktop,slow4g node tools/pf-entry.cjs http://127.0.0.1:8080/site/index.html test-artifacts/entry.json 1
       - name: Gameplay browser suites

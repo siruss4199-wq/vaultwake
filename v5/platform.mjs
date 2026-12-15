@@ -66,10 +66,16 @@ function watchMute() {
 
 // Progress in the CrazyGames Data module (guest: the SDK's own storage; logged in: the account).
 // Reads answer null when the module is off (submission without Progress Save: dataModuleDisabled).
+// The first read opens writing: nothing is written to the Data module before its save has been read
+// (a fresh board saved in the first seconds must never replace the player's real save).
+let readDone = false, held = false;
 export async function dataGet(key) {
   if (!(await on())) return null;
   try { const v = sdk().data.getItem(key); info.data = 'ok'; return v ?? null; } catch (e) { info.data = 'off'; info.dataErrors.push({ what: 'get', code: String(e?.code || e?.message || e).slice(0, 60) }); return null; }
+  finally { readDone = true; if (pend && !held) setTimeout(flush, 0); }
 }
+// the game could not adopt the Data module's save right now: write nothing there for this visit
+export function holdWrites() { held = true; note('holdWrites'); }
 // Writes are coalesced (the SDK posts a message per call); the latest value always wins.
 let pend = null, pendT = 0;
 export function dataSet(key, value) {
@@ -79,10 +85,10 @@ export function dataSet(key, value) {
 }
 export async function flush() {
   clearTimeout(pendT); pendT = 0;
-  if (!pend || !(await on()) || info.data === 'off') return;
+  if (!pend || !(await on()) || info.data === 'off' || !readDone || held) return;
   const [k, v] = pend; pend = null;
   try { sdk().data.setItem(k, v); info.data = 'ok'; info.lastSave = Date.now(); } catch (e) { info.dataErrors.length < 20 && info.dataErrors.push({ what: 'set', code: String(e?.code || e?.message || e).slice(0, 60) }); }
 }
 export const platformInfo = info;
 // for tests: forget everything
-export function resetPlatform() { ready = null; playing = false; want = false; queue = Promise.resolve(); loading = false; pend = null; clearTimeout(pendT); pendT = 0; muteFns = []; Object.assign(info, { sdk: false, environment: null, initMs: null, ready: false, gameplay: null, starts: 0, stops: 0, happy: 0, data: null, dataErrors: [], muted: false, log: [] }); }
+export function resetPlatform() { readDone = false; held = false; ready = null; playing = false; want = false; queue = Promise.resolve(); loading = false; pend = null; clearTimeout(pendT); pendT = 0; muteFns = []; Object.assign(info, { sdk: false, environment: null, initMs: null, ready: false, gameplay: null, starts: 0, stops: 0, happy: 0, data: null, dataErrors: [], muted: false, log: [] }); }

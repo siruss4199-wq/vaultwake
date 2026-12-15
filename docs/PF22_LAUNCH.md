@@ -290,7 +290,7 @@ A person will be slower and will explore. These times show the game's pacing at 
 ## 7. Not verified before Basic Launch
 
 See `docs/PF22_CRAZYGAMES_READINESS.md` for the full list. In short:
-- the real SDK in CrazyGames QA, especially Data-module saves for a guest and a logged-in player;
+- the real SDK on CrazyGames' servers: Data-module saves for a guest and a logged-in player, and on a second device. The real SDK 3.8.2 in its local mode passes 6 checks (`tests/pf22-realsdk.cjs`); the owner's script for the rest is `docs/PF22_CG_QA.md`;
 - real iPhone, Android and Chromebook devices;
 - iOS audio after backgrounding;
 - WebKit in general (not installed here);

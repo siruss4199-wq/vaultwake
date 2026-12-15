@@ -2209,19 +2209,24 @@ requestAnimationFrame(() => {
   const imgs = [...grid.querySelectorAll('img')], left = imgs.filter(i => !i.complete);
   Promise.all(left.map(i => new Promise(r => { i.addEventListener('load', r, { once: true }); i.addEventListener('error', r, { once: true }); }))).then(() => { funnel.mark('assets'); try { performance.mark('pf:assets'); } catch { /* old browser */ } });
 });
-// v0.22: a save kept by the portal (CrazyGames Data module: another device, or this browser's
-// storage was cleared) arrives after the board is up. It replaces the board only if it is further
-// along, and never one the player restarted on purpose.
-const progressOf = s => (s.level || 0) * 1e6 + (s.built?.length || 0) * 1e4 + (s.xp || 0);
+// v0.22: on CrazyGames the Data module is the save of record (their docs: "fully rely on the Data
+// Module save"). It answers after the board is up. Until the player first touches the board its save
+// always wins; after that it wins only if it is further along (a slow SDK must not wipe a fresh
+// session's moves, nor a fresh board wipe real progress). A save from before "Start over" is ignored.
+// platform.mjs writes nothing to the Data module until this read has happened.
+const progressOf = s => (s.level || 0) * 1e6 + (s.built?.length || 0) * 1e4 + (s.xp || 0) + Math.min(9999, s.stats?.merges || 0) / 1e4;
 PF.dataGet(C.SAVE_KEY).then(raw => {
-  if (!raw || raw === store.get(C.SAVE_KEY)) return;
-  const v = C.validate(raw); if (!v) return;
-  const resetAt = +(store.get('pf-reset-at') || 0);
-  if ((resetAt && (v.clock || 0) <= resetAt) || progressOf(v) <= progressOf(state)) { save(); return; } // ours wins: write it there
-  if (drag || building || delivering || document.querySelector('.disc, .choice')) return; // never mid-move; the next visit adopts it
-  state = v; store.set(C.SAVE_KEY, raw); tel.log('adoptRemote', { level: v.level });
+  const local = store.get(C.SAVE_KEY);
+  if (!raw) { if (PF.platformInfo.data === 'ok') save(); return; } // first visit with the Data module: put ours there
+  if (raw === local) return;
+  const v = C.validate(raw); if (!v) return; // a save this build cannot read is never written over
+  const resetAt = +(store.get('pf-reset-at') || 0), touched = funnel.record.t.firstInput != null;
+  if ((resetAt && (v.clock || 0) <= resetAt) || (touched && progressOf(v) <= progressOf(state))) { save(); return; } // ours wins: write it there
+  if (drag || building || delivering || document.querySelector('.disc, .choice')) { PF.holdWrites(); return; } // never mid-move; the next visit adopts it
+  state = v; save(); /* replaces any fresh-board write still queued */ tel.log('adoptRemote', { level: v.level, touched: touched ? 1 : 0 });
   renderBoard(); renderHud(); renderIsland(); renderFactory(); syncVehicles(false); layout(); idle();
-  toast(`<span style="padding-left:8px">Progress restored</span>`, 1600); setTimeout(awayCatchUp, 400);
+  if (touched || progressOf(v) > 0) toast(`<span style="padding-left:8px">Progress restored</span>`, 1600);
+  setTimeout(awayCatchUp, 400);
 }).catch(() => { /* the game plays on with the browser copy */ });
 if (debug) window.__pf5 = {
   get state() { return state; }, C, drop: (a, b) => doDrop(a, b, false), spawn: doSpawn, deliver: tryDeliver, tap, build: doBuild, book: openBook,

@@ -59,6 +59,7 @@ test('init failure or a disabled environment: no SDK calls, no throw', async () 
 
 test('Data module: saves coalesce, the latest wins, a disabled module answers null without throwing', async () => {
   let f = fakeSDK(); install(f);
+  await PF.dataGet('save'); // the game reads first; writing opens after
   PF.dataSet('save', 'a'); PF.dataSet('save', 'b'); PF.dataSet('save', 'c');
   await PF.flush();
   assert.equal(f.saved.get('save'), 'c'); assert.equal(f.calls.filter(c => c === 'set').length, 1);
@@ -67,6 +68,18 @@ test('Data module: saves coalesce, the latest wins, a disabled module answers nu
   assert.equal(await PF.dataGet('save'), null); assert.equal(PF.platformInfo.data, 'off');
   PF.dataSet('save', 'x'); await PF.flush(); // no throw, nothing written
   assert.equal(f.saved.size, 0);
+});
+
+test('nothing is written to the Data module before its save is read, nor after the game holds writes', async () => {
+  let f = fakeSDK(); install(f); f.saved.set('save', 'real progress');
+  PF.dataSet('save', 'fresh board'); await PF.flush();
+  assert.equal(f.saved.get('save'), 'real progress', 'a write before the first read waits');
+  assert.equal(await PF.dataGet('save'), 'real progress');
+  await tick(10); await PF.flush();
+  assert.equal(f.saved.get('save'), 'fresh board', 'after the read, the pending write goes (the game decided)');
+  f = fakeSDK(); install(f); f.saved.set('save', 'keep');
+  await PF.dataGet('save'); PF.holdWrites(); PF.dataSet('save', 'x'); await PF.flush();
+  assert.equal(f.saved.get('save'), 'keep');
 });
 
 test('the site mute wins and follows changes', async () => {
