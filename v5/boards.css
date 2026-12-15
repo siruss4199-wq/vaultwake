@@ -1,0 +1,165 @@
+/* ================================================================ v0.20 board prototypes
+   Three surfaces for the same 7 x 9 floor, switched with ?board=bench|panel|mat.
+   Shared rules first: no ink outlines, soft contact shadows, one light from above-front;
+   then each surface sets its tokens and its own cell treatment. Loaded last. */
+
+/* ---------------------------------------------------------------- shared: quiet chrome */
+html[data-board] {
+  --ink: #2a3138; --soft: 0 1px 0 rgba(255,255,255,.55) inset, 0 1px 2px rgba(30,36,44,.18), 0 3px 8px rgba(30,36,44,.12);
+  --chip: #fffaf1; --chipT: #2a3138;
+}
+html[data-board] body { background: #1d2328; }
+html[data-board] .app { box-shadow: 0 0 40px rgba(0,0,0,.45); }
+
+/* HUD: plain chips with a soft lift */
+html[data-board] .lvl b { border: 0; box-shadow: 0 0 0 2px #fff, var(--soft); background: #f2b33d; color: #3a2a10; }
+html[data-board] .xp, html[data-board] .coins { border: 0; box-shadow: var(--soft); background: var(--chip); }
+html[data-board] .coins { color: var(--chipT); }
+html[data-board] .site { box-shadow: 0 0 0 2px #fff, var(--soft); }
+html[data-board] .site.ready { box-shadow: 0 0 0 2px #fff, var(--soft), 0 0 0 6px rgba(255,255,255,.5); }
+
+/* order tickets: white cards on the dock, a hairline and a soft shadow */
+html[data-board] .rail { box-shadow: none; }
+html[data-board] .rail .bubble { border: 0; box-shadow: 0 0 0 1px rgba(30,36,44,.1), 0 2px 0 rgba(30,36,44,.08), 0 4px 10px rgba(30,36,44,.14); border-radius: 11px; }
+html[data-board] .rail .bubble.ready { background: #eefae6; box-shadow: 0 0 0 2px #46b04f, 0 4px 10px rgba(30,36,44,.16); }
+html[data-board] .rail .bubble.hot { box-shadow: 0 0 0 2px #f2b33d, 0 4px 10px rgba(30,36,44,.16); }
+html[data-board] .rail .bubble.vip { background: #fff7dc; }
+html[data-board] .rail .bubble .reward { background: #2f3a42; color: #ffd66b; }
+html[data-board] .rail .bubble.ready .reward { background: #3aa356; color: #fff; }
+html[data-board] .rail .bubble .ribbon, html[data-board] .rail .bubble .swapBtn { border: 0; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+html[data-board] .rail .bubble .need.have::after { border: 2px solid #fff; }
+
+/* toasts, banners, coach, sheets: paper cards, no outline */
+html[data-board] .toast { border: 0; box-shadow: 0 2px 4px rgba(0,0,0,.14), 0 8px 22px rgba(0,0,0,.2); }
+html[data-board] .banner { border: 0; box-shadow: 0 3px 6px rgba(0,0,0,.16), 0 12px 30px rgba(0,0,0,.24); }
+html[data-board] .coach { border: 0 !important; box-shadow: 0 1px 2px rgba(0,0,0,.14), 0 4px 12px rgba(0,0,0,.16) !important; }
+html[data-board] .bookSheet .sheet, html[data-board] .sheet { border: 0; box-shadow: 0 4px 10px rgba(0,0,0,.18), 0 18px 44px rgba(0,0,0,.3); }
+html[data-board] .plus { text-shadow: 0 1px 0 rgba(40,30,10,.55), 0 0 6px rgba(40,30,10,.35); }
+html[data-board] .plus.gift, html[data-board] .plus.newItem { border: 0; box-shadow: 0 2px 6px rgba(0,0,0,.22); }
+html[data-board] .mname { border: 0; box-shadow: 0 2px 6px rgba(0,0,0,.25); }
+html[data-board] .mflash { background: radial-gradient(circle, rgba(255,251,232,.85) 0 22%, rgba(255,240,190,.35) 45%, rgba(255,230,150,0) 68%); }
+html[data-board] .mring { border-width: 2px; border-color: rgba(255,247,214,.9); }
+
+/* guide strip and console */
+html[data-board] .guide .goal, html[data-board] .guide .goal.ready, html[data-board] .guide .goal.tut { border: 0; box-shadow: 0 1px 2px rgba(0,0,0,.12), 0 3px 8px rgba(0,0,0,.1); }
+html[data-board] .guide .goal .go { border: 0; box-shadow: 0 2px 0 #2c7f40; }
+html[data-board] .round, html[data-board] .bin { box-shadow: none; }
+
+/* every part rests on the surface: one soft contact shadow under it, the light from above */
+html[data-board] .pc { inset: -9%; width: 118%; height: 118%; filter: drop-shadow(0 calc(var(--cell) * .035) calc(var(--cell) * .03) rgba(40,30,20,.32)); }
+html[data-board] .cell.lift .pc { opacity: .2; }
+html[data-board] .cell.box .pc { transform: scale(.84); filter: saturate(.45) brightness(1.02) contrast(.9) drop-shadow(0 2px 2px rgba(40,30,20,.2)); opacity: .9; }
+html[data-board] .cell.iron .pc { transform: scale(.86); filter: saturate(.6) drop-shadow(0 2px 2px rgba(40,30,20,.25)); }
+/* machines stand: a shadow pool on the plate, the sprite above its own footprint */
+html[data-board] .cell.gen .pc, html[data-board] .cell.mach .pc { inset: -14%; width: 128%; height: 128%; top: -20%; filter: drop-shadow(0 calc(var(--cell) * .05) calc(var(--cell) * .035) rgba(30,24,16,.38)); }
+html[data-board] .cell.gen::before, html[data-board] .cell.mach::before { content: ""; position: absolute; left: 12%; right: 12%; bottom: 10%; height: 22%; border-radius: 50%; background: radial-gradient(closest-side, rgba(25,20,12,.34), rgba(25,20,12,0)); pointer-events: none; }
+html[data-board] .cell.gen .hop { border: 0; background: #2f3a42; color: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.3); bottom: -6px; height: 13px; }
+html[data-board] .cell.gen .hop.pips i { background: #5b6770; }
+html[data-board] .cell.gen .hop.pips i.on { background: #8ce36a; }
+html[data-board] .cell.gen.free .hop { background: #3aa356; }
+html[data-board] .cell.gen .upg { border: 0; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+html[data-board] .slots i { border: 0; background: #fff; box-shadow: 0 0 0 1.5px rgba(40,50,60,.25), 0 1px 2px rgba(0,0,0,.2); }
+html[data-board] .slots i.on { background: #e5f7da; box-shadow: 0 0 0 1.5px #46b04f, 0 1px 2px rgba(0,0,0,.2); }
+html[data-board] .cell.want::after { border: 2px solid #fff; background-color: #3aa356; }
+/* gold and the top level: a warm bed, no frame */
+html[data-board] .cell.t5::after, html[data-board] .cell.t6::after { opacity: .55; }
+html[data-board] .cell.sel .pc { animation: none; transform: scale(1.06); }
+
+/* ---------------------------------------------------------------- A. Light Workshop Bench
+   Pale maple, routed shallow pockets, a brushed steel lip where the dock meets the bench. */
+html[data-board=bench] { --surf: #e2cca6; --pocket: #ead8b8; --pocketD: rgba(120,84,40,.22); --dock: #2f3a42; --dock2: #3c4a54; }
+html[data-board=bench] .app { background: #7c8886; }
+html[data-board=bench] .rail { background: linear-gradient(#e9eef0, #d5dde0); box-shadow: inset 0 -1px 0 rgba(255,255,255,.7), 0 1px 0 #a9b4b9, 0 3px 6px rgba(40,30,20,.18); }
+/* the slab rests in a painted steel frame: the same steel as the dock and the street's machines */
+html[data-board=bench] .tray { background: url(assets/tex-paint.webp) #8e9a98; background-blend-mode: luminosity; background-size: 256px; box-shadow: inset 0 10px 12px -8px rgba(20,28,30,.4); }
+html[data-board=bench] .tray::after { display: none; }
+/* the bench top: one maple slab, softly bevelled, resting on the darker frame */
+html[data-board=bench] .grid, html[data-board=bench] .app.short .grid { background: url(assets/tex-maple.webp) #e7d3b0; background-size: 200px; border-radius: 14px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.7), inset 0 -2px 0 rgba(140,100,50,.25), 0 2px 0 #6f5636, 0 8px 16px rgba(20,28,30,.35); }
+/* pockets routed a millimetre into the wood */
+html[data-board=bench] .cell, html[data-board=bench] .cell.alt { border-radius: 22%; background: rgba(150,108,58,.08);
+  box-shadow: inset 0 1.5px 1.5px rgba(120,82,38,.26), inset 0 -1px 0 rgba(255,255,255,.55); }
+html[data-board=bench] .cell.box, html[data-board=bench] .cell.iron { background: rgba(160,120,70,.16); box-shadow: inset 0 1.5px 2px rgba(110,74,34,.3); }
+html[data-board=bench] .cell.gen, html[data-board=bench] .cell.mach, html[data-board=bench] .cell.bench, html[data-board=bench] .cell.gen.empty, html[data-board=bench] .cell.gen.empty.fillWant {
+  border-radius: 22%; background: linear-gradient(#c3ccd0, #aab5ba); box-shadow: inset 0 1px 0 rgba(255,255,255,.65), inset 0 -2px 0 rgba(60,70,78,.25), 0 1px 2px rgba(60,40,20,.3); }
+html[data-board=bench] .cell.mach { background: linear-gradient(#e6c3b2, #d3a690); }
+html[data-board=bench] .cell.bench { background: linear-gradient(#bcd8d6, #9fc3c0); }
+html[data-board=bench] .cell.gen.empty .pc { filter: saturate(.5) drop-shadow(0 2px 2px rgba(30,24,16,.3)); }
+html[data-board=bench] .cell.gift { background: rgba(196,234,170,.55); box-shadow: inset 0 1px 2px rgba(60,110,40,.25); }
+html[data-board=bench] .cell.gold { background: radial-gradient(circle at 50% 55%, rgba(255,236,160,.9), rgba(255,214,110,.55) 75%); }
+html[data-board=bench] .cell.t7 { background: rgba(255,224,236,.7); }
+html[data-board=bench] .cell.sel { background: rgba(255,250,236,.85); box-shadow: inset 0 0 0 2.5px #f2a72c, 0 0 0 3px rgba(242,167,44,.25); }
+html[data-board=bench] .cell.can { background: rgba(226,250,206,.9); box-shadow: inset 0 0 0 2.5px #46b04f, 0 0 12px 2px rgba(110,210,90,.45); }
+html[data-board=bench] .cell.pair { box-shadow: inset 0 0 0 2px rgba(70,176,79,.75); }
+html[data-board=bench] .guide { background: #7c8886; box-shadow: inset 0 6px 8px -6px rgba(20,28,30,.35); }
+html[data-board=bench] .guide .goal { background: #fffaf0; }
+html[data-board=bench] .dock { background: var(--dock); box-shadow: 0 -1px 0 rgba(255,255,255,.08) inset; }
+html[data-board=bench] .round, html[data-board=bench] .bin { background: var(--dock2); }
+
+/* ---------------------------------------------------------------- B. Painted Industrial Panel
+   Matte sage-grey painted steel; cells are pressed plates with a crisp edge and a highlight. */
+html[data-board=panel] { --dock: #263036; --dock2: #34424a; }
+html[data-board=panel] .app { background: #5f7479; }
+html[data-board=panel] .rail { background: linear-gradient(#f3ede0, #e4dccb); box-shadow: 0 1px 0 #9fa79f, 0 3px 6px rgba(20,30,34,.25); }
+html[data-board=panel] .tray { background: url(assets/tex-paint.webp) #6a8084; background-blend-mode: normal; background-size: 256px; box-shadow: inset 0 10px 14px -8px rgba(10,20,24,.45); }
+html[data-board=panel] .tray::after { display: none; }
+html[data-board=panel] .grid { border-radius: 12px; background: rgba(20,34,38,.22); box-shadow: inset 0 2px 4px rgba(0,0,0,.3), 0 1px 0 rgba(255,255,255,.14); }
+html[data-board=panel] .cell, html[data-board=panel] .cell.alt { border-radius: 16%; background: linear-gradient(#8ea2a4, #84999b);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.22), inset 0 -1px 0 rgba(0,0,0,.14), 0 1px 1px rgba(10,20,24,.3); }
+html[data-board=panel] .pc { filter: drop-shadow(0 calc(var(--cell) * .04) calc(var(--cell) * .03) rgba(10,18,22,.45)); }
+html[data-board=panel] .cell.box, html[data-board=panel] .cell.iron { background: #5f7376; box-shadow: inset 0 2px 3px rgba(0,0,0,.25), 0 0 0 1px rgba(20,32,36,.3); }
+html[data-board=panel] .cell.gen, html[data-board=panel] .cell.mach, html[data-board=panel] .cell.bench, html[data-board=panel] .cell.gen.empty, html[data-board=panel] .cell.gen.empty.fillWant {
+  border-radius: 16%; background: linear-gradient(#e7c066, #d4a646); box-shadow: inset 0 1px 0 rgba(255,255,255,.45), inset 0 -2px 0 rgba(90,60,10,.3), 0 0 0 1px rgba(20,32,36,.35), 0 2px 3px rgba(10,18,22,.35); }
+html[data-board=panel] .cell.mach { background: linear-gradient(#e59a7e, #cf7a5d); }
+html[data-board=panel] .cell.bench { background: linear-gradient(#8fd0c8, #6db6ad); }
+html[data-board=panel] .cell.gift { background: linear-gradient(#a9cf93, #93bd7c); }
+html[data-board=panel] .cell.gold { background: radial-gradient(circle at 50% 55%, #ffe8a0, #e9bf55 80%); }
+html[data-board=panel] .cell.t7 { background: linear-gradient(#b7a3b6, #a38fa3); }
+html[data-board=panel] .cell.sel { background: #9fb3b5; box-shadow: inset 0 0 0 2.5px #ffd067, 0 0 0 1px rgba(20,32,36,.3); }
+html[data-board=panel] .cell.can { background: #a2c79a; box-shadow: inset 0 0 0 2.5px #c9ff9e, 0 0 12px 2px rgba(150,240,120,.5); }
+html[data-board=panel] .cell.pair { box-shadow: inset 0 0 0 2px rgba(170,240,140,.75), 0 0 0 1px rgba(20,32,36,.28); }
+html[data-board=panel] .guide { background: #4f6267; box-shadow: inset 0 6px 8px -6px rgba(0,0,0,.4); }
+html[data-board=panel] .guide .goal { background: #f6f1e6; }
+html[data-board=panel] .dock { background: var(--dock); }
+html[data-board=panel] .round, html[data-board=panel] .bin { background: var(--dock2); }
+
+/* ---------------------------------------------------------------- C. Factory Assembly Mat
+   A light cool rubber mat with a printed grid; each place is marked by four corner ticks, not a box. */
+html[data-board=mat] { --tick: rgba(52,86,80,.3); --dock: #31403f; --dock2: #405250; }
+html[data-board=mat] .app { background: #b9c4bc; }
+html[data-board=mat] .rail { background: linear-gradient(#f6f2e8, #e9e3d4); box-shadow: 0 1px 0 #a9b2aa, 0 3px 6px rgba(30,40,36,.18); }
+html[data-board=mat] .tray { background: url(assets/tex-mat.webp) #ced4cc; background-size: 256px; box-shadow: inset 0 10px 12px -8px rgba(30,44,40,.3); }
+html[data-board=mat] .tray::after { display: none; }
+html[data-board=mat] .grid { background: rgba(255,255,255,.18); border-radius: 10px; box-shadow: inset 0 0 0 1px rgba(52,86,80,.14); }
+html[data-board=mat] .cell, html[data-board=mat] .cell.alt { border-radius: 18%; background:
+  linear-gradient(var(--tick), var(--tick)) 0 0 / 18% 1.5px, linear-gradient(var(--tick), var(--tick)) 0 0 / 1.5px 18%,
+  linear-gradient(var(--tick), var(--tick)) 100% 0 / 18% 1.5px, linear-gradient(var(--tick), var(--tick)) 100% 0 / 1.5px 18%,
+  linear-gradient(var(--tick), var(--tick)) 0 100% / 18% 1.5px, linear-gradient(var(--tick), var(--tick)) 0 100% / 1.5px 18%,
+  linear-gradient(var(--tick), var(--tick)) 100% 100% / 18% 1.5px, linear-gradient(var(--tick), var(--tick)) 100% 100% / 1.5px 18%,
+  rgba(240,243,238,.5); background-repeat: no-repeat; box-shadow: none; border-radius: 3px; }
+html[data-board=mat] .cell.box, html[data-board=mat] .cell.iron { background-color: rgba(150,166,156,.35); }
+html[data-board=mat] .cell.gen, html[data-board=mat] .cell.mach, html[data-board=mat] .cell.bench, html[data-board=mat] .cell.gen.empty, html[data-board=mat] .cell.gen.empty.fillWant {
+  border-radius: 14%; background: #f1c45a; box-shadow: inset 0 1px 0 rgba(255,255,255,.5), inset 0 -2px 0 rgba(120,80,10,.22), 0 1px 2px rgba(30,44,40,.25); }
+html[data-board=mat] .cell.mach { background: #ec9a7c; }
+html[data-board=mat] .cell.bench { background: #8ccdc4; }
+html[data-board=mat] .cell.gift { background-color: rgba(190,232,166,.8); }
+html[data-board=mat] .cell.gold { background: radial-gradient(circle at 50% 55%, #fff0b8, #f6d27a 80%); }
+html[data-board=mat] .cell.t7 { background-color: rgba(250,214,232,.85); }
+html[data-board=mat] .cell.sel { background-color: rgba(255,250,236,.95); box-shadow: inset 0 0 0 2.5px #f2a72c; }
+html[data-board=mat] .cell.can { background-color: rgba(226,250,206,.95); box-shadow: inset 0 0 0 2.5px #46b04f, 0 0 12px 2px rgba(110,210,90,.45); }
+html[data-board=mat] .cell.pair { box-shadow: inset 0 0 0 2px rgba(70,176,79,.7); }
+html[data-board=mat] .guide { background: #aeb9b1; box-shadow: inset 0 6px 8px -6px rgba(30,44,40,.3); }
+html[data-board=mat] .guide .goal { background: #fbfaf5; }
+html[data-board=mat] .dock { background: var(--dock); }
+html[data-board=mat] .round, html[data-board=mat] .bin { background: var(--dock2); }
+html[data-board] .sheet .goal, html[data-board] .bookSheet .goal { border: 0; box-shadow: inset 0 0 0 1px rgba(60,50,30,.12); }
+
+/* ---------------------------------------------------------------- feel: weight on landing
+   a part set down drops the last few pixels, presses into the pocket and settles; its shadow
+   tightens as it touches. The lifted part floats higher with a wider, softer shadow. */
+html[data-board] .pc.land { animation: pfLand .3s cubic-bezier(.3,.7,.3,1); }
+@keyframes pfLand { 0% { transform: translateY(-9%) scale(1.06); } 45% { transform: translateY(1.5%) scale(1.07, .9); } 75% { transform: translateY(0) scale(.98, 1.03); } 100% { transform: none; } }
+html[data-board] .drag { filter: drop-shadow(0 18px 10px rgba(30,24,16,.28)); }
+html[data-board] .drag.over { filter: drop-shadow(0 7px 4px rgba(30,24,16,.36)) brightness(1.04); }
+html[data-board=bench] .cell.can::before { content: ""; position: absolute; inset: 14%; border-radius: 30%; background: radial-gradient(closest-side, rgba(40,90,30,.22), transparent); pointer-events: none; }
+body.reduced .pc.land { animation: none; }

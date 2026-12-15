@@ -16,6 +16,8 @@ const ART = k => globalThis.PF_ASSETS?.[k] || `assets/${k}.webp`; // the offline
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 if (reduced) document.body.classList.add('reduced');
 const params = new URLSearchParams(location.search);
+// v0.20 board looks (prototype switch: ?board=bench|panel|mat)
+document.documentElement.dataset.board = ['bench', 'panel', 'mat'].includes(params.get('board')) ? params.get('board') : 'bench';
 const debug = params.has('debug');
 const wait = ms => new Promise(r => setTimeout(r, reduced ? Math.min(ms, 40) : ms));
 const GOLD_FX = ['#fff6c2', '#ffd34d', '#ffffff', '#ffb000', '#fff0a0'];
@@ -681,7 +683,7 @@ function burst(i, t, chain = 'gear', scale = 1) {
   // v0.19: a flash of light where the parts meet, then the bench takes the weight (heavier parts shake it)
   const fl = add('mflash', x, y, { width: w * 1.9 * big + 'px', height: w * 1.9 * big + 'px' });
   fl.animate([{ opacity: 1, transform: 'translate(-50%,-50%) scale(.35)' }, { opacity: 0, transform: 'translate(-50%,-50%) scale(1.15)' }], { duration: 320, easing: 'ease-out' }).onfinish = () => fl.remove();
-  if (t >= 4 && t < 7) $('tray').animate([{ transform: 'none' }, { transform: `translateY(${t - 2}px)` }, { transform: `translateY(${-(t - 3) * 0.5}px)` }, { transform: 'none' }], { duration: 220, easing: 'ease-out' });
+  if (t >= 4 && t < 7) $('tray').animate([{ transform: 'none' }, { transform: `translateY(${(t - 3) * 0.6}px)` }, { transform: `translateY(${-(t - 3) * 0.25}px)` }, { transform: 'none' }], { duration: 220, easing: 'ease-out' });
   const g = document.createElement('div'); g.className = 'glowUnder ' + chain; cellEl.insertBefore(g, cellEl.firstChild);
   g.animate([{ opacity: 0, transform: 'scale(.3)' }, { opacity: 1, transform: 'scale(1.3)', offset: 0.25 }, { opacity: 0, transform: 'scale(1.7)' }], { duration: 700, easing: 'ease-out' }).onfinish = () => g.remove();
   // the part lands on the floor: an elliptical ripple runs out through the epoxy from under it

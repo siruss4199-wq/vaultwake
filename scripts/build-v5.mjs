@@ -14,6 +14,7 @@ let html = readFileSync(resolve(root, 'index.html'), 'utf8');
 const font = 'data:font/woff2;base64,' + readFileSync(resolve(root, 'assets', 'baloo2.woff2')).toString('base64');
 html = html.replace('<link rel="stylesheet" href="game.css">', () => '<style>' + readFileSync(resolve(root, 'game.css'), 'utf8').replace('url(assets/baloo2.woff2)', `url(${font})`) + '</style>');
 html = html.replace('<link rel="stylesheet" href="rebuild.css">', () => '<style>' + readFileSync(resolve(root, 'rebuild.css'), 'utf8') + '</style>');
+html = html.replace('<link rel="stylesheet" href="boards.css">', () => '<style>' + readFileSync(resolve(root, 'boards.css'), 'utf8').replace(/url\(assets\/(tex-[a-z]+\.webp)\)/g, (_, f) => `url(data:image/webp;base64,${readFileSync(resolve(root, 'assets', f)).toString('base64')})`) + '</style>');
 html = html.replace(/src="assets\/([\w-]+)\.webp"/g, (_, k) => { if (!assets[k]) throw Error('missing asset ' + k); return `src="${assets[k]}"`; });
 const code = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const tag = '<script type="module" src="game.mjs"></script>';

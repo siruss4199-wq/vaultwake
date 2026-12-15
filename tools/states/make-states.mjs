@@ -5,7 +5,7 @@ import { writeFileSync } from 'node:fs';
 import { simulate } from '../pf5-pacing.mjs';
 const want = {
   '1-opening': (s, t) => t === 0,
-  '2-early': (s) => s.stats.merges >= 6 && !s.framed && !s.built.length,
+  '2-early': (s, t) => t >= 12 && !s.built.length && s.cells.filter(Boolean).length >= 11,
   '3-workshop': (s) => s.built.length === 1,
   '4-machines': (s) => s.built.length >= 3,
   '5-midgame': (s, t) => t >= 14 * 60 && s.cells.filter(Boolean).length >= 34,

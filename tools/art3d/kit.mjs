@@ -60,6 +60,8 @@ const std = (o) => new THREE.MeshStandardMaterial(o);
 export const M = {
   steel: () => std({ color: '#b9c4cc', metalness: 1, roughness: 0.32 }),
   darkSteel: () => std({ color: '#5b6670', metalness: 0.9, roughness: 0.42 }),
+  // v0.20: the light painted-steel skid every assembled part stands on (the board frame's steel)
+  skid: () => std({ color: '#9aa6a8', metalness: 0.35, roughness: 0.5 }),
   brass: () => std({ color: '#e0a83e', metalness: 1, roughness: 0.28 }),
   copper: () => std({ color: '#d47a45', metalness: 1, roughness: 0.3 }),
   gold: () => std({ color: '#ffd34d', metalness: 1, roughness: 0.18 }),

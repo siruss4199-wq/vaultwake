@@ -15,7 +15,7 @@ const gearChain = [
   () => group(at(gear(0.95, 0.78, 14, 0.24, M.brass(), 0.3, 5), 0, 0.2), at(cyl(0.26, 0.26, 0.36, M.steel()), 0, 0.22)),
   // 4 twin meshed gears standing on a cast bracket, so they read upright at board size
   () => group(
-    at(rbox(2.0, 0.22, 0.9, 0.08, M.darkSteel()), 0.1, 0.11), at(rbox(0.3, 1.1, 0.3, 0.06, M.darkSteel()), -0.4, 0.7, -0.2), at(rbox(0.26, 0.85, 0.26, 0.06, M.darkSteel()), 0.62, 0.58, -0.2),
+    at(rbox(2.0, 0.16, 0.9, 0.08, M.skid()), 0.1, 0.08), at(rbox(0.3, 1.1, 0.3, 0.06, M.darkSteel()), -0.4, 0.7, -0.2), at(rbox(0.26, 0.85, 0.26, 0.06, M.darkSteel()), 0.62, 0.58, -0.2),
     at(gear(0.72, 0.58, 14, 0.2, M.brass(), 0.32, 5), -0.4, 1.0, 0.0, PI / 2),
     at(gear(0.48, 0.38, 10, 0.2, M.copper(), 0.32, 4), 0.62, 0.84, 0.0, PI / 2, 0, 0.3),
     at(cyl(0.12, 0.12, 0.42, M.chrome(), 20), -0.4, 1.0, 0.0, PI / 2), at(cyl(0.09, 0.09, 0.42, M.chrome(), 20), 0.62, 0.84, 0.0, PI / 2),
@@ -23,7 +23,7 @@ const gearChain = [
   // 5 gearbox: red painted housing, window with gears, crank
   () => { const red = M.paint('#d6453a'); return group(
     at(rbox(1.8, 1.25, 1.2, 0.16, red), 0, 0.63),
-    at(rbox(1.92, 0.16, 1.32, 0.06, M.darkSteel()), 0, 0.08),
+    at(rbox(1.92, 0.16, 1.32, 0.06, M.skid()), 0, 0.08),
     at(gear(0.42, 0.33, 10, 0.12, M.brass(), 0.3), -0.35, 0.75, 0.61, PI / 2),
     at(gear(0.32, 0.25, 8, 0.12, M.copper(), 0.3), 0.27, 0.62, 0.61, PI / 2, 0, 0.3),
     at(torus(0.6, 0.05, M.darkSteel()), -0.05, 0.69, 0.62, 0, 0, 0, 1),
@@ -32,7 +32,7 @@ const gearChain = [
     ...[[-0.7, 1.26, 0.42], [0.7, 1.26, 0.42], [-0.7, 1.26, -0.42], [0.7, 1.26, -0.42]].map(p => at(hex(0.08, 0.06, M.steel()), ...p))); },
   // 6 steam engine: boiler + flywheel + chimney + gauge
   () => { const g = M.paint('#2f6e62', 0.35); return group(
-    at(rbox(2.4, 0.22, 1.3, 0.08, M.darkSteel()), 0, 0.11),
+    at(rbox(2.4, 0.16, 1.3, 0.08, M.skid()), 0, 0.08),
     at(cyl(0.55, 0.55, 1.5, g), -0.25, 0.8, 0, 0, 0, PI / 2),
     ...[-0.85, -0.25, 0.35].map(x => at(torus(0.56, 0.04, M.brass()), x, 0.8, 0, 0, PI / 2)),
     at(cyl(0.16, 0.2, 0.9, M.darkSteel()), -0.7, 1.6), at(torus(0.18, 0.05, M.brass()), -0.7, 2.05, 0, PI / 2),
@@ -43,7 +43,7 @@ const gearChain = [
     const bm = M.paint('#2f6fc9', 0.3);
     for (let i = 0; i < 8; i++) { const b = rbox(0.34, 0.78, 0.07, 0.04, bm); b.position.set(0, 0.6, 0); const p = new THREE.Group(); p.add(b); b.rotation.y = 0.6; p.rotation.z = i / 8 * PI * 2; blades.add(p); }
     const fan = group(at(torus(1.05, 0.16, gold), 0, 0, 0), blades, at(sphere(0.3, M.glow('#7ff3ff', 3)), 0, 0, 0.08), at(torus(0.34, 0.07, gold), 0, 0, 0.1), at(halo('#6fe9ff', 2.6, 0.7), 0, 0, 0.3));
-    return group(at(cyl(0.7, 0.9, 0.35, M.darkSteel()), 0, 0.18), at(rbox(0.3, 0.6, 0.3, 0.06, gold), 0, 0.6), at(fan, 0, 1.75, 0, -0.08)); }
+    return group(at(cyl(0.7, 0.85, 0.28, M.skid()), 0, 0.14), at(rbox(0.3, 0.6, 0.3, 0.06, gold), 0, 0.6), at(fan, 0, 1.75, 0, -0.08)); }
 ];
 
 // ---------------------------------------------------------------- CRATE chain (wood)
@@ -66,11 +66,17 @@ const crateChain = [
   () => at(crateBox(1.2), 0, 0, 0, 0, 0.45),
   // 4 reinforced crate
   () => at(crateBox(1.45, '#cf9455', '#7d4a20', true), 0, 0, 0, 0, 0.45),
-  // 5 painted cargo crate with stencil band and handles
-  () => { const s = 1.6; const g = group(at(rbox(s * 1.3, s * 0.85, s, 0.08, M.paint('#3d7a4c', 0.5)), 0, s * 0.425),
-      at(rbox(s * 1.32, 0.2, s * 1.02, 0.04, M.tex(stripeTex('#f2c230', '#2a2a2a', 6), 0.5)), 0, s * 0.62),
-      ...[-1, 1].map(x => at(rbox(0.12, s * 0.87, s * 1.03, 0.03, M.darkSteel()), x * s * 0.66, s * 0.425, 0)),
-      at(rbox(s * 1.25, 0.08, s * 0.95, 0.04, M.paint('#4a8c5a', 0.45)), 0, s * 0.86, 0));
+  // 5 export load (v0.20): two banded crates strapped onto a pallet, a teal stencil board on the front,
+  // so the wood chain keeps growing as wood instead of jumping to a flat painted box
+  () => { const pal = M.wood(7, '#b98a55', '#6e4520'); const g = group();
+    for (const z of [-0.62, 0, 0.62]) g.add(at(rbox(2.2, 0.1, 0.34, 0.03, pal), 0, 0.27, z));
+    for (const x of [-0.9, 0, 0.9]) g.add(at(rbox(0.3, 0.2, 1.6, 0.04, pal), x, 0.11, 0));
+    g.add(at(crateBox(1.05, '#cf9455', '#7d4a20', true), -0.5, 0.32, 0.02, 0, 0.04));
+    g.add(at(crateBox(0.95, '#d39b5c', '#7d4a20', true), 0.55, 0.32, -0.02, 0, -0.06));
+    g.add(at(crateBox(0.78, '#c98d52', '#7d4a20'), -0.45, 1.23, 0, 0, 0.15));
+    for (const x of [-0.5, 0.55]) g.add(at(rbox(0.08, 0.02, 1.12, 0.01, M.paint('#2f8f86', 0.5)), x, 0.32 + (x < 0 ? 1.06 : 0.97), 0));
+    g.add(at(rbox(0.6, 0.3, 0.03, 0.02, M.paint('#2f8f86', 0.5)), 0.55, 0.78, 0.5));
+    g.add(at(rbox(0.36, 0.06, 0.035, 0.01, M.paint('#f6efe2', 0.5)), 0.55, 0.8, 0.52));
     return at(g, 0, 0, 0, 0, 0.5); },
   // 6 shipping container: corrugated sides, white roof, cargo doors with lock bars, a stencilled star
   () => { const o = M.paint('#d9662b', 0.5), od = M.paint('#b8521f', 0.55); const g = group(at(rbox(2.4, 1.2, 1.2, 0.06, o), 0, 0.62));
@@ -112,13 +118,13 @@ const powerChain = [
     at(lathe(new THREE.SplineCurve([[0.26, 0.5], [0.3, 0.7], [0.55, 1.05], [0.62, 1.35], [0.52, 1.7], [0.3, 1.88], [0, 1.92]].map(([x, y]) => new THREE.Vector2(x, y))).getPoints(40).map(v => [v.x, v.y]), new THREE.MeshPhysicalMaterial({ color: '#ffd968', emissive: '#ffb52e', emissiveIntensity: 0.75, roughness: 0.15, transparent: true, opacity: 0.82, clearcoat: 1 })), 0, 0),
     at(sphere(0.2, M.glow('#ffcf5a', 4)), 0, 1.2, 0), at(torus(0.14, 0.025, M.glow('#fff0b0', 5)), 0, 1.2, 0), at(halo('#ffc93c', 2.0, 0.8), 0, 1.25, 0.2)),
   // 4 battery pack: three cells strapped + terminal box
-  () => { const g = group(at(rbox(1.7, 0.18, 0.9, 0.06, M.darkSteel()), 0, 0.09));
+  () => { const g = group(at(rbox(1.7, 0.14, 0.9, 0.06, M.skid()), 0, 0.07));
     [-0.55, 0, 0.55].forEach(x => { g.add(at(cyl(0.27, 0.27, 1.25, M.plastic('#2c2f36')), x, 0.8)); g.add(at(cyl(0.275, 0.275, 0.42, M.plastic('#4cc26a')), x, 1.18)); g.add(at(cyl(0.1, 0.1, 0.1, M.chrome()), x, 1.47)); });
     g.add(at(rbox(1.78, 0.14, 0.64, 0.05, M.paint('#d6453a')), 0, 0.6)); g.add(at(rbox(0.5, 0.3, 0.3, 0.06, M.paint('#20242a')), 0, 0.6, 0.38));
     g.add(at(sphere(0.07, M.glow('#7cff8a', 3)), 0, 0.62, 0.54)); return at(g, 0, 0, 0, 0, 0.35); },
   // 5 dynamo generator: motor body + copper coil + flywheel
   () => { const b = M.paint('#3b6fb6', 0.35); return at(group(
-      at(rbox(2.2, 0.2, 1.1, 0.06, M.darkSteel()), 0, 0.1),
+      at(rbox(2.2, 0.16, 1.1, 0.06, M.skid()), 0, 0.08),
       at(cyl(0.55, 0.55, 1.1, b), -0.3, 0.75, 0, 0, 0, PI / 2),
       ...[-0.75, 0.15].map(x => at(cyl(0.6, 0.6, 0.14, M.darkSteel()), x, 0.75, 0, 0, 0, PI / 2)),
       ...Array.from({ length: 8 }, (_, i) => at(torus(0.5, 0.05, M.copper()), -0.6 + i * 0.085, 0.75, 0, 0, PI / 2)),
@@ -126,14 +132,14 @@ const powerChain = [
       at(gear(0.48, 0.42, 18, 0.12, M.steel(), 0.25, 5), 0.85, 0.75, 0, PI / 2, PI / 2),
       at(rbox(0.4, 0.3, 0.25, 0.05, M.paint('#20242a')), -0.3, 1.38, 0), at(sphere(0.06, M.glow('#ffd34d', 3)), -0.3, 1.45, 0.14)), 0, 0, 0, 0, 0.5); },
   // 6 tesla coil: stepped base, copper coil column, toroid, glowing arcs
-  () => { const g = group(at(cyl(0.75, 0.9, 0.3, M.darkSteel()), 0, 0.15), at(cyl(0.55, 0.65, 0.25, M.paint('#20242a')), 0, 0.42));
+  () => { const g = group(at(cyl(0.75, 0.88, 0.26, M.skid()), 0, 0.13), at(cyl(0.55, 0.65, 0.25, M.paint('#20242a')), 0, 0.42));
     g.add(at(cyl(0.26, 0.26, 1.5, M.copper(), 40), 0, 1.3)); for (let i = 0; i < 14; i++) g.add(at(torus(0.27, 0.025, M.copper()), 0, 0.6 + i * 0.1, 0, PI / 2));
     g.add(at(torus(0.5, 0.2, M.chrome()), 0, 2.15, 0, PI / 2)); g.add(at(sphere(0.18, M.chrome()), 0, 2.2));
     const arc = M.glow('#c9a8ff', 6); g.add(at(halo('#a77bff', 2.2, 0.8), 0, 2.35, 0.2));
     [[0.9, 2.4, 0.1, 0.6], [-0.85, 2.3, 0.2, -0.7], [0.3, 2.7, -0.4, 0.2]].forEach(([x, y, z, r]) => { const c = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 2.2, 0), new THREE.Vector3(x * 0.4, y + 0.1, z * 0.5), new THREE.Vector3(x * 0.7, y - 0.15, z), new THREE.Vector3(x, y, z)]); g.add(new THREE.Mesh(new THREE.TubeGeometry(c, 20, 0.045, 6), arc)); });
     return g; },
   // 7 energy core: glowing crystal in a brass cage
-  () => { const g = group(at(cyl(0.8, 0.95, 0.3, M.darkSteel()), 0, 0.15), at(torus(0.72, 0.07, M.brass()), 0, 0.33, 0, PI / 2));
+  () => { const g = group(at(cyl(0.8, 0.92, 0.26, M.skid()), 0, 0.13), at(torus(0.72, 0.07, M.brass()), 0, 0.33, 0, PI / 2));
     for (let i = 0; i < 4; i++) { const a = i / 4 * PI * 2 + PI / 4; g.add(at(rbox(0.1, 1.8, 0.1, 0.04, M.brass()), Math.cos(a) * 0.68, 1.2, Math.sin(a) * 0.68)); }
     g.add(at(torus(0.72, 0.07, M.brass()), 0, 2.1, 0, PI / 2)); g.add(at(cone(0.35, 0.4, M.brass(), 24), 0, 2.35));
     const cr = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), new THREE.MeshStandardMaterial({ color: '#58f0ff', emissive: '#2cd6ff', emissiveIntensity: 2.2, roughness: 0.15, metalness: 0.2, flatShading: true }));
