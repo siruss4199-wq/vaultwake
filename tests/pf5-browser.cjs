@@ -49,7 +49,7 @@ async function play(browser, name, opts, mode, url) {
   const [m1, m2] = await p.evaluate(() => { const st = __pf5.T.nextStep(__pf5.state, __pf5.T.siteKey(__pf5.state)); return [st.from, st.at]; });
   assert.equal(await p.locator(`.cell[data-i="${m1}"].tsrc`).count() + await p.locator(`.cell[data-i="${m2}"].tdst`).count(), 2, 'source and destination highlighted');
   { const c = await p.locator('.coach').boundingBox(); for (const i of [m1, m2]) { const r = await p.locator(`.cell[data-i="${i}"]`).boundingBox(); assert.ok(r.y >= c.y + c.height || r.y + r.height <= c.y, `${name}: the card does not cover the parts it teaches`); } }
-  { const c = await p.locator('.coach').boundingBox(), g = await p.locator('#grid').boundingBox(); assert.ok(c.y >= g.y + g.height - 2, `${name}: the card sits under the bench, never on it`); }
+  { const c = await p.locator('.coach').boundingBox(), g = await p.locator('#grid').boundingBox(); assert.ok(c.y >= g.y + g.height - 2 || c.x + c.width <= g.x + 2 || c.x >= g.x + g.width - 2, `${name}: the card sits under or beside the bench (v0.23 desktop), never on it`); }
   // contextual help: the first tap on a sealed crate says what it is (the lesson comes back after)
   { const box = (await S(p)).cells.findIndex(x => x?.k === 'box'); await tapCell(box); await p.waitForSelector('.coach.show.m-help[data-id="h-box"]'); assert.match(await p.locator('.coach').innerText(), /Merge right next to it/); }
   for (const id of ['lvl', 'bin', 'book', 'mascot']) assert.equal(await p.evaluate(k => getComputedStyle(document.getElementById(k)).visibility, id), 'hidden', `${name}: ${id} hidden at first`);

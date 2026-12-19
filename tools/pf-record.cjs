@@ -2,7 +2,7 @@
 // Moves are chosen by core.nextAction (the same advice the game shows) and performed
 // with real pointer input on the visible page, so animations and sounds play.
 //
-//   PF_BASE=http://127.0.0.1:8080 PF_PATH=/v5/index.html node tools/pf-record.cjs <outDir> [seconds=90] [seed=21] [device=iphone|desktop]
+//   PF_BASE=http://127.0.0.1:8080 PF_PATH=/v5/index.html [PF_Q=dl=v22] node tools/pf-record.cjs <outDir> [seconds=90] [seed=21] [device=iphone|desktop|WxH]
 // Writes outDir/play.webm plus outDir/t<sec>.png every 15 s.
 const { chromium, devices } = require('playwright');
 const fs = require('fs'), path = require('path');
@@ -11,7 +11,8 @@ const OUT = process.argv[2] || 'rec', SECS = +process.argv[3] || 90, SEED = +pro
 fs.mkdirSync(OUT, { recursive: true });
 (async () => {
   const b = await chromium.launch();
-  const dev = DEV === 'desktop' ? { viewport: { width: 1280, height: 800 } } : { ...devices['iPhone 13'], hasTouch: false };
+  // v0.23: landscape frames as WxH (e.g. 907x510, CrazyGames' most common desktop embed)
+  const dev = DEV === 'desktop' ? { viewport: { width: 1280, height: 800 } } : /^\d+x\d+$/.test(DEV) ? { viewport: { width: +DEV.split('x')[0], height: +DEV.split('x')[1] } } : { ...devices['iPhone 13'], hasTouch: false };
   const VIDEO = !process.env.PF_NOVIDEO;
   const ctx = await b.newContext({ ...dev, ...(VIDEO ? { recordVideo: { dir: OUT, size: dev.viewport } } : {}) });
   const p = await ctx.newPage();
@@ -22,9 +23,20 @@ fs.mkdirSync(OUT, { recursive: true });
     const note = el => { if (seen.has(el)) return; seen.add(el); L.push({ t: +((performance.now() - t0) / 1000).toFixed(1), cls: String(el.className).slice(0, 60), text: (el.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 90), blocks: getComputedStyle(el).pointerEvents !== 'none' && /disc|choice|sheet|bookSheet/.test(el.className) }); };
     const start = () => new MutationObserver(() => { for (const el of document.querySelectorAll(SEL)) note(el); for (const el of document.querySelectorAll('.toast:not(.show), .coach:not(.show):not(.on)')) seen.delete(el); }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
     if (document.documentElement) start(); else addEventListener('DOMContentLoaded', start);
+    // v0.23 readability sampler, once a second: is the objective on screen, is the next-step tip on screen
+    // and not covering the objective's parts, and how far is the tip from the part(s) it points at
+    const U = (window.__ux = []), R = e => e && e.getBoundingClientRect(), vis = r => r && r.width > 2 && r.height > 2 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+    setInterval(() => {
+      const goal = document.getElementById('goal'), gr = goal && !goal.hidden ? R(goal) : null, coach = document.querySelector('.coach.show:not(.away)'), cr = coach ? R(coach) : null;
+      const needs = goal ? R(goal.querySelector('.needs')) : null;
+      const covered = !!(cr && needs && needs.width && cr.left < needs.right && cr.right > needs.left && cr.top < needs.bottom && cr.bottom > needs.top);
+      let dist = null; if (cr) for (const t of document.querySelectorAll('#grid .tsrc, #grid .tdst')) { const r = R(t), d = Math.hypot(r.left + r.width / 2 - (cr.left + cr.width / 2), r.top + r.height / 2 - (cr.top + cr.height / 2)); if (dist == null || d < dist) dist = Math.round(d); }
+      const cell = R(document.querySelector('#grid .cell'));
+      U.push({ t: +((performance.now() - t0) / 1000).toFixed(0), goal: vis(gr) ? 1 : 0, tip: vis(cr) ? 1 : 0, covered: covered ? 1 : 0, dist, cell: cell ? Math.round(cell.width) : 0, text: coach ? (coach.querySelector('.txt b')?.textContent || '').slice(0, 50) : '' });
+    }, 1000);
   });
   const errors = []; p.on('pageerror', e => errors.push(e.message));
-  await p.goto(`${BASE}${PATH}?debug&reset&seed=${SEED}`);
+  await p.goto(`${BASE}${PATH}?debug&reset&seed=${SEED}${process.env.PF_Q ? '&' + process.env.PF_Q : ''}`); // PF_Q: extra query, e.g. dl=v22
   await p.waitForTimeout(1500);
   const t0 = Date.now(), T = () => (Date.now() - t0) / 1000;
   let shot = 0, moves = 0;
@@ -49,9 +61,9 @@ fs.mkdirSync(OUT, { recursive: true });
     await p.waitForTimeout(950 + Math.random() * 500);
   }
   const st = await p.evaluate(() => ({ built: __pf5.state.built, coins: __pf5.state.coins }));
-  const ui = await p.evaluate(() => window.__ui || []);
+  const ui = await p.evaluate(() => window.__ui || []), ux = await p.evaluate(() => window.__ux || []);
   const tel = await p.evaluate(() => __pf5.telemetry().summary).catch(() => null);
-  fs.writeFileSync(path.join(OUT, 'ui-log.json'), JSON.stringify({ ui, tel }, null, 1));
+  fs.writeFileSync(path.join(OUT, 'ui-log.json'), JSON.stringify({ ui, tel, ux }, null, 1));
   const v = p.video(); await ctx.close();
   if (v) fs.renameSync(await v.path(), path.join(OUT, 'play.webm'));
   console.log(JSON.stringify({ moves, secs: SECS, ...st, errors }));
