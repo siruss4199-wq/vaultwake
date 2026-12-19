@@ -27,6 +27,11 @@ const HUD = ['a', 'b', 'c'].includes(params.get('hud')) ? params.get('hud') : 'a
 document.documentElement.dataset.hud = HUD;
 // layout b: the objective is a nameplate on the bench frame above the board; the strip below is for instructions
 if (HUD === 'b') { const pl = document.createElement('section'); pl.className = 'plate'; pl.id = 'plate'; pl.appendChild(document.getElementById('goal')); document.getElementById('tray').before(pl); }
+// v0.23 desktop / landscape layouts (prototype switch: ?dl=a|b|c; v22 = the v0.22 side-by-side)
+const DL = ['a', 'b', 'c', 'v22'].includes(params.get('dl')) ? params.get('dl') : 'v22';
+document.documentElement.dataset.dl = DL;
+const desk = () => DL !== 'v22' && app.classList.contains('wide');
+const uiz = () => desk() ? +app.style.getPropertyValue('--uiz') || 1 : 1;
 const debug = params.has('debug');
 const wait = ms => new Promise(r => setTimeout(r, reduced ? Math.min(ms, 40) : ms));
 const GOLD_FX = ['#fff6c2', '#ffd34d', '#ffffff', '#ffb000', '#fff0a0'];
@@ -131,9 +136,36 @@ function layoutWide() {
   $('world').style.height = worldH + 'px'; $('world').style.marginBottom = '0px';
   camera(leftW, worldH, worldH);
 }
+// v0.23: the board gets the full height and is the centre of the frame; the factory keeps a real
+// street view (not a 3x close-up); orders, the objective and its tip sit right against the board.
+// The UI around the board scales with the frame (--uiz), so 1080p is not a phone HUD in a big room.
+function layoutDesk() {
+  const VW = document.documentElement.clientWidth, H = app.clientHeight;
+  const z = Math.max(0.86, Math.min(1.6, H / 580));
+  app.style.setProperty('--uiz', z.toFixed(3));
+  app.classList.remove('short', 'tiny');
+  const gap = H < 620 ? 3 : 4, pad = H < 620 ? 8 : 10, side = 6, edge = 8, M = Math.round(10 * z), cols = C.COLS, rows = C.ROWS;
+  const rackW = DL === 'b' ? Math.round(Math.max(150 * z, Math.min(VW * 0.17, 200 * z))) : DL === 'c' ? Math.round(58 * z) : 0;
+  const chrome = 2 * pad + 2 * side + 8 + 2 * M;
+  // the board as tall as the frame, but the factory keeps at least 36% of the width
+  const byH = (H - 2 * M - 2 * pad - (rows - 1) * gap - edge) / rows, byW = (VW * 0.64 - rackW - chrome - (cols - 1) * gap) / cols;
+  const cell = Math.floor(Math.min(112, byH, byW));
+  const boardW = Math.ceil(cols * cell + (cols - 1) * gap + chrome);
+  const leftW = Math.floor(Math.min(VW - boardW - rackW, H * 1.3));
+  app.style.width = leftW + boardW + rackW + 'px';
+  app.style.setProperty('--leftW', leftW + 'px'); app.style.setProperty('--boardW', boardW + 'px'); app.style.setProperty('--rackW', rackW + 'px');
+  grid.style.setProperty('--cell', cell + 'px'); grid.style.setProperty('--gap', gap + 'px'); grid.style.setProperty('--pad', pad + 'px');
+  sizeRail(DL === 'b' ? rackW * 3 : leftW, false, z);
+  const hOf = id => $(id)?.getBoundingClientRect().height || 0;
+  $('rail').style.marginTop = '0px';
+  const worldH = Math.max(140, Math.floor(H - (DL === 'b' ? 0 : hOf('rail')) - (DL === 'c' ? 0 : hOf('guide') + document.querySelector('.dock').getBoundingClientRect().height)));
+  app.style.setProperty('--worldH', worldH + 'px'); app.style.setProperty('--peekH', worldH + 'px');
+  $('world').style.height = worldH + 'px'; $('world').style.marginBottom = '0px';
+  camera(leftW, worldH, worldH);
+}
 function layout() {
   const isWide = wideOk(); app.classList.toggle('wide', isWide);
-  if (isWide) return layoutWide();
+  if (isWide) return DL === 'v22' ? layoutWide() : layoutDesk();
   app.style.width = '';
   const H = app.clientHeight, W = app.clientWidth, short = H < 700;
   app.classList.toggle('short', short);
@@ -170,21 +202,26 @@ function camera(W, worldH, peekH) {
   // the camera crops the curb and the sky, never the top of the building it is looking at
   const p = C.nextProject(state), box = p && BOXES['bld-' + sid(p)], CURB = 0.05, topOk = box ? Math.max(0.02, box[1] / 100 - 0.02) : 0.1;
   const tall = Math.min(1.35, 1 / (1 - CURB - topOk));
-  const stageW = peeking ? Math.min(W * 2, (peekH - 6) * ASPECT) : Math.max(W, Math.min(W * (app.classList.contains('wide') ? 3 : 1.7), worldH * tall * ASPECT)), stageH = stageW / ASPECT;
+  const zoomCap = desk() ? (DL === 'c' ? 2.2 : DL === 'b' ? 2.4 : 2.05) : app.classList.contains('wide') ? 3 : 1.7;
+  const stageW = peeking ? Math.min(W * 2, (peekH - 6) * ASPECT) : Math.max(W, Math.min(W * zoomCap, worldH * tall * ASPECT)), stageH = stageW / ASPECT;
   const fx = peeking && peekAt != null ? peekAt : camFocus();
   stage.style.width = stageW + 'px'; stage.style.height = stageH + 'px';
   stage.style.top = peekH - stageH * (peeking ? 1 : 1 - CURB) + 'px';
   const left = Math.min(0, Math.max(W - stageW, W / 2 - stageW * fx / 100)); stage.style.left = left + 'px'; stage.style.transform = 'none';
   // each truck parks right above its ticket on the dock
+  const wx = $('world').getBoundingClientRect().left;
   if (!peeking) for (const [slot, s] of Object.entries(SLOT)) {
     const el = $('rail').querySelector(`.slot[data-slot="${slot}"]`); if (!el) continue;
-    const cx = el.offsetLeft + el.offsetWidth / 2; s.u = Math.min(0.95, Math.max(0.05, (cx - left) / stageW));
+    // the tickets are under the street (or, in the rack layout, the trucks line up along the visible road)
+    const r = el.getBoundingClientRect(), k = Object.keys(SLOT).indexOf(slot);
+    const cx = desk() && DL === 'b' ? W * (0.2 + 0.3 * k) : r.left + r.width / 2 - wx; s.u = Math.min(0.95, Math.max(0.05, (cx - left) / stageW));
     const v = vehicles.get(slot); if (v) pos(v, roadAt(s.u));
   }
   dodgeSign();
 }
 // Order cards share the rail evenly; their part icons shrink only when a card would not fit.
-function sizeRail(W = app.classList.contains('wide') ? $('world').clientWidth : app.clientWidth, short = app.clientHeight < 700) {
+function sizeRail(W = app.classList.contains('wide') ? $('world').clientWidth : app.clientWidth, short = app.clientHeight < 700, z = uiz()) {
+  W /= z; // in the rail's own (unscaled) pixels
   const per = (W - 16 - 2 * 8) / 3, base = Math.min(40, Math.max(28, W * (short ? 0.082 : 0.092)));
   $('rail').style.setProperty('--rb', Math.floor(base) + 'px');
   for (const [slot, v] of vehicles) {
@@ -1641,12 +1678,19 @@ function markTargets() {
 function placeCoach() {
   if (!coachEl || !coachCard) return;
   const g = $('guide');
-  if (HUD === 'a') {
+  if (desk() && DL === 'b') {
+    // the job rack layout: the step sits on its own row under the objective, nothing of the objective is covered
+    const z = uiz(), a = app.getBoundingClientRect(), gb = g.getBoundingClientRect(), goal = $('goal'), gr = goal.hidden ? null : goal.getBoundingClientRect();
+    const top = gr ? gr.bottom + 6 * z : gb.top + 6 * z;
+    coachEl.style.left = (gb.left - a.left + 8 * z) / z + 'px'; coachEl.style.right = (a.right - gb.right + 8 * z) / z + 'px';
+    coachEl.style.top = (top - a.top) / z + 'px'; coachEl.style.setProperty('height', (gb.bottom - 6 * z - top) / z + 'px', 'important');
+  } else if (HUD === 'a') {
     // the lane between the building's token and its action button: progress and the action stay in view
     const goal = $('goal'), on = !goal.hidden, tok = on ? goal.querySelector('img').getBoundingClientRect() : null, go = on ? goal.querySelector('.go')?.getBoundingClientRect() : null, a = app.getBoundingClientRect();
-    coachEl.style.left = (tok ? tok.right - a.left + 6 : 8) + 'px'; coachEl.style.right = (go ? a.right - go.left + 6 : 8) + 'px';
+    const z = uiz(), gb = g.getBoundingClientRect(); // the tip scales with the UI: its own lengths are in scaled pixels
+    coachEl.style.left = (tok ? tok.right - a.left + 6 : gb.left - a.left + 8) / z + 'px'; coachEl.style.right = (go ? a.right - go.left + 6 : a.right - gb.right + 8) / z + 'px';
     const gr = on ? goal.getBoundingClientRect() : null;
-    coachEl.style.top = (gr ? gr.top - a.top : g.offsetTop + 5) + 'px'; coachEl.style.setProperty('height', (gr ? gr.height : g.offsetHeight - 10) + 'px', 'important');
+    coachEl.style.top = (gr ? gr.top - a.top : gb.top - a.top + 5) / z + 'px'; coachEl.style.setProperty('height', (gr ? gr.height : gb.height - 10) / z + 'px', 'important');
   } else if (HUD === 'c') { const row = $('planRow'); coachEl.style.top = g.offsetTop + row.offsetTop + 'px'; coachEl.style.height = row.offsetHeight + 'px'; }
   else { coachEl.style.top = g.offsetTop + 4 + 'px'; coachEl.style.height = g.offsetHeight - 8 + 'px'; }
 }

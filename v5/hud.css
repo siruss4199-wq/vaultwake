@@ -161,3 +161,49 @@ body.reduced .spot { animation: none; }
 .app.wide .tray { grid-area: tray; align-items: center; padding-top: 4px; }
 .app.wide .guide { grid-area: guide; height: auto; min-height: 46px; align-self: stretch; }
 .app.wide .dock { grid-area: dock; }
+
+/* ================================================================ v0.23 desktop / landscape layouts (?dl=a|b|c)
+   The board fills the height of the frame on the Light Workshop Bench; the factory keeps a street-sized
+   view; orders, the objective and its tip sit against the board. --uiz scales everything around the
+   board with the frame (0.86 at 450px tall .. 1.6 at 1080p). */
+:where(html[data-dl]:not([data-dl=v22])) .app.wide { max-width: none; display: grid; border-radius: 0; box-shadow: none; }
+:where(html[data-dl]:not([data-dl=v22])) .app.wide :is(.rail, .guide, .dock, .hud, .coach) { zoom: var(--uiz, 1); }
+:where(html[data-dl]:not([data-dl=v22])) .app.wide .world { grid-area: world; }
+:where(html[data-dl]:not([data-dl=v22])) .app.wide .rail { grid-area: rail; }
+:where(html[data-dl]:not([data-dl=v22])) .app.wide .guide { grid-area: guide; min-height: 0; box-sizing: border-box; }
+:where(html[data-dl]:not([data-dl=v22])) .app.wide .dock { grid-area: dock; }
+:where(html[data-dl]:not([data-dl=v22])) .app.wide .tray { grid-area: tray; padding: 0; align-items: center; justify-items: center;
+  box-shadow: inset 10px 0 14px -10px rgba(20,28,30,.45), inset 0 10px 12px -10px rgba(20,28,30,.25); }
+:where(html[data-dl]:not([data-dl=v22])) .app.wide .spot { left: calc(var(--leftW) / 2); }
+
+/* A. Stack: the factory column holds the street, its orders, the objective and the tools; the board fills the right */
+html[data-dl=a] .app.wide { grid-template-columns: var(--leftW) var(--boardW); grid-template-rows: 1fr auto auto auto;
+  grid-template-areas: "world tray" "rail tray" "guide tray" "dock tray"; }
+html[data-dl=a] .app.wide .guide { padding: 5px 8px; height: 60px; }
+
+/* B. Job rack: street, the objective card (goal + next step on two rows) and the tools on the left; the board;
+   the orders in a rack against the board's right edge, each with its truck */
+html[data-dl=b] .app.wide { grid-template-columns: var(--leftW) var(--boardW) var(--rackW); grid-template-rows: 1fr auto auto;
+  grid-template-areas: "world tray rail" "guide tray rail" "dock tray rail"; }
+html[data-dl=b] .app.wide .guide { padding: 6px 8px; height: 118px; display: flex; flex-direction: column; gap: 6px; }
+html[data-dl=b] .app.wide .guide .goal.job { flex: none; height: 52px; }
+html[data-dl=b] .app.wide .planRow { display: flex; flex: 1; align-items: center; justify-content: center; }
+html[data-dl=b] .app.wide .rail { grid-template-columns: 1fr; grid-template-rows: auto repeat(3, auto); align-content: center; gap: 14px; padding: 10px 10px;
+  background: linear-gradient(90deg, #cfd8db, #e6ecee 30%); box-shadow: inset 7px 0 9px -7px rgba(20,28,30,.4); }
+html[data-dl=b] .app.wide .rail::before { content: "ORDERS"; justify-self: center; font: 900 12px/1 "Baloo 2", system-ui, sans-serif; letter-spacing: .16em; color: #5f6d72; }
+html[data-dl=b] .app.wide .rail .slot { display: grid; grid-template-columns: 1fr; justify-items: center; height: auto; gap: 0; }
+html[data-dl=b] .app.wide .rail .slot::before { content: ""; display: block; inset: auto; border: 0; border-radius: 0; width: 64px; height: 30px; margin-bottom: -6px; background: center bottom / contain no-repeat; position: relative; z-index: 1; filter: drop-shadow(0 2px 2px rgba(0,0,0,.2)); }
+html[data-dl=b] .app.wide .rail .slot[data-slot=van]::before, html[data-dl=b] .app.wide .rail .slot[data-slot=pickup]::before { background-image: url(assets/veh-van.webp); width: 50px; }
+html[data-dl=b] .app.wide .rail .slot[data-slot=truck]::before { background-image: url(assets/veh-truck.webp); }
+html[data-dl=b] .app.wide .rail .slot[data-slot=pickup]::before { filter: hue-rotate(160deg) saturate(1.3) drop-shadow(0 2px 2px rgba(0,0,0,.2)); }
+html[data-dl=b] .app.wide .rail .slot:empty::before { visibility: hidden; }
+html[data-dl=b] .app.wide .rail .bubble { height: auto; min-height: calc(var(--rb) + 16px); width: 100%; padding: 8px 8px 10px; }
+html[data-dl=b] .app.wide .rail .belt { display: none; }
+
+/* C. Overlay: the street fills the left; the objective floats in its sky, the orders sit under the road; a slim tool strip on the right */
+html[data-dl=c] .app.wide { grid-template-columns: var(--leftW) var(--boardW) var(--rackW); grid-template-rows: 1fr auto;
+  grid-template-areas: "world tray dock" "rail tray dock"; }
+html[data-dl=c] .app.wide .guide { grid-area: world; align-self: start; z-index: 6; margin: 54px 10px 0; padding: 0; height: 52px; background: none; box-shadow: none; }
+html[data-dl=c] .app.wide .guide .goal.job { height: 100%; box-shadow: 0 2px 4px rgba(30,36,44,.16), 0 8px 22px rgba(30,36,44,.2); }
+html[data-dl=c] .app.wide .dock { flex-direction: column; justify-content: center; gap: 10px; padding: 10px 6px; }
+html[data-dl=c] .app.wide .dock .spacer { flex: 1; display: grid; place-items: center; }
