@@ -66,9 +66,9 @@ function clearLegacy() {
   for (const k of store.keys()) if (k.startsWith('pf9-tease-')) store.remove(k);
 }
 let resetting = false; // a new game is loading: nothing may write the old board back
-const tel = createTelemetry('pf9-telemetry', C.VERSION, { spawnMode: state.spawnMode, exp: state.exp, firstBot: state.firstBot, sound: prefs.sound });
+const tel = createTelemetry('pf9-telemetry', C.VERSION, { spawnMode: state.spawnMode, exp: state.exp, firstBot: state.firstBot, sound: prefs.sound, layout: wideOk() ? 'desk-' + DL : 'portrait' });
 let booted = false; // the board is up (set on the first frame after boot)
-const funnel = createFunnel({ version: C.VERSION, platform: PF.platformInfo.sdk || globalThis.CrazyGames ? 'crazygames' : 'web', returning });
+const funnel = createFunnel({ version: C.VERSION, platform: PF.platformInfo.sdk || globalThis.CrazyGames ? 'crazygames' : 'web', returning, layout: wideOk() ? 'desk-' + DL : 'portrait', progress: () => ({ lv: state.level, b: state.built.length, c: state.coins }) });
 // the funnel hears the moments the playtest log already marks
 { const F = { merge: 'firstMerge', spawn: 'firstMake', deliver: 'firstDeliver', supplied: 'firstDeliver' };
   const first = tel.first, moment = tel.moment, count = tel.count;
@@ -84,7 +84,7 @@ function apply(r) {
   coachEvents(r.events || []); if (learnt.length) onLearned(learnt);
   // v0.13: no truck was doable, so one was replaced at once by a job you can do now
   const sw = r.events?.find(e => e.type === 'orderSwapped' && e.auto);
-  if (sw) { tel.count('autoSwap'); setTimeout(() => { if (!delivering) syncVehicles(); const n = state.orders.find(o => o.slot === sw.slot); if (n) toast(`<img src="${ART(n.needs[0].c + n.needs[0].t)}" alt=""><span><small>${n.buyer ? 'A BUYER ARRIVED' : 'NEW TRUCK'}</small>${n.buyer ? 'It buys a part you already have' : 'A job you can do right now'}</span>`, 2600); }, 450); }
+  if (sw) { tel.count('autoSwap'); tel.order('auto', orderAge.get(sw.old) || 0); setTimeout(() => { if (!delivering) syncVehicles(); const n = state.orders.find(o => o.slot === sw.slot); if (n) toast(`<img src="${ART(n.needs[0].c + n.needs[0].t)}" alt=""><span><small>${n.buyer ? 'A BUYER ARRIVED' : 'NEW TRUCK'}</small>${n.buyer ? 'It buys a part you already have' : 'A job you can do right now'}</span>`, 2600); }, 450); }
 }
 const an = w => (/^[aeiou]/i.test(w) ? 'an ' : 'a ') + w;
 const artOf = x => !x ? '' : x.k === 'gen' ? ART('gen-' + x.g + (x.lv >= 2 ? Math.min(4, x.lv) : '')) : x.k === 'mach' ? ART(state.powered ? 'mach-press2' : 'mach-press') : x.k === 'bench' ? ART('mach-bench') : x.k === 'tool' ? ART('mach-' + x.tool)
@@ -118,7 +118,7 @@ let camFx = null; // the x (in % of the street) the camera centres on; null: the
 function camFocus() { if (camFx != null) return camFx; const p = C.nextProject(state); const a = p && ANCHORS['site-' + sid(p)]; return a ? a[0] : 50; }
 // v0.22: a landscape frame (CrazyGames' desktop embeds are 16:9, 907 x 510 the most common) puts the
 // street beside the board instead of above it: the same board, the same pieces, cells ~44px not 24px.
-const wideOk = () => { const VW = document.documentElement.clientWidth, VH = innerHeight; return VW >= 640 && VW >= VH * 1.25; };
+function wideOk() { const VW = document.documentElement.clientWidth, VH = innerHeight; return VW >= 640 && VW >= VH * 1.25; }
 function layoutWide() {
   const VW = document.documentElement.clientWidth, H = app.clientHeight, short = H < 700, tiny = H < 620;
   app.classList.toggle('short', short); app.classList.toggle('tiny', tiny);
@@ -715,10 +715,12 @@ function peek(on, ms = 4200) {
 // new truck brings a quicker job. No cost, no cooldown, no penalty.
 const SWAP_AFTER = debug && params.get('swapAfter') ? +params.get('swapAfter') : 120;
 const orderAge = new Map();
+tel.openOrders = () => [...orderAge.values()];
 let armedSwap = null, lastInputAt = performance.now();
 function tickOrders() {
   if (document.hidden || performance.now() - lastInputAt > 60000) return;
   for (const o of state.orders) {
+    if (!orderAge.has(o.id)) tel.order('seen');
     const age = (orderAge.get(o.id) || 0) + 1; orderAge.set(o.id, age);
     const b = vehicles.get(o.slot)?._b; if (!b || vehicles.get(o.slot).dataset.order !== String(o.id)) continue;
     const can = (age >= SWAP_AFTER && state.stats.delivered >= 2 || !C.feasible(state, o)) && !o.buyer && !C.ready(state, o) && !delivering && !building && !document.querySelector('.disc');
@@ -744,7 +746,7 @@ function swapTap(slot) {
   }
   armedSwap = null;
   const r = C.swapOrder(state, o.id); if (!r.ok) return;
-  tel.count('swap'); tel.log('swap', { needs: o.needs.map(n => n.c + n.t).join('+'), age: orderAge.get(o.id) || 0 });
+  tel.count('swap'); tel.order('swap', orderAge.get(o.id) || 0); tel.log('swap', { needs: o.needs.map(n => n.c + n.t).join('+'), age: orderAge.get(o.id) || 0 });
   apply(r); sfx('hiss'); clearHint();
   syncVehicles().then(() => { const n = state.orders.find(x => x.slot === slot); if (n) toast(`<img src="${ART(n.needs[0].c + n.needs[0].t)}" alt=""><span><small>${n.buyer ? 'A BUYER' : 'NEW TRUCK'}</small>${n.buyer ? 'Sells a part you already have' : 'A quicker job'}</span>`, 2200); idle(); });
 }
@@ -1221,7 +1223,7 @@ async function tryDeliver(slot, { tap = false } = {}) {
   const ev = r.events.find(e => e.type === 'delivered'), target = centerOf(b), vip = !!o.special;
   await Promise.all([...ev.cells.map((i, k) => { const from = cellPt(i), x = state.cells[i]; setArt(i, null); cells[i].classList.remove('want'); return flyImg(ART(x.c + x.t), from, target, { size: from.w, dur: 520, arc: -80, scaleTo: 0.5, delay: k * 90 }); }), ...(ev.keys || []).map((k, n) => flyImg(ART(k), storePt(), target, { size: storePt().w, dur: 560, arc: -90, scaleTo: 0.5, delay: n * 90 }))]);
   apply(r); renderBoard();
-  sfx(vip ? 'vip' : 'ship'); buzz('big'); tel.first('deliver'); tel.count('deliver');
+  sfx(vip ? 'vip' : 'ship'); buzz('big'); tel.first('deliver'); tel.count('deliver'); tel.order('done', orderAge.get(o.id) || 0);
   if (vip) { tel.moment('special', { id: o.special }); confetti(target.x, target.y, 34); plus(`${o.name} shipped!`, { x: target.x, y: target.y - 30 }, 'big vipText'); }
   plus(`+${o.reward}` + (ev.bonus ? ` <b class="goldTxt">+${ev.bonus}</b>` : '') + (ev.perk ? ` <b class="perkTxt">+${ev.perk}</b>` : ''), target);
   if (ev.bonus) { sfx('gold'); tel.log('goldDelivered', { bonus: ev.bonus }); }
@@ -1433,8 +1435,15 @@ function intro(force = false) {
   });
 }
 // Playtest export (only with ?playtest): the observer copies or saves the local log by hand.
-function exportPlaytest(how) {
+function playtestJson() {
+  tel.save(); funnel.save();
   let json = tel.export(state); try { json = JSON.stringify({ ...JSON.parse(json), funnel: JSON.parse(funnel.export() || '[]'), platform: PF.platformInfo }, null, 1); } catch { /* the playtest log alone */ }
+  return json;
+}
+// v0.24: the facilitator page (playtest.html, same origin) saves the session without opening anything in the game
+window.PFPlaytest = { export: playtestJson };
+function exportPlaytest(how) {
+  const json = playtestJson();
   if (how === 'copy') navigator.clipboard?.writeText(json).then(() => toast('<span style="padding-left:8px">Copied playtest data</span>'), () => toast('<span style="padding-left:8px">Copy failed: use Save file</span>'));
   else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' })); a.download = `toy-factory-playtest-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
 }
@@ -1454,6 +1463,7 @@ grid.addEventListener('pointerdown', e => {
   const c = e.target.closest?.('.cell'); if (!c) return;
   unlockAudio(); tel.input(); idle(true);
   const i = +c.dataset.i;
+  if (tipNow) { if (tipNow.targets.has(i)) tipEnd(true); else tipNow.miss++; }
   press = { i, x0: e.clientX, y0: e.clientY, id: e.pointerId, item: state.cells[i], vx: 0, lx: e.clientX, lt: performance.now() };
   grid.setPointerCapture?.(e.pointerId);
 });
@@ -1576,6 +1586,7 @@ function tap(i) {
 // hand shows the move. It never blocks the board (taps go through it), it ends when
 // the player does the thing (a green check confirms it), and one card at a time.
 // Lessons are picked by coach.mjs from the state; the hint chip keeps saying what is next.
+let tipNow = null; // v0.24 telemetry: the guided step on screen (see tipTrack)
 let coachCard = null, coachEl = null, coachTimer = null, coachUntil = 0, moves = 0, demoT = null;
 const snoozed = {}, snoozes = {}, noteQ = [];
 const coachOn = () => !state.tut.off;
@@ -1670,7 +1681,18 @@ const targetEls = () => {
   if (f.factory) out.push([$('factory'), 'tdst']);
   return out;
 };
+// v0.24 telemetry: a guided step on the board (its parts glow) from the moment it shows until the player
+// presses one of its parts; presses on other cells meanwhile are counted (searching, or doing something else)
+function tipEnd(hit) { if (!tipNow) return; tel.tip({ id: tipNow.id, ms: Math.round(performance.now() - tipNow.t), miss: tipNow.miss, hit: hit ? 1 : 0 }); tipNow = null; }
+function tipTrack() {
+  const c = coachCard, f = c?.focus, on = c && ['lesson', 'task'].includes(c.mode) && c.kind !== 'info' && f;
+  const tg = on ? [f.from, f.at].filter(x => x >= 0) : [], key = on && tg.length ? c.id + ':' + tg.join(',') : null;
+  if (tipNow?.key === key) return;
+  if (tipNow) tipEnd(false);
+  if (key) tipNow = { key, id: c.id, t: performance.now(), targets: new Set(tg), miss: 0 };
+}
 function markTargets() {
+  tipTrack();
   document.querySelectorAll('.tsrc, .tdst').forEach(e => e.classList.remove('tsrc', 'tdst'));
   if (coachCard && ['lesson', 'help', 'note', 'task'].includes(coachCard.mode)) for (const [e, k] of targetEls()) e.classList.add(k);
 }

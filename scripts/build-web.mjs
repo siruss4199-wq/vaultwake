@@ -46,6 +46,7 @@ if (!css.code.includes('assets/baloo2.woff2')) throw Error('font url lost');
 
 let commit = process.env.GITHUB_SHA || ''; try { commit ||= execSync('git rev-parse HEAD', { cwd: root }).toString().trim(); } catch { /* not a checkout */ }
 writeFileSync(join(out, 'version.json'), JSON.stringify({ game: 'Pocket Foundry: Toy Factory', version: VERSION, build: cg ? 'crazygames' : 'web', commit, staged: new Date().toISOString() }, null, 1));
+if (!cg) cpSync(join(src, 'playtest.html'), join(out, 'playtest.html')); // the facilitator page (web build only, never in the portal zip)
 if (!cg) writeFileSync(join(out, '_headers'), ['/*', '  Cache-Control: no-cache', '  X-Content-Type-Options: nosniff', '/assets/*', '  Cache-Control: public, max-age=300, must-revalidate', ''].join('\n'));
 const size = d => readdirSync(d).reduce((n, f) => { const p = join(d, f); return n + (statSync(p).isDirectory() ? size(p) : statSync(p).size); }, 0);
 const count = d => readdirSync(d).reduce((n, f) => { const p = join(d, f); return n + (statSync(p).isDirectory() ? count(p) : 1); }, 0);

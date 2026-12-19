@@ -44,13 +44,37 @@ fs.mkdirSync(OUT, { recursive: true });
   const cell = i => center(`.cell[data-i="${i}"]`);
   const drag = async (a, z) => { if (!a || !z) return; await p.mouse.move(a.x, a.y); await p.mouse.down(); for (let k = 1; k <= 12; k++) { await p.mouse.move(a.x + (z.x - a.x) * k / 12, a.y + (z.y - a.y) * k / 12); await p.waitForTimeout(16); } await p.mouse.up(); };
   const click = async q => { if (!q) return; await p.mouse.move(q.x, q.y); await p.mouse.down(); await p.waitForTimeout(60); await p.mouse.up(); };
+  const snaps = [], acts = {}, probe = [], probeSeen = new Set(); let lastSnap = -30;
   while (T() < SECS) {
-    if (T() >= shot * 15) { await p.screenshot({ path: path.join(OUT, `t${String(shot * 15).padStart(3, '0')}.png`) }); shot++; }
+    // v0.24: where the run is every 30 s (level, buildings, coins, board fill, orders, what the moves were)
+    if (T() - lastSnap >= 30) { lastSnap = T(); snaps.push({ t: Math.round(T()), ...(await p.evaluate(() => { const s = __pf5.state; return { level: s.level, built: s.built.length, coins: s.coins, filled: s.cells.filter(Boolean).length, items: s.cells.filter(x => x && x.k === 'item').length, orders: s.orders.length, merges: s.stats?.merges || 0, taps: s.stats?.taps || 0, delivered: s.stats?.delivered || 0 }; })), acts: { ...acts } }); }
+    if (T() >= shot * (+process.env.PF_SHOT || 15)) { await p.screenshot({ path: path.join(OUT, `t${String(shot * (+process.env.PF_SHOT || 15)).padStart(4, '0')}.png`) }); shot++; }
     // dismiss overlays (intro, discovery cards, rewards) the way a player taps through them
     const ov = await p.$('.disc, .bookSheet');
+    // v0.24: an open sheet (Factory, help, tasks) is closed the way a player does (outside tap / Esc), not by pressing its first button
+    if (ov && await ov.evaluate(e => e.classList.contains('bookSheet'))) { acts.closeSheet = (acts.closeSheet || 0) + 1; await p.keyboard.press('Escape'); await p.waitForTimeout(700); if (await p.$('.bookSheet')) await p.evaluate(() => document.querySelector('.bookSheet')?.remove()); continue; }
     if (ov) { const go = await ov.$('button.go, button'); if (go) await go.click().catch(() => {}); else await ov.dispatchEvent('pointerdown').catch(() => {}); await p.waitForTimeout(700); continue; }
     const a = await p.evaluate(() => { const s = __pf5.state, C = __pf5.C; return C.nextAction(s); });
-    if (!a) { await p.waitForTimeout(900); continue; }
+    // PF_TIPPROBE=1 (v0.24): on each new guided step, stand still 6.5 s like a reader would, then record whether
+    // the step's parts glow on screen and whether the moving hand appears and lands on one of those parts
+    if (process.env.PF_TIPPROBE) {
+      const c = await p.evaluate(() => __pf5.coach());
+      const key = c && c.focus && ['lesson', 'task'].includes(c.mode) && c.kind !== 'info' ? c.id + ':' + c.focus.from + ',' + c.focus.at : null;
+      if (key && !probeSeen.has(key)) {
+        probeSeen.add(key); await p.waitForTimeout(6500);
+        probe.push(await p.evaluate(k => {
+          const R = e => e.getBoundingClientRect(), on = r => r.width > 2 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+          const glow = [...document.querySelectorAll('#grid .tsrc, #grid .tdst')].filter(e => on(R(e)));
+          const hand = document.querySelector('#fx .hand, .hand'), hr = hand && R(hand);
+          const near = hr && glow.some(e => { const r = R(e); return Math.hypot(hr.left + hr.width / 2 - (r.left + r.width / 2), hr.top + hr.height / 2 - (r.top + r.height / 2)) < r.width * 1.6; });
+          const coach = document.querySelector('.coach.show:not(.away)'), cr = coach && R(coach);
+          return { key: k, t: Math.round(performance.now() / 1000), glow: glow.length, hand: hand ? 1 : 0, handOnPart: near ? 1 : 0, tipShown: cr && on(cr) ? 1 : 0, text: coach ? (coach.querySelector('.txt b')?.textContent || '').slice(0, 50) : '' };
+        }, key));
+        continue;
+      }
+    }
+    if (!a) { acts.none = (acts.none || 0) + 1; await p.waitForTimeout(900); continue; }
+    acts[a.k] = (acts[a.k] || 0) + 1;
     if (a.k === 'merge') await drag(await cell(a.pair[0]), await cell(a.pair[1]));
     else if (a.k === 'press' || a.k === 'bench') await drag(await cell(a.from), await cell(a.at));
     else if (a.k === 'make' || a.k === 'open' || a.k === 'refill' || a.k === 'rescue') await click(await cell(a.at));
@@ -63,7 +87,7 @@ fs.mkdirSync(OUT, { recursive: true });
   const st = await p.evaluate(() => ({ built: __pf5.state.built, coins: __pf5.state.coins }));
   const ui = await p.evaluate(() => window.__ui || []), ux = await p.evaluate(() => window.__ux || []);
   const tel = await p.evaluate(() => __pf5.telemetry().summary).catch(() => null);
-  fs.writeFileSync(path.join(OUT, 'ui-log.json'), JSON.stringify({ ui, tel, ux }, null, 1));
+  fs.writeFileSync(path.join(OUT, 'ui-log.json'), JSON.stringify({ ui, tel, ux, snaps, acts, probe }, null, 1));
   const v = p.video(); await ctx.close();
   if (v) fs.renameSync(await v.path(), path.join(OUT, 'play.webm'));
   console.log(JSON.stringify({ moves, secs: SECS, ...st, errors }));

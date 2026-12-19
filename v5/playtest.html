@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<!-- v0.24 playtest facilitator page. Same origin as the game, so it can start a clean new player and save
+     the session file (the game's local playtest log) without anything being opened inside the game.
+     Nothing is sent anywhere: the file is downloaded to this device and handed over by the facilitator. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Pocket Foundry playtest</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #10131a; color: #cfd6de; font: 15px/1.4 system-ui, sans-serif; }
+  #panel { max-width: 560px; margin: 0 auto; padding: 18px; }
+  h1 { font-size: 20px; margin: 0 0 4px; } small { color: #8b95a1; }
+  fieldset { border: 1px solid #2a3340; border-radius: 10px; margin: 14px 0; padding: 10px 14px; }
+  label { display: block; padding: 4px 0; } button { font: inherit; padding: 10px 14px; border-radius: 10px; border: 0; margin: 4px 6px 4px 0; cursor: pointer; }
+  .go { background: #3aa356; color: #fff; font-weight: 700; } .sv { background: #f2b33d; color: #2a1d05; font-weight: 700; } .q { background: #2a3340; color: #cfd6de; }
+  #play { position: fixed; inset: 0; display: none; place-items: center; background: #0c0d16; }
+  #play.on { display: grid; } #play iframe { border: 0; background: #000; }
+  #play.full iframe { width: 100vw; height: 100dvh; }
+  #play p { position: fixed; bottom: 6px; left: 0; right: 0; text-align: center; margin: 0; color: #59606c; font-size: 12px; }
+  #log { white-space: pre-wrap; color: #9fb0c0; font-size: 13px; }
+</style></head>
+<body>
+<div id="panel">
+  <h1>Pocket Foundry · playtest</h1>
+  <small>Facilitator page. The player only ever sees the game. Protocol: docs/PF24_PLAYTEST.md</small>
+  <fieldset><legend>Frame</legend>
+    <label><input type="radio" name="f" value="907x510" checked> 907 × 510: CrazyGames desktop embed (laptop or desktop, mouse)</label>
+    <label><input type="radio" name="f" value="1280x720"> 1280 × 720: large desktop embed (needs a window at least that big)</label>
+    <label><input type="radio" name="f" value="full"> Full screen: phones (portrait), or a full browser window</label>
+  </fieldset>
+  <fieldset><legend>Session</legend>
+    <label>Player code (no names): <input id="who" size="8" placeholder="P01"></label>
+    <button class="go" id="start">Start new player</button> <button class="q" id="resume">Back to the game</button><br>
+    <button class="sv" id="save">Save session file</button>
+    <div id="log"></div>
+  </fieldset>
+  <small>"Start new player" erases this browser's game save and playtest log for this site: save the previous player's file first.
+  During play, press the browser's Back (or Esc on a computer) to return here; the game keeps running.</small>
+</div>
+<div id="play"><iframe id="game" allow="autoplay; fullscreen"></iframe><p id="cap"></p></div>
+<script>
+const $ = id => document.getElementById(id), log = t => { $('log').textContent = t; };
+const frame = () => document.querySelector('input[name=f]:checked').value;
+function show(on) {
+  const f = frame(), p = $('play'), g = $('game');
+  p.classList.toggle('on', on); p.classList.toggle('full', f === 'full');
+  if (f !== 'full') { const [w, h] = f.split('x'); g.style.width = w + 'px'; g.style.height = h + 'px'; $('cap').textContent = f.replace('x', ' × '); } else { g.style.width = g.style.height = ''; $('cap').textContent = ''; }
+  if (on && location.hash !== '#play') history.pushState(null, '', '#play');
+}
+addEventListener('popstate', () => { if (location.hash !== '#play') $('play').classList.remove('on'); });
+const esc = e => { if (e.key === 'Escape' && $('play').classList.contains('on')) history.back(); };
+addEventListener('keydown', esc);
+// keys go to the game while it has focus: listen there too (same origin)
+$('game').addEventListener('load', () => { try { $('game').contentWindow.addEventListener('keydown', esc); } catch (e) { /* other origin */ } });
+$('start').onclick = () => {
+  if (!confirm('Start a new player? The current save and playtest log on this device are erased.')) return;
+  for (const k of Object.keys(localStorage)) if (/^(pocket-foundry|pf|SDK_DATA)/.test(k)) localStorage.removeItem(k);
+  sessionStorage.setItem('who', $('who').value || ''); sessionStorage.setItem('frame', frame()); sessionStorage.setItem('started', new Date().toISOString());
+  $('game').src = 'index.html?playtest&t=' + Date.now(); show(true);
+};
+$('resume').onclick = () => { if (!$('game').src) return log('No session yet.'); show(true); };
+$('save').onclick = () => {
+  const w = $('game').contentWindow; let json = null;
+  try { json = w && w.PFPlaytest && w.PFPlaytest.export(); } catch (e) { /* not loaded */ }
+  if (!json) return log('No game running on this page. Start a player first.');
+  const d = JSON.parse(json); d.facilitator = { player: sessionStorage.getItem('who') || '', frame: sessionStorage.getItem('frame'), started: sessionStorage.getItem('started'), saved: new Date().toISOString(), ua: navigator.userAgent };
+  const name = `pf-playtest-${(d.facilitator.player || 'player').replace(/\W/g, '')}-${d.facilitator.frame}-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 1)], { type: 'application/json' })); a.download = name; a.click();
+  log('Saved ' + name + ' (' + (d.summary ? d.summary.activeMin + ' active min' : 'no summary') + ')');
+};
+</script>
+</body></html>

@@ -8,10 +8,14 @@ const IDLE_MS = 60000;      // no input for a minute: not active play
 const GAP_MS = 20000;       // a no-input stretch this long is a "gap" (waiting or confused)
 const QUIET_MS = 90000;     // active play this long without a celebration is a "quiet" stretch
 
+const med = a => { const v = a.filter(x => x != null).sort((x, y) => x - y); return v.length ? v[Math.floor((v.length - 1) / 2)] : null; };
 export function createTelemetry(key, version, meta = {}) {
   let d = null;
   d = store.json(key, null);
   if (!d || d.v !== 2 || !Array.isArray(d.events)) d = { v: 2, sessions: 0, events: [], firsts: {}, counts: {}, activeMs: 0, inputs: 0, gaps: 0, maxGapMs: 0, quiet: 0, maxQuietMs: 0, sessionLog: [] };
+  // v0.24: order lifecycle (ages in active seconds) and guided steps (tip shown -> the player acts on its part)
+  d.orders ||= { seen: 0, done: 0, swapped: 0, auto: 0, doneAge: [], swapAge: [] };
+  d.tips ||= [];
   d.sessions++;
   const sid = d.sessions, t0 = performance.now();
   let lastInput = -Infinity, lastMoment = performance.now(), sessionActive = 0;
@@ -39,6 +43,14 @@ export function createTelemetry(key, version, meta = {}) {
       if (Number.isFinite(lastInput) && !document.hidden) { const gap = t - lastInput; if (gap > GAP_MS) { d.gaps++; log('gap', { ms: Math.round(gap) }); } d.maxGapMs = Math.max(d.maxGapMs, Math.round(gap)); }
       lastInput = t; d.inputs++;
     },
+    // an order: seen (a truck arrived), done (delivered), swap (the player sent it away), auto (replaced: nothing could fill it)
+    order(kind, age = 0) {
+      const o = d.orders; if (kind in o) o[kind]++;
+      if (kind === 'done') o.doneAge.push(age); if (kind === 'swap' || kind === 'auto') o.swapAge.push(age);
+      for (const k of ['doneAge', 'swapAge']) if (o[k].length > 200) o[k].shift();
+    },
+    // a guided step: how long from the tip appearing to a press on one of its parts, presses elsewhere meanwhile
+    tip(r) { d.tips.push({ sid, ...r }); if (d.tips.length > 400) d.tips.shift(); },
     tick(dt, visible) {
       if (!visible) { lastMoment += dt; return; } // time away does not count as quiet
       if (performance.now() - lastInput < IDLE_MS) { d.activeMs += dt; sessionActive += dt; } else lastMoment += dt;
@@ -54,7 +66,11 @@ export function createTelemetry(key, version, meta = {}) {
         perMinute: { taps: +((c.tap || 0) / min).toFixed(1), manualMerges: +((c.merge || 0) / min).toFixed(1), deliveries: +((c.deliver || 0) / min).toFixed(1), slots: +((c.slot || 0) / min).toFixed(1) },
         counts: c, inputs: d.inputs,
         gapsOver20s: d.gaps, longestGapS: Math.round(d.maxGapMs / 1000),
-        quietOver90s: d.quiet, longestQuietS: Math.round(d.maxQuietMs / 1000)
+        quietOver90s: d.quiet, longestQuietS: Math.round(d.maxQuietMs / 1000),
+        orders: { arrived: d.orders.seen, delivered: d.orders.done, sentAway: d.orders.swapped, replacedUnfillable: d.orders.auto,
+          medianAgeDeliveredS: med(d.orders.doneAge), medianAgeSentAwayS: med(d.orders.swapAge), openNow: this.openOrders ? this.openOrders() : null },
+        tips: (() => { const t = d.tips, hit = t.filter(x => x.hit); return { shown: t.length, actedOn: hit.length, dropped: t.length - hit.length,
+          medianMsToAct: med(hit.map(x => x.ms)), withOffTargetPress: hit.filter(x => x.miss > 0).length, offTargetPresses: t.reduce((n, x) => n + x.miss, 0) }; })()
       };
     },
     export(state) { return JSON.stringify({ summary: this.summary(state), ...d }, null, 1); },
