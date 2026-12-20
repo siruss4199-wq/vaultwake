@@ -1233,7 +1233,7 @@ async function tryDeliver(slot, { tap = false } = {}) {
     const to = m.at >= 0 ? cellPt(m.at) : storePt();
     flyImg(ART(m.c + m.t), target, to, { size: to.w, dur: 650, arc: -110 }).then(() => { if (m.at >= 0) { renderCell(m.at, 'born'); chips(m.at, '#4cbf5a'); } });
     plus(`+ ${C.itemName(m.c, m.t)}`, { x: target.x, y: target.y - 40 }, 'gift perkTxt'); tel.count('matReward');
-    if (!state.tut.met.matOrder) { state.tut.met.matOrder = 1; save(); toast(`<img src="${ART(m.c + m.t)}" alt=""><span><small>SUPPLY ORDER</small>This customer paid in coins and a part for your building</span>`, 3200); }
+    if (!state.tut.met.matOrder) { state.tut.met.matOrder = 1; save(); toast(`<img src="${ART(m.c + m.t)}" alt=""><span><small>SUPPLY ORDER</small>Paid in coins and a building part</span>`, 3200); }
   }
   coinRain(target, Math.min(12, 3 + Math.floor((o.reward + ev.bonus + (ev.perk || 0)) / 8)));
   react('warehouse', ART('crate3'));
@@ -1297,6 +1297,7 @@ function doRecycle(i) {
 // Building: hammers, dust, the building drops into place, then its gift lands on the board.
 let building = false;
 async function doBuild() {
+  if (haulP) await haulP;
   const p = C.nextProject(state); if (!p || building) return;
   const r = C.build(state);
   if (!r.ok) {
@@ -2181,7 +2182,7 @@ function factoryTick(force) {
   const now = performance.now(); pendSec += Math.min(5, (now - lastTickAt) / 1000); lastTickAt = now;
   if (resetting || (document.hidden && !force)) return;
   if (!linesOn()) { pendSec = 0; state.clock = Date.now(); return; }
-  if (building || delivering || drag || document.querySelector('.disc, .choice')) return; // the clock waits for the animation
+  if (building || delivering || haulP || drag || document.querySelector('.disc, .choice')) return; // the clock waits for the animation
   const r = C.tick(state, pendSec); pendSec = 0; state.clock = Date.now();
   if (!r.ok) return;
   state = r.state; K.settle(state);
@@ -2201,7 +2202,7 @@ function factoryTick(force) {
   if (ships.length) shipFx(ships, r.events);
   const hauls = r.events.filter(e => e.type === 'hauled');
   if (hauls.length) haulFx(hauls, r.events);
-  renderHud(); renderFactory(); markWants(); if (!hauls.length) renderSign(); drawFactorySoft(); tickSoon();
+  renderHud(); renderFactory(); markWants(); renderSign(); drawFactorySoft(); tickSoon();
   for (const o of state.orders) { const v = vehicles.get(o.slot); if (v?._b && v.dataset.order === String(o.id)) updateBubble(v._b, o); }
 }
 // v0.25 (P1): the Robot Line's carts. A cart rolls off the belt, the parts fly from Storage to where
@@ -2212,8 +2213,9 @@ function cartRun(to) {
   const [ax, ay] = ANCHORS['robot-beltB'];
   c.animate([{ left: ax + '%', top: ay + '%', opacity: 0 }, { left: ax + 3 + '%', top: ay + 2 + '%', opacity: 1, offset: 0.2 }, { left: to[0] + '%', top: to[1] + '%', opacity: 1, offset: 0.85 }, { left: to[0] + '%', top: to[1] + '%', opacity: 0 }], { duration: 1500, easing: 'ease-in-out' }).finished.then(() => c.remove(), () => c.remove());
 }
-async function haulFx(hauls, events) {
-  building = true;
+let haulP = null; // a cart animation in flight (the clock waits for it; a Finish tap waits for it too)
+function haulFx(hauls, events) { haulP = haulRun(hauls, events).finally(() => { haulP = null; }); return haulP; }
+async function haulRun(hauls, events) {
   try {
     for (const e of hauls) {
       if (e.to === 'site') {
@@ -2224,7 +2226,7 @@ async function haulFx(hauls, events) {
         sfx('clamp'); hammer(dest); dust(dest, 5);
         plus(`Robots delivered ${e.parts.length}`, { x: dest.x, y: dest.y - 24 }, 'gift perkTxt');
         tel.count('haulSite', e.parts.length);
-        if (!state.tut.met.haulSite) { state.tut.met.haulSite = 1; save(); toast(`<img src="${ART('icon-robot')}" alt=""><span><small>ROBOT LINE · CARTS</small>Robots bring Storage parts to the site. You tap Finish</span>`, 3600); }
+        if (!state.tut.met.haulSite) { state.tut.met.haulSite = 1; save(); toast(`<img src="${ART('icon-robot')}" alt=""><span><small>ROBOT LINE · CARTS</small>Carts take Storage parts to the site</span>`, 3600); }
         if (events.some(x => x.type === 'framed')) renderIsland();
       } else if (e.to === 'bench') {
         const q = e.parts[0], to = cellPt(e.at);
@@ -2233,10 +2235,10 @@ async function haulFx(hauls, events) {
       } else if (e.to === 'board') {
         await Promise.all(e.parts.map((q, n) => { const to = cellPt(q.at); return flyImg(ART(q.c + q.t), storePt(), to, { size: to.w, dur: 560, arc: -80, delay: n * 110 }).then(() => { renderCell(q.at, 'born'); chips(q.at, '#4cbf5a'); }); }));
         sfx('click'); tel.count('haulBoard', e.parts.length);
-        if (!state.tut.met.haulBoard) { state.tut.met.haulBoard = 1; save(); toast(`<img src="${ART('icon-robot')}" alt=""><span><small>ROBOT LINE · CARTS</small>A cart unloaded parts that merge toward your plan</span>`, 3200); }
+        if (!state.tut.met.haulBoard) { state.tut.met.haulBoard = 1; save(); toast(`<img src="${ART('icon-robot')}" alt=""><span><small>ROBOT LINE · CARTS</small>A cart brought a pair to merge</span>`, 3200); }
       }
     }
-  } finally { building = false; renderBoard(); renderIsland(); renderHud(true); }
+  } finally { if (!building) { renderBoard(); renderIsland(); } renderHud(true); }
 }
 // v0.25 (P1): one line upgrade worth buying now, on the street by the Robot Line. Never forced, no pointer.
 let boostEl = null, boostKey = '';
@@ -2250,13 +2252,13 @@ function renderBoost() {
       const r = C.upgradeLine(state, b.c); if (!r.ok) { sfx('error'); return; }
       const at = centerOf(boostEl); apply(r); sfx('upgrade'); buzz('big'); confetti(at.x, at.y, 14);
       plus(`${C.LINES[b.c]} Lv ${b.lv}`, at, 'gift perkTxt'); tel.log('boost', { c: b.c, lv: b.lv, cost: b.cost }); tel.count('boost');
-      toast(`<img src="${ART(b.c + Math.min(4, b.lv))}" alt=""><span><small>LINE UPGRADED · ${b.cost} COINS</small>${C.LINES[b.c]} works faster on your plan</span>`, 2400);
+      toast(`<img src="${ART(b.c + Math.min(4, b.lv))}" alt=""><span><small>LINE UPGRADED · ${b.cost} COINS</small>${C.LINES[b.c]} works faster</span>`, 2400);
       renderHud(true); renderFactory(); renderBoost();
     };
     app.appendChild(boostEl);
   }
-  // it hangs under the coin counter (coins in, an upgrade out), on phone and desktop alike
-  const cp = $('coinPill').getBoundingClientRect(), a = appRect(); boostEl.style.left = cp.right - a.left + 'px'; boostEl.style.top = cp.bottom - a.top + 6 + 'px';
+  // it sits beside the coin counter (coins in, an upgrade out), on the HUD row, clear of the street's pins
+  const cp = $('coinPill').getBoundingClientRect(), a = appRect(); boostEl.style.left = cp.left - a.left - 6 + 'px'; boostEl.style.top = cp.top - a.top + cp.height / 2 + 'px';
   if (k !== boostKey) {
     boostKey = k;
     boostEl.innerHTML = `<img src="${ART(o.c + Math.min(4, o.lv))}" alt=""><b>▲ Lv ${o.lv}</b><span><img src="${ART('world-coin')}" alt="">${o.cost}</span>`;

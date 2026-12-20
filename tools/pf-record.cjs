@@ -36,7 +36,9 @@ fs.mkdirSync(OUT, { recursive: true });
     }, 1000);
   });
   const errors = []; p.on('pageerror', e => errors.push(e.message));
-  await p.goto(`${BASE}${PATH}?debug&reset&seed=${SEED}${process.env.PF_Q ? '&' + process.env.PF_Q : ''}`); // PF_Q: extra query, e.g. dl=v22
+  // PF_STATE=save.json (v0.25): start from a saved game (mid-game recordings) instead of a fresh one
+  if (process.env.PF_STATE) await p.addInitScript(st => { if (!sessionStorage.getItem('pfState')) { localStorage.setItem('pocket-foundry-v9', st); sessionStorage.setItem('pfState', '1'); } }, fs.readFileSync(process.env.PF_STATE, 'utf8'));
+  await p.goto(`${BASE}${PATH}?debug${process.env.PF_STATE ? '' : '&reset'}&seed=${SEED}${process.env.PF_Q ? '&' + process.env.PF_Q : ''}`); // PF_Q: extra query, e.g. dl=v22
   await p.waitForTimeout(1500);
   const t0 = Date.now(), T = () => (Date.now() - t0) / 1000;
   let shot = 0, moves = 0;
@@ -53,6 +55,8 @@ fs.mkdirSync(OUT, { recursive: true });
     const ov = await p.$('.disc, .bookSheet');
     // v0.24: an open sheet (Factory, help, tasks) is closed the way a player does (outside tap / Esc), not by pressing its first button
     if (ov && await ov.evaluate(e => e.classList.contains('bookSheet'))) { acts.closeSheet = (acts.closeSheet || 0) + 1; await p.keyboard.press('Escape'); await p.waitForTimeout(700); if (await p.$('.bookSheet')) await p.evaluate(() => document.querySelector('.bookSheet')?.remove()); continue; }
+    const pick = await p.$('.choice button');
+    if (pick && !ov) { await p.waitForTimeout(900); acts.choice = (acts.choice || 0) + 1; await pick.click().catch(() => {}); await p.waitForTimeout(700); continue; }
     if (ov) { const go = await ov.$('button.go, button'); if (go) await go.click().catch(() => {}); else await ov.dispatchEvent('pointerdown').catch(() => {}); await p.waitForTimeout(700); continue; }
     const a = await p.evaluate(() => { const s = __pf5.state, C = __pf5.C; return C.nextAction(s); });
     // PF_TIPPROBE=1 (v0.24): on each new guided step, stand still 6.5 s like a reader would, then record whether

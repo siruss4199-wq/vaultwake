@@ -52,8 +52,8 @@ export const PROJECTS = [
     // v0.25 (P1): the rocket goes up in three stages on its lot, each one paying out and a factory upgrade to pick
     stages: [
       { name: 'Launch Pad', needs: [['crate', 5], ['gear', 5], ['power', 4]], coins: 100 },
-      { name: 'Fuel Tower', needs: [['power', 5], ['power', 5], ['toy', 5]], coins: 150 },
-      { name: 'Rocket', needs: [['toy', 6], ['toy', 5], ['gear', 5], ['crate', 5]] }
+      { name: 'Fuel Tower', needs: [['power', 6], ['toy', 6], ['crate', 5]], coins: 150 },
+      { name: 'Rocket', needs: [['toy', 6], ['toy', 6], ['gear', 6], ['crate', 5]] }
     ] }
 ];
 // a Rocket Tower started before v0.25 keeps its old single contract

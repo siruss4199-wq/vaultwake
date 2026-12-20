@@ -66,7 +66,7 @@ test('following the guidance finishes every building to the Rocket Tower, with o
       const f = finish(s, key, 400); s = f.s; steps += f.steps;
     }
     assert.equal(s.built.length, 6, 'seed ' + seed);
-    assert.ok(steps < 600, `seed ${seed}: ${steps} steps`);
+    assert.ok(steps < 700, `seed ${seed}: ${steps} steps`); // v0.25: three Rocket stages by hand (no robot lines in this walk)
   }
 });
 

@@ -442,7 +442,8 @@ test('economy model: robots cut late tapping and the factory still finishes in a
   assert.ok(avg(a, r => r.lateTapShare) <= avg(n, r => r.lateTapShare) + 0.02, 'no more tapping late');
   assert.ok(avg(a, r => r.final.stats.taps) < avg(n, r => r.final.stats.taps), 'robots tap and load for you');
   assert.ok(avg(a, r => r.builds.rocket || 99) <= 36, 'robots cost some time (their parts compete with the buildings), the rocket still comes in about half an hour on average');
-  assert.ok(avg(a, r => (r.robots || []).length) >= 4, 'most robots built in 45 minutes (parts also go into machines now)');
+  // v0.25: the Rocket Tower is three stages of parts; robot lines carry about half of them, and this model runs no lines
+  assert.ok(avg(a, r => (r.robots || []).length) >= 3, 'most robots built in 45 minutes (parts also go into machines and the Rocket stages now)');
   for (const r of a) { assert.ok(r.builds.rocket <= 45, `rocket ${r.builds.rocket}`); assert.ok(r.longestQuiet <= 3); assert.equal(r.stuck, 0); }
 });
 // ---------------------------------------------------------------- v0.9
