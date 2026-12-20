@@ -1142,3 +1142,22 @@ body.reduced .goal .go { animation: none; }
 .taskSheet .trow button.tdo { box-shadow: 0 2px 0 #23702a; }
 /* the building badge: a plain hammer */
 .cell.swant::before { background: var(--mari) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect x='3.5' y='3.5' width='11' height='5' rx='1.2' fill='%2322504b'/%3E%3Crect x='8' y='8' width='3' height='9' rx='1.2' fill='%2322504b'/%3E%3C/svg%3E") center/12px no-repeat; }
+/* v0.25 (P1): connected factory: carts from the Robot Line, the line boost chip, supply orders, Rocket stages */
+.cart { position: absolute; width: 6%; transform: translate(-50%, -80%) scaleX(-1); pointer-events: none; z-index: 5; filter: drop-shadow(0 2px 1px rgba(0,0,0,.25)); }
+.boostChip { position: absolute; transform: translate(-100%, 0); pointer-events: auto; z-index: 19; display: flex; align-items: center; gap: 3px; padding: 3px 7px 3px 4px; border: 0; border-radius: 14px; background: #f6e6c4; color: #3b2508; font: inherit; font-weight: 900; font-size: 11px; box-shadow: 0 2px 0 #b9884c, 0 3px 6px rgba(0,0,0,.22); cursor: pointer; animation: boostIn .4s cubic-bezier(.2,1.6,.4,1); }
+.boostChip > img { width: 20px; height: 20px; object-fit: contain; }
+.boostChip b { color: #2f8a3c; }
+.boostChip span { display: flex; align-items: center; gap: 1px; padding-left: 4px; border-left: 1px solid rgba(59,37,8,.2); }
+.boostChip span img { width: 12px; height: 12px; }
+.boostChip:active { transform: translate(-100%, 2px); box-shadow: 0 1px 0 #b9884c; }
+@keyframes boostIn { from { transform: translate(-100%, -10px) scale(.6); opacity: 0; } }
+.bubble .reward .matMark { width: 18px; height: 18px; margin-left: 3px; object-fit: contain; border-radius: 5px; background: rgba(255,255,255,.55); }
+.bubble .reward .matMark.useful { box-shadow: 0 0 0 2px #4cbf5a; background: #e5f8e2; }
+.stageDone .sub img.coinI { width: 16px; height: 16px; vertical-align: -3px; margin-right: 2px; }
+.stageDone .steps3 { display: flex; gap: 6px; justify-content: center; margin-top: 4px; }
+.stageDone .steps3 i { width: 26px; height: 7px; border-radius: 4px; background: rgba(0,0,0,.15); }
+.stageDone .steps3 i.on { background: #f2a81d; }
+#goal .gname small { font-size: .78em; opacity: .7; font-weight: 800; }
+@media (prefers-reduced-motion: reduce) { .boostChip { animation: none; } }
+.app .boostChip { flex-wrap: nowrap; white-space: nowrap; width: auto; height: auto; min-width: 0; }
+.app .boostChip b, .app .boostChip span { display: flex; align-items: center; margin: 0; font-size: 11px; line-height: 1; }
