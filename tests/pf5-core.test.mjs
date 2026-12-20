@@ -13,7 +13,7 @@ const item = (c, t) => ({ k: 'item', c, t });
 // empty cells (from the bottom right) and delivers them in one go.
 const lastEmpty = s => { for (let i = C.N - 1; i >= 0; i--) if (!s.cells[i]) return i; return -1; };
 const raise = s => { s = structuredClone(s); for (const n of C.contract(s)) if (!n.done) s.cells[lastEmpty(s)] = item(n.c, n.t); const r = C.build(s); assert.ok(r.ok, r.reason); return r; };
-const withBuilt = (ids, coins = 0) => { let s = fresh(); for (const id of ids) { assert.equal(C.nextProject(s).id, id); s = raise(s).state; } s.coins = coins; return s; };
+const withBuilt = (ids, coins = 0) => { let s = fresh(); for (const id of ids) { assert.equal(C.nextProject(s).id, id); do { s = raise(s).state; s.choice = null; } while (!s.built.includes(id)); } s.coins = coins; return s; }; // v0.25: the Rocket Tower takes its three stages
 
 test('opening (v0.14): both producers, a handcrafted set of parts and sealed crates, building from the first second', () => {
   const s = blank();
@@ -225,6 +225,27 @@ test('Warehouse: a third order, iron-bound crates need two nearby merges', () =>
   s = r.state; assert.equal(s.cells[iron].k, 'box'); assert.equal(s.cells[iron].hp, undefined);
   s.cells[far] = item('crate', 2);
   r = C.drop(s, far, n); assert.ok(r.events.some(e => e.type === 'revealed' && e.at === iron));
+});
+
+test('v0.25: the Rocket Tower goes up in three stages, each paying out with an upgrade to pick', () => {
+  let s = withBuilt(['toyshop', 'power', 'robot', 'machine', 'warehouse']);
+  const names = [];
+  for (let st = 0; st < 3; st++) {
+    const p = C.nextProject(s); assert.equal(p.id, 'rocket'); assert.equal(p.stage, st); names.push(p.stageName);
+    s.cells = s.cells.map(x => (x?.k === 'item' || x?.k === 'gift' ? null : x)); s.choice = null;
+    p.needs.forEach(([c, t], k) => { s.cells[k] = item(c, t); });
+    const before = C.rocketProgress(s), r = C.build(s); assert.ok(r.ok); s = r.state;
+    if (st < 2) {
+      const e = r.events.find(e => e.type === 'rocketStage'); assert.ok(e, 'a stage reward'); assert.ok(e.coins > 0); assert.equal(s.choice, 'perk');
+      assert.ok(!s.built.includes('rocket')); assert.ok(s.framed, 'the scaffold stays'); assert.ok(C.rocketProgress(s) > before);
+      assert.ok(C.validate(JSON.stringify(s)), 'a save between stages loads'); assert.equal(C.validate(JSON.stringify(s)).choice, 'perk');
+      assert.ok(C.pickPerk(s, C.perkOffer(s)[0]).ok);
+    } else assert.ok(s.built.includes('rocket'));
+  }
+  assert.deepEqual(names, ['Launch Pad', 'Fuel Tower', 'Rocket']);
+  // a Rocket Tower begun before v0.25 keeps its old two-part contract
+  const old = withBuilt(['toyshop', 'power', 'robot', 'machine', 'warehouse']); old.site = { id: 'rocket', done: [true, false] }; old.framed = true;
+  const v = C.validate(JSON.stringify(old)); assert.ok(v.site.legacy); assert.deepEqual(C.nextProject(v).needs, C.LEGACY_ROCKET);
 });
 
 test('Rocket Tower finishes the six buildings: gifts land, rocket launches follow (v0.17)', () => {

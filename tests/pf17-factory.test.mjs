@@ -20,15 +20,16 @@ test('lines need the Robot Line; a staffed line fills Storage, not the board, at
   const fresh = C.createState({ seed: 1 });
   assert.ok(fresh.lines && fresh.store); assert.equal(C.tick(fresh, 60).ok, false, 'no lines before the Robot Line');
   const s = factory(); s.lines.gear.target = 2;
+  s.haulT = -1e9; // (v0.25: the carts are tested on their own below)
   const r = C.tick(s, 80); // 1 robot, speed 1: one starter part per 8 s -> 10 units -> five Bolts
   assert.ok(r.ok); assert.equal(r.state.store.gear2, 5); assert.equal(board(r.state), board(s), 'the board is untouched');
   assert.ok(r.events.some(e => e.type === 'lineMade'));
   assert.equal(r.state.stats.lineUnits, 10); assert.equal(Math.round(r.state.robots[0].made), 10, 'the robot is credited');
   // Storage caps production: the line waits, nothing is lost or piled up
-  const full = C.tick(s, 3600).state;
+  const full = C.tick({ ...s, lineOut: 'store', haulT: -1e9 }, 3600).state;
   assert.equal(C.storeCount(full, 'gear'), C.storeCap(full)); assert.equal(full.lines.gear.wait, 'full');
   // the same robot on a faster line makes more
-  const fast = factory(); fast.lines.gear.lv = 2; fast.lines.gear.target = 2;
+  const fast = factory(); fast.lines.gear.lv = 2; fast.lines.gear.target = 2; fast.haulT = -1e9;
   assert.ok(C.tick(fast, 80).state.store.gear2 > 5);
 });
 
@@ -41,7 +42,7 @@ test('robots join lines when the Robot Line opens; jobs, levels and upgrades fol
   assert.equal(C.setJob(s, 'pup', 'ship').reason, 'locked', 'dispatch needs the Machine Shop');
   assert.ok(C.setJob(s, 'pup', 'toy').ok); assert.ok(C.setJob(s, 'pup', null).ok);
   assert.equal(C.setTarget(s, 'gear', 4).reason, 'locked', 'level 3 at most in the semi-automated stage');
-  assert.equal(C.setTarget(s, 'gear', 'auto').reason, 'locked', 'Auto comes with the Machine Shop');
+  assert.ok(C.setTarget(s, 'gear', 'auto').ok, 'v0.25: Auto comes with the Robot Line');
   assert.ok(C.setTarget(s, 'gear', 3).ok);
   s.coins = 1000;
   const u = C.upgradeLine(s, 'gear'); assert.ok(u.ok); assert.equal(u.state.coins, 1000 - C.LINE_COST[2]); assert.equal(u.state.lines.gear.lv, 2);
@@ -64,7 +65,9 @@ test('Auto makes what the plan needs (capped, toys and their inputs in step) and
   s.lines.gear.target = 'auto'; s.lines.crate.target = 'auto'; s.lines.toy.target = 'auto'; s.orders = [];
   // the Warehouse wants toy5, crate5, power5, gear5: cap 4 before the Warehouse
   assert.equal(C.lineTarget(s, 'toy'), 4);
-  assert.equal(C.lineTarget(s, 'gear'), 3, 'metal for the toy line first: its press level (toy 4, powered)');
+  assert.equal(C.lineTarget(s, 'gear'), 4, 'v0.25: no robot on the Toy line: metal for the player\'s press (toy 5, powered)');
+  const tl = { ...s, robots: [...s.robots, { id: 'sorter', g: 0, job: 'toy' }] };
+  assert.equal(C.lineTarget(tl, 'gear'), 3, 'a staffed Toy line: metal for its press level (toy 4, powered)');
   const noToy = { ...s, site: { id: 'warehouse', done: [true, false, false, false] } };
   assert.equal(C.lineTarget(noToy, 'gear'), 4); assert.equal(C.lineTarget(noToy, 'crate'), 4);
   // nothing to do: an Auto line rests instead of filling Storage with spares
@@ -117,9 +120,10 @@ test('spare parts go to Storage by hand; golden parts and a full line stay on th
 
 test('after the Rocket Tower: launches grow, pay coins and a factory upgrade to pick', () => {
   const s = factory({ built: ['toyshop', 'power', 'robot', 'machine', 'warehouse', 'rocket'] });
-  const p1 = C.nextProject(s); assert.equal(p1.id, 'launch1'); assert.equal(p1.needs.length, 3); assert.ok(p1.needs.every(([, t]) => t === 6));
-  const later = C.launchProject({ ...s, launches: 9 }); assert.ok(later.needs.length > 3 && later.needs.some(([, t]) => t === 7), 'later launches take more, and level 7 parts');
-  s.store = Object.fromEntries(p1.needs.map(([c, t]) => [c + t, 1]));
+  const p1 = C.nextProject(s); assert.equal(p1.id, 'launch1'); assert.equal(p1.needs.length, 4); assert.equal(p1.needs.filter(([, t]) => t === 7).length, 1, 'v0.25: every launch wants a level 7 part (a player merge)');
+  const later = C.launchProject({ ...s, launches: 9 }); assert.ok(later.needs.length > 4 && later.needs.filter(([, t]) => t === 7).length > 1, 'later launches take more, and more level 7 parts');
+  s.store = Object.fromEntries(p1.needs.filter(([, t]) => t < 7).map(([c, t]) => [c + t, 1]));
+  p1.needs.filter(([, t]) => t === 7).forEach(([c, t], k) => { s.cells[50 + k] = { k: 'item', c, t }; });
   const r = C.build(s); assert.ok(r.ok);
   const b = r.events.find(e => e.type === 'built'); assert.equal(b.launch, 1); assert.equal(r.state.coins, s.coins + C.launchReward(1));
   assert.equal(r.state.choice, 'perk'); assert.equal(C.nextProject(r.state).id, 'launch2');
