@@ -2,7 +2,7 @@
 
 **Чухал:** хүн тоглож үзээгүй. Бүх тоо **СИМУЛЯЦИ** (бодит core, 4 стратеги × 20 seed × 60 мин). Энэ нь тоглогч илүү удаан тоглох, буцаж ирэхийн нотолгоо **биш**.
 
-**Хаана:** салбар `pf-depth-p1`; preview `https://pf-depth-p1-pocket-foundry-test.siruss4199.workers.dev/v5/` (0.25.0-p1). v0.24 playtest-ийн суурь хэвээр: `pf-rebuild` ба `v0-19-rebuild` preview (0.24.0). Live 0.18.0. CrazyGames-д илгээгээгүй.
+**Хаана:** салбар `pf-depth-p1`; preview `https://pf-depth-p1-pocket-foundry-test.siruss4199.workers.dev/` (0.25.0-p1). v0.24 playtest-ийн суурь хэвээр: `pf-rebuild` ба `v0-19-rebuild` preview (0.24.0). Live 0.18.0. CrazyGames-д илгээгээгүй.
 
 **Өөрчлөлт:**
 - Robot Line-ийн дараа шугамууд Auto: эхлээд барилга, дараа нь Workbench, дараа нь материал/тусгай захиалгад хэрэгтэй хэсгийг хийнэ.
