@@ -88,6 +88,8 @@ Verified: an end-to-end Playwright run of `playtest.html` (start, play, Esc, sav
 | **Real Safari (macOS) / iOS Safari** | **NOT TESTED**: no Apple device in this environment | WebKitGTK is close but not the same (different compositor, touch, audio unlock, memory). Test on a real iPhone during the human playtest. |
 | Android Chrome (real device) | NOT TESTED (emulated only) | |
 
+The facilitator page `playtest.html` was also checked in Firefox 162 and WebKitGTK 2.52 (`tests/pf24-playtest-compat.py`). Both pass: start a new player, the game loads at 907×510 in the desktop layout, and the session file exports.
+
 Minor: at 907×510 the tip text can end in "…" when long (e.g. "…taps left in th…"). It is cosmetic; the step's target glows on the board.
 
 ## 7. Prioritized commercial risks
