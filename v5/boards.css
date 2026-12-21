@@ -201,3 +201,5 @@ html[data-cx=a] .cell.gen .hop, html[data-cx=d] .cell.gen .hop { display: none; 
 .site .sneeds i.on { box-shadow: 0 0 0 1.5px #45b649; background: #effde6; } .site .sneeds i.on img, .site .sneeds i.ready img { filter: none; }
 .site .sneeds i.ready { box-shadow: 0 0 0 2px #21c25a, 0 0 6px rgba(33,194,90,.8); }
 body.reduced .making .mbot { animation: none; }
+/* the street layer also uses .lot (pointer-events: none); the board tile must stay tappable and a drop target */
+.cell.lot { pointer-events: auto; position: relative; inset: auto; }

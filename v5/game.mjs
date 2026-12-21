@@ -1365,6 +1365,8 @@ async function doBuild() {
 // v0.26: one part dragged onto the building site tile goes in
 async function lotDrop(from, to) {
   if (haulP) await haulP;
+  // a quick second drop waits for the first part's animation instead of bouncing back
+  for (let k = 0; building && k < 60; k++) await new Promise(res => setTimeout(res, 50));
   const p = C.nextProject(state); if (!p || building) { renderCell(from); return; }
   const r = C.deliverLot(state, from); if (!r.ok) { sfx('error'); shake(to); renderCell(from); return; }
   building = true; unlockAudio(); clearHint();

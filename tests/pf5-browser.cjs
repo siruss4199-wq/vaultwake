@@ -252,12 +252,12 @@ async function play(browser, name, opts, mode, url) {
 (async () => {
   const browser = await chromium.launch();
   try {
-    const url = `${BASE}/v5/index.html?debug&swapAfter=2&seed=7&reset`;
+    const url = `${BASE}/v5/index.html?debug&cx=0&swapAfter=2&seed=7&reset`;
     await play(browser, 'iphone13-touch', devices['iPhone 13'], 'tap', url.replace('debug', 'debug&playtest')); console.log('ok iPhone 13 touch (tap-tap merge, playtest export)');
     await play(browser, 'se320-touch', { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true }, 'tap', url); console.log('ok 320x568 touch');
     await play(browser, 'desktop-mouse', { viewport: { width: 1280, height: 800 } }, 'drag', url); console.log('ok desktop mouse drag');
     const file = resolve('dist/Pocket_Foundry_ToyFactory.html');
-    if (fs.existsSync(file)) { await play(browser, 'offline', { ...devices['Pixel 7'], offline: true }, 'tap', pathToFileURL(file).href + '?debug&swapAfter=2&seed=7&reset'); console.log('ok offline single file'); }
+    if (fs.existsSync(file)) { await play(browser, 'offline', { ...devices['Pixel 7'], offline: true }, 'tap', pathToFileURL(file).href + '?debug&cx=0&swapAfter=2&seed=7&reset'); console.log('ok offline single file'); }
     else console.log('offline build missing, skipped');
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

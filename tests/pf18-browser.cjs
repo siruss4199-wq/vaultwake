@@ -10,7 +10,7 @@ const BASE = process.env.PF_BASE || 'http://127.0.0.1:8080', OUT = process.argv[
 async function run(b, TAG, dev) {
   const ctx = await b.newContext({ ...dev, deviceScaleFactor: 2 }); const p = await ctx.newPage();
   const errors = []; p.on('pageerror', e => errors.push(e.message));
-  const url = `${BASE}${process.env.PF_PATH || '/v5/index.html'}?debug&nointro`;
+  const url = `${BASE}${process.env.PF_PATH || '/v5/index.html'}?debug&cx=0&nointro`;
   const shot = async n => { await p.waitForTimeout(300); if (OUT) await p.screenshot({ path: path.join(OUT, `v18-${TAG}-${n}.png`) }); };
   const loadScenario = async name => {
     await p.goto(url + '&reset'); await p.waitForSelector('.cell .pc');
