@@ -178,3 +178,21 @@ P1-тэй харьцуулахдаа `p1-fresh-5min-iphone.mp4`-ийг ашиг�
 - Unit 99/99.
 - Browser: pf22, pf22-realsdk, pf5, pf17, pf18 (P1 `cx=0`), pf26 (анхдагч B, D `cx=d`).
 - Firefox, WebKit compat нь 0.26.0 дээр тэнцсэн. B-ийн өөрчлөлт зөвхөн UI/CSS тул 0.26.1 дээр дахин ажиллуулаагүй.
+
+## 9. Хөлдөөсөн playtest нэр дэвшигч: v0.26.1
+
+- **Хөлдөөсөн:** B анхдагч. Самбарын тэмдэг багасгаагүй, шинэ өөрчлөлт хийгээгүй. Таны тоглолтын санал ирэх хүртэл хөгжүүлэлт зогссон.
+- **Deploy хийсэн commit:** `2acca02`. Хөлдөөсөн салбар: `pf-v0.26.1-baseline`. Хаяг: `https://pf-clarity-pocket-foundry-test.siruss4199.workers.dev/` (`version.json`: 0.26.1-clarity-b, commit 2acca02).
+- **Firefox ба WebKit-ийг deploy хийсэн build дээр шууд шалгасан.** Анхдагч B, `?cx=d`, `?cx=0` тус бүр 3 хэмжээгээр: 907×510, 1280×720, босоо (Firefox 500×900, WebKit 447×844). Бүгд тэнцсэн:
+  - хувилбар ба version зөв;
+  - layout, scrollbar байхгүй;
+  - хулганаар чирж нэгтгэх, машин дарах;
+  - алдаа 0.
+- **CrazyGames build** preview дээр байхгүй тул нэг commit-ийн локал build дээр шалгасан: Firefox, WebKit хоёуланд gameplayStart ×1, data ok.
+- Тестийн скриптэд (`tests/pf24-compat.py`) deploy хаяг шалгах сонголт нэмсэн (`PF_WEB_PATH`, `PF_CG_PATH=skip`, `PF_Q`, `PF_EXPECT`). Тоглоомын код өөрчлөгдөөгүй.
+- **Бүх хувилбар хадгалагдсан:**
+  - P1 (`pf-depth-p1` 0.25.0-p1);
+  - v0.24 (`v0-19-rebuild` 0.24.0);
+  - live 0.18.0;
+  - preview дотор A, C, D, P1 (`?cx=`).
+- CrazyGames-д нийтлээгүй.
