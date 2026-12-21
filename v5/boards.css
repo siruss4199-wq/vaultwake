@@ -165,3 +165,39 @@ html[data-board=bench] .cell.can::before { content: ""; position: absolute; inse
 body.reduced .pc.land { animation: none; }
 .app.tiny .guide { height: 40px; padding: 4px 8px; }
 .app.tiny .coach { min-height: 32px; max-height: 32px; }
+/* v0.26 (cx c/d): the building site tile: a lot with the building on it and the parts it takes */
+html[data-board] .cell.lot { border-radius: 22%; overflow: visible; z-index: 2;
+  background: repeating-linear-gradient(135deg, #f7d36b 0 7px, #f2c14e 7px 14px); box-shadow: inset 0 0 0 2px #c98a1c, 0 1px 2px rgba(60,40,20,.3); }
+html[data-board] .cell.lot .pc { z-index: 2; inset: 2% 6% 22%; width: 88%; height: 76%; filter: drop-shadow(0 2px 2px rgba(60,40,20,.35)); }
+html[data-board] .cell.lot::before { content: ''; position: absolute; inset: -3px; border-radius: 26%; z-index: 1; pointer-events: none;
+  background: conic-gradient(#21c25a calc(var(--p, 0) * 1%), transparent 0); -webkit-mask: radial-gradient(closest-side, transparent 88%, #000 90%); mask: radial-gradient(closest-side, transparent 88%, #000 90%); }
+html[data-board] .cell.lot .slots { bottom: -7px; }
+html[data-board] .cell.lot .slots i { box-shadow: 0 0 0 1.5px #c98a1c, 0 1px 2px rgba(0,0,0,.2); }
+html[data-board] .cell.lot .slots.n4 i { width: calc(var(--cell) * .27); height: calc(var(--cell) * .27); }
+html[data-board] .slots i.ready { box-shadow: 0 0 0 2px #21c25a, 0 0 6px 1px rgba(33,194,90,.7); } html[data-board] .slots i.ready img { filter: none; }
+html[data-board] .slots i.stored { box-shadow: 0 0 0 2px #39c6e8; } html[data-board] .slots i.stored img { filter: grayscale(.3) opacity(.8); }
+html[data-board] .cell.lot.canTake { animation: lotGlow 1.6s ease-in-out infinite; }
+@keyframes lotGlow { 50% { box-shadow: inset 0 0 0 2px #c98a1c, 0 0 0 3px #7be08a, 0 0 14px 3px rgba(123,224,138,.8); } }
+html[data-board] .cell.lot.can { box-shadow: inset 0 0 0 2px #c98a1c, 0 0 0 3px #21c25a, 0 0 18px 4px rgba(33,194,90,.9); }
+body.reduced .cell.lot.canTake { animation: none; }
+/* the board tile is the site: the street keeps the building, not a second sign */
+html[data-cx=c] .site, html[data-cx=d] .site { display: none !important; }
+/* cx a/d: machines never run dry: no pips, no refill price */
+html[data-cx=a] .cell.gen .hop, html[data-cx=d] .cell.gen .hop { display: none; }
+/* v0.26 (cx b/d): visible links */
+.cell.spath::after { content: ''; position: absolute; left: 3px; top: 3px; width: 8px; height: 8px; border-radius: 50%; z-index: 4; pointer-events: none; background: var(--mari, #f2b730); box-shadow: 0 0 0 1.5px #fff, 0 1px 2px rgba(0,0,0,.3); }
+.cell .goalTag { position: absolute; right: -5px; top: -7px; width: calc(var(--cell) * .42); height: calc(var(--cell) * .42); z-index: 5; pointer-events: none; border-radius: 50%; background: #fff6dc; box-shadow: 0 0 0 2px var(--mari, #f2b730), 0 1px 3px rgba(0,0,0,.3); display: grid; place-items: center; }
+.cell .goalTag img { width: 86%; height: 86%; object-fit: contain; }
+#goal .unl { display: inline-flex; align-items: center; gap: 2px; margin-left: 6px; padding: 1px 6px 1px 4px; border-radius: 10px; background: rgba(242,183,48,.18); vertical-align: middle; }
+#goal .unl s { text-decoration: none; color: #b07a10; font-weight: 900; font-size: 12px; }
+#goal .unl img { width: 20px; height: 20px; object-fit: contain; }
+.making { position: absolute; transform: translate(-50%, -100%); z-index: 6; pointer-events: none; display: flex; align-items: center; gap: 2px; padding: 2px 7px 2px 3px; border-radius: 12px; background: rgba(255,255,255,.94); box-shadow: 0 2px 4px rgba(0,0,0,.2); font-weight: 900; font-size: 10px; color: #22504b; white-space: nowrap; }
+.making img { width: 20px; height: 20px; object-fit: contain; }
+.making .mbot { width: 22px; height: 22px; animation: mbot 1.2s ease-in-out infinite; }
+@keyframes mbot { 50% { transform: translateY(-2px) rotate(-6deg); } }
+.site .sneeds { display: flex; gap: 2px; justify-content: center; }
+.site .sneeds i { width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px #d9b98c; display: grid; place-items: center; }
+.site .sneeds i img { width: 120%; height: 120%; filter: grayscale(1) opacity(.45); }
+.site .sneeds i.on { box-shadow: 0 0 0 1.5px #45b649; background: #effde6; } .site .sneeds i.on img, .site .sneeds i.ready img { filter: none; }
+.site .sneeds i.ready { box-shadow: 0 0 0 2px #21c25a, 0 0 6px rgba(33,194,90,.8); }
+body.reduced .making .mbot { animation: none; }

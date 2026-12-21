@@ -83,7 +83,7 @@ export const LESSONS = [
     done: s => st(s, 'supplied') > 0,
     focus: s => ({ from: C.siteCells(s)[0][1], pin: true }),
     demo: (s, f) => [item(s.cells[f.from]), '→', C.projectIcon(C.nextProject(s))],
-    text: s => ({ do: 'Tap the pin to deliver it', why: 'Every building is made from parts you craft', get: C.nextProject(s).name }),
+    text: s => ({ do: C.onLot(s) ? 'Drag it onto the building site' : 'Tap the pin to deliver it', why: 'Every building is made from parts you craft', get: C.nextProject(s).name }),
     ok: s => { const left = C.contract(s).filter(n => !n.done).length; return s.site && left ? `Delivered! ${left} more part${left > 1 ? 's' : ''}: see the top bar` : 'Built! Each building changes the factory'; }
   },
   {
@@ -319,6 +319,7 @@ export function pick(s, ui = {}, hold = {}) {
   if (!s.tut || s.tut.off) return null;
   for (const l of LESSONS) {
     if (learned(s, l) || hold[l.id]) continue;
+    if (C.lean(s) && l.kind === 'info') continue; // v0.26: the world shows it; no explanation card
     let ok = false; try { ok = !!l.when(s, ui); } catch { ok = false; }
     if (!ok) continue;
     const c = card(s, l.id, ui);

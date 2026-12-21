@@ -18,7 +18,8 @@ export const OLD_SAVE_KEYS = ['pocket-foundry-v8', 'pocket-foundry-v7']; // olde
 // First-robot experiment: 'start' = the Workbench is on the board from the first
 // second (the Pup's silhouette is the long goal), 'early' = it arrives with the
 // Toy Workshop (building 1, v0.13), 'late' = with the Robot Line (building 3, v0.8).
-export const FIRST_BOT = ['start', 'early', 'late'];
+export const FIRST_BOT = ['start', 'early', 'mid', 'late'];
+const BENCH_FROM = { start: null, early: 'toyshop', mid: 'power', late: 'robot' };
 // Deeper-engagement experiments (one per save, ?exp=...):
 //   assembly: a Workbench turns high-level parts into collectible robots, each with a perk (default)
 //   tools:    interactive board items (Wild Wrench, Surprise Capsule) instead of some gift crates
@@ -59,6 +60,11 @@ export const PROJECTS = [
 // a Rocket Tower started before v0.25 keeps its old single contract
 export const LEGACY_ROCKET = [['toy', 7], ['power', 6]];
 export const itemName = (c, t) => CHAINS[c].names[t - 1];
+// v0.26 comprehension prototypes (s.cx): 'a' fewer systems, 'b' visible links (UI only), 'c' the building
+// site as a tile on the board, 'd' the combined candidate. Saves without cx play as before.
+export const CX = ['a', 'b', 'c', 'd'];
+export const lean = s => s?.cx === 'a' || s?.cx === 'd'; // machines never run dry, no gift crates, no golden parts, no arm
+export const onLot = s => s?.cx === 'c' || s?.cx === 'd'; // the building site is a tile on the board
 // Orders never ask for the top tiers (32+ starter parts of work) and never for more
 // than one level above the best part of that line you have ever made.
 export const ORDER_MAX = 5; // level 6+ parts are robot and collection goals, not truck orders
@@ -231,7 +237,7 @@ function parse(tok) {
 }
 
 const START_BENCH = 4 * COLS + 6; // right edge, middle row: in view, out of the opening pairs' way
-export function createState({ spawnMode = 'pair', seed = 12345, exp = 'assembly', firstBot = 'early' } = {}) {
+export function createState({ spawnMode = 'pair', seed = 12345, exp = 'assembly', firstBot = 'early', cx = null } = {}) {
   const s = {
     v: 4, exp: EXPS.includes(exp) ? exp : 'assembly', firstBot: FIRST_BOT.includes(firstBot) ? firstBot : 'early', robots: [], bp: 0, focus: null, choice: null, cells: LAYOUT.flat().map(parse), coins: START_COINS, debt: 0, xp: 0, level: 1, seen: {}, gold: {}, built: [], framed: false, powered: false, robot: false,
     spawnMode: 'pair', orders: [], orderSeq: 0, seed, lines: newLines(), store: {}, perks: {}, launches: 0,
@@ -244,6 +250,10 @@ export function createState({ spawnMode = 'pair', seed = 12345, exp = 'assembly'
   s.van = false;
   s.orders = [mkOrder(s, 'truck', [['gear', 2]], 12, 3)];
   s.tut = newTut();
+  if (CX.includes(cx)) s.cx = cx;
+  if (lean(s)) s.firstBot = 'mid'; // the robot Workbench arrives with the Power Station (toys and trucks come first)
+  if (lean(s)) { s.cells = s.cells.map(x => (x?.k === 'box' ? null : x)); s.orders = []; }
+  ensureLot(s);
   return s;
 }
 // v0.15: tutorial progress lives in the save, so a new factory starts every lesson
@@ -265,7 +275,13 @@ export function matFor(s, orderUnits) {
 function mkOrder(s, slot, needs, reward, xp) { return { id: ++s.orderSeq, slot, needs: needs.map(([c, t]) => ({ c, t })), reward, xp }; }
 function rand(s) { s.seed = (s.seed * 16807) % 2147483647; return s.seed / 2147483647; }
 export const slotsFor = s => s.built.includes('warehouse') ? ['truck', 'van', 'pickup'] : s.van === false ? ['truck'] : ['truck', 'van'];
+// v0.26 (lean): what each building brings, without the mechanics the lean game leaves out
+const LEAN_DOES = { toyshop: 'A Toy Press, and trucks that buy what you make', power: 'A Charger, a powered press, and a Workbench to build robots', robot: 'Lines: your robots make parts for you', machine: 'Machines grow to level 4', warehouse: 'A third truck' };
 export function nextProject(s) {
+  if (lean(s)) { const p = nextProjectAny(s); return p && LEAN_DOES[p.id] ? { ...p, does: LEAN_DOES[p.id] } : p; }
+  return nextProjectAny(s);
+}
+function nextProjectAny(s) {
   const p = PROJECTS[s.built.length];
   if (!p) return s.built.includes('rocket') && s.lines ? launchProject(s) : null;
   if (!p.stages) return p;
@@ -311,7 +327,7 @@ const ok = (state, events = []) => { ensureFixtures(state, events); ensureOrder(
 function ensureFixtures(s, ev) {
   if (!Array.isArray(s.cells) || !Array.isArray(s.built)) return;
   if (s.built.includes('toyshop') && !s.cells.some(x => x?.k === 'mach')) { const at = nearestEmpty(s, 31); if (at >= 0) { s.cells[at] = { k: 'mach', m: 'press', load: { gear: 0, crate: 0 } }; ev.push({ type: 'placed', at, x: s.cells[at], late: true }); } }
-  const benchFrom = s.firstBot === 'late' ? 'robot' : s.firstBot === 'start' ? null : 'toyshop';
+  const benchFrom = BENCH_FROM[s.firstBot] === undefined ? 'toyshop' : BENCH_FROM[s.firstBot];
   if (s.exp === 'assembly' && benchFrom && s.built.includes(benchFrom) && !s.cells.some(x => x?.k === 'bench')) { const at = nearestEmpty(s, 31); if (at >= 0) { s.cells[at] = { k: 'bench', load: blueprint(s).needs.map(() => null) }; ev.push({ type: 'benchArrived', at, late: true }); } }
 }
 const fail = (state, reason) => ({ ok: false, state, events: [], reason });
@@ -319,7 +335,7 @@ export const rc = i => [Math.floor(i / COLS), i % COLS];
 export const neighbours = i => { const [r, c] = rc(i); return [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]].filter(([y, x]) => y >= 0 && y < ROWS && x >= 0 && x < COLS).map(([y, x]) => y * COLS + x); };
 export const canMerge = (a, b) => !!a && !!b && a.k === 'item' && b.k === 'item' && a.c === b.c && a.t === b.t && a.t < MAX_TIER;
 const sealed = x => x?.k === 'box' || x?.k === 'gift';
-const fixed = x => x?.k === 'bench';
+const fixed = x => x?.k === 'bench' || x?.k === 'lot';
 
 // First sight of an item pays a little; every fourth discovery from the 8th drops a gift.
 // Golden items are tracked separately (a second, rarer collection).
@@ -331,12 +347,12 @@ function see(s, ev, c, t, at, g) {
   s.seen[c + t] = true; const coins = 0; // coins only come from selling
   ev.push({ type: 'discovered', c, t, at, coins });
   const n = Object.keys(s.seen).length;
-  if (n >= 8 && n % 4 === 0) { const gi = nearestEmpty(s, 31); if (gi >= 0) { const gc = pickChain(s); const gt = Math.min(5, 2 + Math.floor(n / 10)); s.cells[gi] = { k: 'gift', c: gc, t: gt }; s.stats.milestones++; ev.push({ type: 'gift', at: gi, c: gc, t: gt, why: 'collection', count: n }); } }
+  if (n >= 8 && n % 4 === 0 && !lean(s)) { const gi = nearestEmpty(s, 31); if (gi >= 0) { const gc = pickChain(s); const gt = Math.min(5, 2 + Math.floor(n / 10)); s.cells[gi] = { k: 'gift', c: gc, t: gt }; s.stats.milestones++; ev.push({ type: 'gift', at: gi, c: gc, t: gt, why: 'collection', count: n }); } }
 }
 const pickChain = s => { const ch = available(s); return ch[Math.floor(rand(s) * ch.length)]; };
 // A rare golden part: same merges, pays double on delivery, shimmers.
 const GOLD_P = { spawn: 0.008, press: 0.025, gift: 0.1, reveal: 0.04 };
-const rollGold = (s, k) => rand(s) < GOLD_P[k] * (hasBot(s, 'lucky') ? 2 : 1);
+const rollGold = (s, k) => !lean(s) && rand(s) < GOLD_P[k] * (hasBot(s, 'lucky') ? 2 : 1);
 // Merge b into a cell; nearby mystery boxes open, iron-bound ones crack first.
 function mergeInto(s, ev, from, to, robot = false) {
   const a = s.cells[from], b = s.cells[to], t = a.t + 1, g = !!(a.g || b.g);
@@ -362,7 +378,8 @@ function openAround(s, ev, to) {
 export function drop(state, from, to) {
   if (from === to) return fail(state, 'same');
   const a = state.cells[from], b = state.cells[to];
-  if (!a || sealed(a) || fixed(a)) return fail(state, 'empty');
+  if (b?.k === 'lot') return lotSlot(state, a) >= 0 ? deliverLot(state, from) : fail(state, 'wrong_lot');
+  if (!a || sealed(a) || fixed(a) || a.k === 'lot') return fail(state, 'empty');
   if (sealed(b)) return fail(state, 'boxed');
   if (b?.k === 'mach' && a.k === 'item') return feed(state, from, to);
   if (b?.k === 'gen' && a.k === 'item') return a.c === 'power' && GENS[b.g] !== 'power' ? fuel(state, from, to) : invest(state, from, to);
@@ -455,7 +472,7 @@ function produce(s, ev, at, by) {
   const g = s.cells[at], c = GENS[g.g], t = outTier(g), pup = by === 'pup';
   // the Pup winds a machine with its own spring: a pair that does not come out of the batch
   let want = pup ? 2 : g.h > 0 ? g.h : perPull(g);
-  if (!pup && !(g.h > 0)) g.n--;
+  if (!pup && !(g.h > 0) && !lean(s)) g.n--;
   const placed = [];
   for (let k = 0; want > 0; k++) {
     const to = nearestEmpty(s, at); if (to < 0) break;
@@ -466,7 +483,7 @@ function produce(s, ev, at, by) {
   }
   if (pup) want = 0; else if (want > 0) g.h = want; else delete g.h;
   // trades: the last pull of a batch brings a bonus (Tool Forge: a Wild Wrench, Crate Packer: a sealed crate)
-  if (!pup && g.lv >= 4 && g.n === 0 && !(g.h > 0)) {
+  if (!pup && !lean(s) && g.lv >= 4 && g.n === 0 && !(g.h > 0)) {
     const to = nearestEmpty(s, at);
     if (to >= 0 && g.g === 'toolbox') { s.cells[to] = { k: 'tool', tool: 'wrench' }; s.stats.tools++; ev.push({ type: 'tool', at: to, tool: 'wrench', why: 'forge', from: at }); }
     if (to >= 0 && g.g === 'lumber') { const ch = parts(s), bc = ch[Math.floor(rand(s) * ch.length)]; s.cells[to] = B(bc, 4); s.stats.packed = (s.stats.packed || 0) + 1; ev.push({ type: 'packed', at: to, from: at, c: bc, t: 4 }); }
@@ -565,7 +582,7 @@ function sell(s, ev, o, { cells, keys }) {
   if (o.special) {
     // a special order also leaves a gift crate behind
     s.stats.specials++; const at = nearestEmpty(s, 31);
-    if (at >= 0) { const t = Math.min(5, (o.gift || 3) - 1); const c = pickChain(s); s.cells[at] = { k: 'gift', c, t }; ev.push({ type: 'gift', at, c, t, why: 'special' }); }
+    if (at >= 0 && !lean(s)) { const t = Math.min(5, (o.gift || 3) - 1); const c = pickChain(s); s.cells[at] = { k: 'gift', c, t }; ev.push({ type: 'gift', at, c, t, why: 'special' }); }
   }
   gainXp(s, ev, o.xp);
   s.orders = s.orders.filter(x => x.id !== o.id);
@@ -583,6 +600,13 @@ function gainXp(s, ev, xp) {
   while (s.level < LEVEL_XP.length && s.xp >= LEVEL_XP[s.level]) {
     s.level++; ev.push({ type: 'levelUp', level: s.level });
     // every level-up drops a gift crate (tools experiment: an interactive tool instead, every other level)
+    if (lean(s)) {
+      // v0.26 (lean): a level-up brings a part toward the building (on the board, no crate to open)
+      const w = planWants(s).find(n => !n.done) || (PROJECTS[s.built.length + 1]?.needs || []).map(([c, t]) => ({ c, t }))[0], at = nearestEmpty(s, LOT_AT); if (!w || at < 0) continue;
+      const t = Math.max(1, Math.min(w.t - 1, 1 + Math.floor(s.level / 3)));
+      s.cells[at] = I(w.c, t); see(s, ev, w.c, t, at, false); ev.push({ type: 'levelPart', at, c: w.c, t, for: w.c + w.t });
+      continue;
+    }
     const at = nearestEmpty(s, 31); if (at < 0) continue;
     if (s.exp === 'tools' && s.level % 2 === 0) { const tool = s.level % 4 === 0 ? 'capsule' : 'wrench'; s.cells[at] = { k: 'tool', tool }; s.stats.tools++; ev.push({ type: 'tool', at, tool, why: 'level' }); continue; }
     const c = pickChain(s); const t = Math.min(4, 1 + Math.floor(s.level / 4));
@@ -673,7 +697,7 @@ export function nextOrder(s, slot) {
   const units = needs.reduce((n, [c, t]) => n + value(t) * (c === 'toy' ? 2 : 1), 0);
   const o = mkOrder(s, slot, needs, payFor(needs), Math.max(2, Math.round(units * 1.1)));
   // v0.25 (P1): from the Power Station, about a third of the trucks pay partly in a building part
-  if (s.built.includes('power') && rand(s) < MAT_P) { const m = matFor(s, units); if (m) { o.mat = m; o.reward = Math.max(4, Math.round(o.reward * MAT_PAY)); } }
+  if ((lean(s) ? s.built.includes('toyshop') : s.built.includes('power')) && rand(s) < (lean(s) ? 0.5 : MAT_P)) { const m = matFor(s, units); if (m) { o.mat = m; o.reward = Math.max(4, Math.round(o.reward * MAT_PAY)); } }
   return o;
 }
 
@@ -686,6 +710,33 @@ export function build(state) {
   if (!take.length && !fromStore.length) return fail(state, 'parts');
   const s = clone(state), ev = [];
   supplySite(s, ev, p, take, fromStore, state);
+  ensureLot(s, ev);
+  return ok(s, ev);
+}
+// v0.26 (cx c/d): the building site is a tile on the board, in the top row by the street. It shows the
+// building and the parts it takes; a part dragged onto it goes in (the same as a delivery from the street).
+export const LOT_AT = 3;
+export const lotAt = s => s.cells.findIndex(x => x?.k === 'lot');
+export function ensureLot(s, ev = []) {
+  if (!onLot(s)) return s;
+  const i = lotAt(s), p = nextProject(s);
+  if (!p && i >= 0) { s.cells[i] = null; return s; }
+  if (p && i < 0) {
+    let at = s.cells[LOT_AT] ? -1 : LOT_AT;
+    if (at < 0 && s.cells[LOT_AT]?.k === 'item') { const to = nearestEmpty(s, LOT_AT); if (to >= 0) { s.cells[to] = s.cells[LOT_AT]; s.cells[LOT_AT] = null; ev.push({ type: 'moved', from: LOT_AT, to }); at = LOT_AT; } }
+    if (at < 0) at = nearestEmpty(s, LOT_AT);
+    if (at >= 0) { s.cells[at] = { k: 'lot' }; ev.push({ type: 'lotPlaced', at }); }
+  }
+  return s;
+}
+// which open site part a board part fills (-1: none)
+export const lotSlot = (s, x) => (x?.k === 'item' ? contract(s).findIndex(n => !n.done && n.c === x.c && n.t === x.t) : -1);
+export function deliverLot(state, from) {
+  const p = nextProject(state); if (!p) return fail(state, 'done');
+  const k = lotSlot(state, state.cells[from]); if (k < 0) return fail(state, 'wrong_part');
+  const s = clone(state), ev = [];
+  supplySite(s, ev, p, [[k, from]], [], state);
+  ensureLot(s, ev);
   return ok(s, ev);
 }
 // put parts into the site (from the board and/or Storage): the frame, the gift, the finish
@@ -705,8 +756,8 @@ function supplySite(s, ev, p, take, fromStore, state, by) {
       const at = s.cells[SAWMILL_AT] ? nearestEmpty(s, SAWMILL_AT) : SAWMILL_AT; s.cells[at] = G('lumber'); ev.push({ type: 'placed', at, x: s.cells[at], why: 'sawmill' });
     }
     // the workshop frame brings the delivery van: a second, optional customer
-    if (p.id === 'toyshop' && s.van === false) { s.van = true; s.orders.push(mkOrder(s, 'van', [['crate', 2]], 12, 3)); ev.push({ type: 'newOrder', slot: 'van' }); }
-    {
+    if (p.id === 'toyshop' && s.van === false && !lean(s)) { s.van = true; s.orders.push(mkOrder(s, 'van', [['crate', 2]], 12, 3)); ev.push({ type: 'newOrder', slot: 'van' }); }
+    if (!lean(s)) {
       const at = nearestEmpty(s, 31); const c = pickChain(s), t = Math.min(4, 2 + Math.floor(s.built.length / 2));
       if (at >= 0) { s.cells[at] = { k: 'gift', c, t }; ev.push({ type: 'gift', at, c, t, why: 'frame' }); }
     }
@@ -731,6 +782,7 @@ function supplySite(s, ev, p, take, fromStore, state, by) {
   s.built.push(p.id);
   ev.push({ type: 'built', id: p.id });
   const place = (x, near = 31) => { const at = nearestEmpty(s, near); if (at < 0) return -1; s.cells[at] = x; ev.push({ type: 'placed', at, x }); return at; };
+  if (p.id === 'toyshop' && lean(s) && !s.orders.length) { s.van = true; for (const sl of ['truck', 'van']) { s.orders.push(nextOrder(s, sl)); ev.push({ type: 'newOrder', slot: sl }); } }
   if (p.id === 'toyshop') {
     const pi = place({ k: 'mach', m: 'press', load: { gear: 0, crate: 0 } });
     // the workshop opens with a Bolt and a Plank Bundle beside the press: the first toy is a Spinning Top, the Pup's part
@@ -746,16 +798,18 @@ function supplySite(s, ev, p, take, fromStore, state, by) {
     // a powered press makes Spinning Tops and up, so waiting Toy Blocks orders become power orders
     s.orders = s.orders.map((o, k) => (k === s.orders.length - 1 || o.needs.some(n => n.c === 'toy' && n.t === 1)) ? (ev.push({ type: 'newOrder', slot: o.slot }), mkOrder(s, o.slot, [['power', 2]], payFor([['power', 2]]), 4)) : o);
   }
+  // v0.26 (lean): the Robot Line comes with its first robot, already at work on a line (more are built on its Workbench)
+  if (p.id === 'robot' && lean(s) && !s.robots.length) { const b0 = BLUEPRINTS[0]; s.robots.push({ id: b0.id, g: 0, job: null }); s.bp = Math.max(s.bp, 1); s.stats.assembled++; ev.push({ type: 'robotArrived', id: b0.id, name: b0.name }); }
   // the Workbench lands with the Toy Workshop (v0.13: the first robot within minutes) or the Robot Line (late)
-  if (p.id === (s.firstBot === 'late' ? 'robot' : 'toyshop') && s.exp === 'assembly' && bench(s) < 0) { const at = place({ k: 'bench', load: blueprint(s).needs.map(() => null) }); if (at >= 0) ev.push({ type: 'benchArrived', at }); }
-  if (p.id === 'robot') { s.robot = true; for (const r of s.robots) if (!r.job) { r.job = freeLine(s); ev.push({ type: 'assigned', id: r.id, job: r.job, auto: true }); } }
+  if (p.id === (BENCH_FROM[s.firstBot] || 'toyshop') && s.exp === 'assembly' && bench(s) < 0) { const at = place({ k: 'bench', load: blueprint(s).needs.map(() => null) }); if (at >= 0) ev.push({ type: 'benchArrived', at }); }
+  if (p.id === 'robot') { if (!lean(s)) s.robot = true; for (const r of s.robots) if (!r.job) { r.job = freeLine(s); ev.push({ type: 'assigned', id: r.id, job: r.job, auto: true }); } }
   if (p.id === 'machine' && s.exp === 'focus') { s.choice = 'machine'; ev.push({ type: 'choose', what: 'machine' }); }
   else if (p.id === 'machine') gens(s).forEach(i => ev.push({ type: 'unlocked', at: i, lv: 4 })); // every machine can now learn its trade
   if (p.id === 'warehouse') {
     s.orders.push(nextOrder(s, 'pickup')); ev.push({ type: 'newOrder', slot: 'pickup' });
-    for (const [c, t, near] of [['gear', 4, 56], ['crate', 4, 62], ['toy', 3, 59]]) place(B(c, t, 2), near);
+    if (!lean(s)) for (const [c, t, near] of [['gear', 4, 56], ['crate', 4, 62], ['toy', 3, 59]]) place(B(c, t, 2), near);
   }
-  if (p.id === 'rocket') { for (const [c, t] of [['toy', 5], ['gear', 5], ['crate', 5]]) place({ k: 'gift', c, t }); }
+  if (p.id === 'rocket' && !lean(s)) { for (const [c, t] of [['toy', 5], ['gear', 5], ['crate', 5]]) place({ k: 'gift', c, t }); }
   return;
 }
 
@@ -869,10 +923,13 @@ export function validate(raw) {
       else if (x.k === 'mach') { if (x.m !== 'press' || !x.load) return null; }
       else if (x.k === 'bench') { if (!Array.isArray(x.load)) return null; }
       else if (x.k === 'tool') { if (!TOOLS[x.tool]) return null; }
+      else if (x.k === 'lot') { if (!onLot(s)) return null; }
       else if (!((x.k === 'item' || x.k === 'box' || x.k === 'gift') && tierOk(x))) return null;
     }
     if (!s.built.every(id => PROJECTS.some(p => p.id === id))) return null;
     if (!Number.isFinite(s.coins) || !Number.isFinite(s.xp) || !Number.isInteger(s.level)) return null;
+    if (s.cx && !CX.includes(s.cx)) delete s.cx;
+    ensureLot(s);
     return s;
   } catch { return null; }
 }
@@ -939,7 +996,7 @@ function benchDone(s, ev, at) {
     b.load = blueprint(s).needs.map(() => null);
     refreshOrders(s, ev);
     gainXp(s, ev, Math.round(units * 0.8) + 6);
-    const gi = nearestEmpty(s, at); if (gi >= 0) { const c = pickChain(s), t = Math.min(5, 2 + Math.floor(s.bp / 2)); s.cells[gi] = { k: 'gift', c, t }; ev.push({ type: 'gift', at: gi, c, t, why: 'robot' }); }
+    const gi = lean(s) ? -1 : nearestEmpty(s, at); if (gi >= 0) { const c = pickChain(s), t = Math.min(5, 2 + Math.floor(s.bp / 2)); s.cells[gi] = { k: 'gift', c, t }; ev.push({ type: 'gift', at: gi, c, t, why: 'robot' }); }
   }
 }
 

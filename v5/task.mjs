@@ -186,7 +186,8 @@ export function stepText(s, st) {
     case 'merge': return `Merge two ${plural(name(st.c, st.t))}`;
     case 'make': return `Tap the ${genName(g)} for ${plural(name(st.c, st.t))}`;
     case 'press': return `Drop the ${name(st.c, st.t)} in the Toy Press`;
-    case 'site': return st.ready >= st.left ? `Tap the pin: finish ${/^Rocket Launch/.test(st.name) ? '' : 'the '}${st.name}` : `Tap the pin: deliver the ${name(st.c, st.t)}${st.store ? ' from Storage' : ''}`;
+    case 'site': if (C.onLot(s)) return st.ready >= st.left ? `Tap the building site: finish ${/^Rocket Launch/.test(st.name) ? '' : 'the '}${st.name}` : `Put the ${name(st.c, st.t)} on the building site${st.store ? ' (tap it: it comes from Storage)' : ''}`;
+      return st.ready >= st.left ? `Tap the pin: finish ${/^Rocket Launch/.test(st.name) ? '' : 'the '}${st.name}` : `Tap the pin: deliver the ${name(st.c, st.t)}${st.store ? ' from Storage' : ''}`;
     case 'benchStore': return `Tap the Workbench: fit the ${name(st.c, st.t)} from Storage`;
     case 'bench': return `Drop the ${name(st.c, st.t)} on the Workbench`;
     case 'truck': return `Tap the ${st.name.toLowerCase()}: sell for ${st.reward} coins`;

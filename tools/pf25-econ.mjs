@@ -36,7 +36,7 @@ const units = (c, t) => value(t) * (c === 'toy' ? 2 : 1);
 
 export function run(strategy, seed, minutes = MIN) {
   const P = STRAT[strategy], R = rng(seed + strategy.length * 7919);
-  let s = C.createState({ seed });
+  let s = C.createState({ seed, cx: process.env.ECON_CX || null });
   let t = 0; const T = minutes * 60;
   const m = {
     strategy, seed, milestones: [], acts: {}, coins: { income: 0, earned: 0, refill: 0, lineUp: 0 }, orders: { arrived: 0, delivered: 0, shipped: 0, swapped: 0, mat: 0 },

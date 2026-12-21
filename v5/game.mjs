@@ -20,6 +20,12 @@ const ART = k => globalThis.PF_ASSETS?.[k] || `assets/${k}.webp`; // the offline
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 if (reduced) document.body.classList.add('reduced');
 const params = new URLSearchParams(location.search);
+// v0.26 comprehension prototypes: ?cx=a|b|c|d picks a variant (its own save slot, so v0.24/P1 saves are untouched);
+// ?cx=0 plays the P1 game. CX_DEFAULT is the variant a plain visit gets.
+const CX_DEFAULT = 'd';
+const CXQ = params.get('cx') === '0' ? null : C.CX.includes(params.get('cx')) ? params.get('cx') : CX_DEFAULT;
+const SAVE = CXQ ? C.SAVE_KEY + '-cx' + CXQ : C.SAVE_KEY;
+document.documentElement.dataset.cx = CXQ || '';
 // v0.20 board looks (prototype switch: ?board=bench|panel|mat)
 document.documentElement.dataset.board = ['bench', 'panel', 'mat'].includes(params.get('board')) ? params.get('board') : 'bench';
 // v0.21 task HUD layouts (prototype switch: ?hud=a|b|c)
@@ -50,12 +56,12 @@ const applySound = () => { setMuted(siteMuted || prefs.sound === 'off'); setMusi
 PF.onMute(m => { siteMuted = m; applySound(); });
 applySound(); setHaptics(true);
 function load() {
-  if (params.has('reset')) { store.remove(C.SAVE_KEY); for (const k of [...C.OLD_SAVE_KEYS, 'pf7-telemetry', 'pf8-telemetry', 'pf9-telemetry']) store.remove(k); store.set('pf-reset-at', Date.now()); clearLegacy(); }
+  if (params.has('reset')) { store.remove(SAVE); for (const k of [...(CXQ ? [] : C.OLD_SAVE_KEYS), 'pf7-telemetry', 'pf8-telemetry', 'pf9-telemetry']) store.remove(k); store.set('pf-reset-at', Date.now()); clearLegacy(); }
   // one economy (v0.9.3): every new factory is the same game; older saves keep playing
-  let saved = C.validate(store.get(C.SAVE_KEY));
-  if (!saved && !params.has('reset')) for (const k of C.OLD_SAVE_KEYS) { saved = C.validate(store.get(k)); if (saved) break; }
+  let saved = C.validate(store.get(SAVE));
+  if (!saved && !params.has('reset') && !CXQ) for (const k of C.OLD_SAVE_KEYS) { saved = C.validate(store.get(k)); if (saved) break; }
   returning = !!saved;
-  const s = saved || C.createState({ seed: +params.get('seed') || 1 + Math.floor(Math.random() * 2e9) });
+  const s = saved || C.createState({ seed: +params.get('seed') || 1 + Math.floor(Math.random() * 2e9), cx: CXQ });
   // v0.15: tutorial flags moved from loose localStorage keys into the save (a new game resets them all)
   if (s.tut.mig) { const t = store.get('pf10-told'); if (t) s.tut.told = t.split(',').filter(Boolean); if (store.get('pf13-intro')) s.tut.intro = 1; K.migrate(s); }
   clearLegacy();
@@ -77,7 +83,7 @@ const funnel = createFunnel({ version: C.VERSION, platform: PF.platformInfo.sdk 
   // the portal's celebration (CrazyGames happytime) only for the big moments: a building opens, the first robot
   tel.moment = (type, extra) => { moment(type, extra); if (type === 'build') { funnel.mark('firstBuild'); PF.happytime(); } if (type === 'assembled' && funnel.record.t.firstRobot == null) { funnel.mark('firstRobot'); PF.happytime(); } }; }
 // saves go to this browser and, on CrazyGames, to the Data module (PF.dataSet coalesces the writes)
-function save() { if (resetting) return; const raw = JSON.stringify(state); store.set(C.SAVE_KEY, raw); PF.dataSet(C.SAVE_KEY, raw); tel.save(); }
+function save() { if (resetting) return; const raw = JSON.stringify(state); store.set(SAVE, raw); PF.dataSet(SAVE, raw); tel.save(); }
 function apply(r) {
   state = r.state;
   const learnt = K.settle(state); save(); moves++; lastEv = new Set((r.events || []).map(e => e.type));
@@ -87,7 +93,7 @@ function apply(r) {
   if (sw) { tel.count('autoSwap'); tel.order('auto', orderAge.get(sw.old) || 0); setTimeout(() => { if (!delivering) syncVehicles(); const n = state.orders.find(o => o.slot === sw.slot); if (n) toast(`<img src="${ART(n.needs[0].c + n.needs[0].t)}" alt=""><span><small>${n.buyer ? 'A BUYER ARRIVED' : 'NEW TRUCK'}</small>${n.buyer ? 'It buys a part you already have' : 'A job you can do right now'}</span>`, 2600); }, 450); }
 }
 const an = w => (/^[aeiou]/i.test(w) ? 'an ' : 'a ') + w;
-const artOf = x => !x ? '' : x.k === 'gen' ? ART('gen-' + x.g + (x.lv >= 2 ? Math.min(4, x.lv) : '')) : x.k === 'mach' ? ART(state.powered ? 'mach-press2' : 'mach-press') : x.k === 'bench' ? ART('mach-bench') : x.k === 'tool' ? ART('mach-' + x.tool)
+const artOf = x => !x ? '' : x.k === 'gen' ? ART('gen-' + x.g + (x.lv >= 2 ? Math.min(4, x.lv) : '')) : x.k === 'mach' ? ART(state.powered ? 'mach-press2' : 'mach-press') : x.k === 'bench' ? ART('mach-bench') : x.k === 'lot' ? ART(C.projectIcon(C.nextProject(state))) : x.k === 'tool' ? ART('mach-' + x.tool)
   : x.k === 'box' ? boxArt(x) : x.k === 'gift' ? ART('mach-gift') : ART(x.c + x.t);
 // every board sprite is scaled and centred so parts read at an even size (tools/item-fit.py)
 const FIT_URL = new Map(Object.entries(FIT).map(([k, v]) => [ART(k), v]));
@@ -96,7 +102,7 @@ function fitImg(img, url) { const f = FIT_URL.get(url); img.style.scale = f ? f[
 const BOX_ART = { gear: 'box-gear', crate: 'box-crate', power: 'box-power', toy: 'box-toy' };
 function boxArt(x) { return ART(x.hp > 1 ? 'mach-ironbox' : BOX_ART[x.c] || 'world-mystery'); }
 const GEN_NAME = { toolbox: 'Toolbox', lumber: 'Sawmill', charger: 'Charger' };
-const nameOf = x => x.k === 'gen' ? C.machineInfo(x).name || GEN_NAME[x.g] || 'Producer' : x.k === 'mach' ? 'Toy Press' : x.k === 'bench' ? 'Workbench: ' + C.blueprint(state).name : x.k === 'tool' ? C.TOOLS[x.tool].split(':')[0] : x.k === 'box' ? 'Mystery box' : x.k === 'gift' ? (x.g ? 'Golden gift' : 'Gift') : (x.g ? 'Golden ' : '') + C.itemName(x.c, x.t);
+const nameOf = x => x.k === 'gen' ? C.machineInfo(x).name || GEN_NAME[x.g] || 'Producer' : x.k === 'mach' ? 'Toy Press' : x.k === 'bench' ? 'Workbench: ' + C.blueprint(state).name : x.k === 'lot' ? 'Building site: ' + (C.nextProject(state)?.stageName || C.nextProject(state)?.name || '') : x.k === 'tool' ? C.TOOLS[x.tool].split(':')[0] : x.k === 'box' ? 'Mystery box' : x.k === 'gift' ? (x.g ? 'Golden gift' : 'Gift') : (x.g ? 'Golden ' : '') + C.itemName(x.c, x.t);
 
 // ---------------------------------------------------------------- layout
 const grid = $('grid'), app = $('app'), fx = $('fx'), stage = $('stage');
@@ -241,7 +247,7 @@ function setArt(i, key, cls) {
 }
 function renderCell(i, cls) {
   const x = state.cells[i], d = cells[i];
-  for (const k of ['item', 'gen', 'box', 'mach', 'gift', 'iron', 'gold', 'spent', 'bench', 'tool', 't5', 't6', 't7']) d.classList.remove(k);
+  for (const k of ['item', 'gen', 'box', 'mach', 'gift', 'iron', 'gold', 'spent', 'bench', 'lot', 'tool', 't5', 't6', 't7']) d.classList.remove(k);
   // high levels are alive: they breathe, shine and (at the top) sparkle
   if (x?.k === 'item' && x.t >= 5) d.classList.add('t' + x.t);
   if (x) { d.classList.add(x.k); if (x.k === 'box' && x.hp > 1) d.classList.add('iron'); if (x.g && (x.k === 'item' || x.k === 'gift')) d.classList.add('gold'); }
@@ -264,6 +270,15 @@ function renderCell(i, cls) {
     const fim = face.querySelector('img'); if (fim.dataset.k !== bp.id) { fim.src = ART('bot-' + bp.id); fim.dataset.k = bp.id; } face.classList.toggle('gold', bp.gold); face.classList.toggle('built', bp.gold || state.robots.some(r => r.id === bp.id));
     // a progress ring around the robot's face: how close this robot is
     const done = x.load.filter(Boolean).length; face.style.setProperty('--p', Math.round(done / bp.needs.length * 100)); face.classList.toggle('near', done === bp.needs.length - 1);
+  } else if (x?.k === 'lot') {
+    // v0.26: the building site on the board: the building, and the parts it takes (filled as they go in)
+    if (!slots) { slots = document.createElement('div'); slots.className = 'slots'; d.appendChild(slots); }
+    const con = C.contract(state), take = new Set(C.siteCells(state).map(([k]) => k)), st = new Set(C.siteStore(state).map(([k]) => k));
+    const h = con.map((n, k) => `<i class="${n.done ? 'on' : take.has(k) ? 'ready' : st.has(k) ? 'stored' : ''}"><img src="${ART(n.c + n.t)}" alt=""></i>`).join('');
+    if (slots.dataset.h !== h) { slots.innerHTML = h; slots.dataset.h = h; }
+    slots.classList.toggle('n4', con.length > 3);
+    const done = con.filter(n => n.done).length; d.style.setProperty('--p', Math.round(done / Math.max(1, con.length) * 100));
+    d.classList.toggle('canTake', take.size > 0 || st.size > 0);
   } else if (slots) slots.remove();
   if (x?.k !== 'bench') d.querySelector('.bpFace')?.remove();
   if (x) d.setAttribute('aria-label', nameOf(x)); else d.removeAttribute('aria-label');
@@ -313,6 +328,30 @@ function genTag(i) {
   d.setAttribute('aria-label', `${nameOf(x)}, level ${x.lv}: ${C.machineInfo(x).does}. ${empty ? (free ? 'Free refill' : `Refill for ${cost} coins`) : `${n} of ${cap} pairs left`}${need ? `. Drop ${an(C.itemName(need.c, need.t))} on it: ${C.MACHINES[x.g][need.lv].name}` : ''}`);
 }
 function renderGens() { state.cells.forEach((x, i) => { if (x?.k === 'gen') genTag(i); }); }
+// v0.26 (cx b/d): the world shows how things connect
+const showLinks = () => state.cx === 'b' || state.cx === 'd';
+// what each building brings, shown beside its parts (the reason to build it)
+function unlockIcons(p) {
+  if (!p) return [];
+  if (p.n || p.stages) return ['icon-rocket', 'world-coin'];
+  const late = state.firstBot === 'late';
+  const mid = state.firstBot === 'mid';
+  return ({ toyshop: C.lean(state) ? ['mach-press', 'veh-truck'] : ['mach-press', 'mach-bench'], power: mid ? ['gen-charger', 'mach-bench'] : ['gen-charger', 'mach-press2'], robot: late ? ['mach-bench', 'bot-pup'] : C.lean(state) ? ['bot-pup', 'icon-robot'] : ['icon-robot', 'mach-arm'], machine: ['gen-toolbox4'], warehouse: ['veh-van'] })[p.id] || [];
+}
+// parts and machines on the way to the building: lower levels of a part it takes, and the machine that makes it
+function markPath() {
+  const on = showLinks(), need = on ? C.contract(state).filter(n => !n.done) : [], bonus = state.powered ? 1 : 0;
+  const top = c => Math.max(0, ...need.filter(n => n.c === c).map(n => n.t), ...(C.PRESS_INPUTS.includes(c) ? need.filter(n => n.c === 'toy').map(n => n.t - bonus) : []));
+  state.cells.forEach((x, i) => {
+    const d = cells[i];
+    // only a part with a twin on the board: the merge that moves the building forward
+    d.classList.toggle('spath', on && x?.k === 'item' && x.t < top(x.c) && !d.classList.contains('swant') && state.cells.some((y, j) => j !== i && C.canMerge(x, y)));
+    let tg = d.querySelector('.goalTag');
+    const c = x?.k === 'gen' ? C.GENS[x.g] : null, t = c ? top(c) : 0;
+    if (on && t) { if (!tg) { tg = document.createElement('span'); tg.className = 'goalTag'; tg.innerHTML = '<img alt="">'; d.appendChild(tg); } const k = ART(c + Math.min(7, t)); const im = tg.querySelector('img'); if (im.dataset.k !== k) { im.src = k; im.dataset.k = k; } tg.title = `The building needs a ${C.itemName(c, Math.min(7, t))}: tap this machine, then merge`; }
+    else tg?.remove();
+  });
+}
 function renderBoard() { for (let i = 0; i < C.N; i++) renderCell(i); markWants(); }
 function markWants() {
   const want = new Set();
@@ -327,7 +366,7 @@ function markWants() {
   let take = false;
   cells.forEach((d, i) => { const f = bi >= 0 && C.benchSlot(state, state.cells[i]) >= 0; take ||= f; d.classList.toggle('bwant', f && !site.has(i)); });
   if (bi >= 0) cells[bi].classList.toggle('canTake', take); // the Workbench glows while a part on the board fits it
-  renderGens();
+  renderGens(); markPath();
   for (const o of state.orders) { const v = vehicles.get(o.slot); if (v && v.dataset.order === String(o.id)) updateBubble(v._b, o); }
   renderSign();
   // the lesson on screen follows the board (its parts may have moved)
@@ -419,6 +458,7 @@ function renderSign() {
   const con = C.contract(state), done = con.filter(n => n.done).length, take = [...C.siteCells(state), ...C.siteStore(state)], k = done / con.length, ready = take.length > 0;
   signEl.querySelector('.bar i').style.width = k * 100 + '%'; signEl.style.setProperty('--k', k);
   signEl.querySelector('.cost b').textContent = `${done}/${con.length}`;
+  if (state.cx === 'b') { let nd = signEl.querySelector('.sneeds'); if (!nd) { nd = document.createElement('span'); nd.className = 'sneeds'; signEl.appendChild(nd); } const tk = new Set(take.map(([k]) => k)); const h = con.map((n, k) => `<i class="${n.done ? 'on' : tk.has(k) ? 'ready' : ''}"><img src="${ART(n.c + n.t)}" alt=""></i>`).join(''); if (nd.dataset.h !== h) { nd.innerHTML = h; nd.dataset.h = h; } }
   signEl.querySelector('.go').textContent = done + take.length >= con.length ? 'FINISH' : state.framed ? 'ADD' : 'START';
   signEl.setAttribute('aria-label', `${p.name}: ${done} of ${con.length} parts delivered${ready ? ', tap to deliver' : ''}`);
   signEl.querySelectorAll('.steps i').forEach((el, n) => el.classList.toggle('on', n < (state.framed ? 1 : 0)));
@@ -446,7 +486,8 @@ function renderGoal(p) {
   g.querySelector('.gbar i').style.transform = `scaleX(${done / con.length})`;
   const sk = T.objective(state, T.siteKey(state)), sst = sk ? T.status(state, sk) : [];
   const finish = ready && done + take.length >= con.length;
-  const html = `<span class="gname">${p.stages && !state.site?.legacy ? `${p.stageName} <small>· stage ${p.stage + 1} of ${p.stages.length}</small>` : p.name}</span><span class="gcount">${done}/${con.length}</span><span class="needs">` + con.map((n, k) => `<i class="need${n.done ? ' done' : sst[k] === 'ready' || sst[k] === 'stored' ? ' have' : ''}"><img src="${ART(n.c + n.t)}" alt=""></i>`).join('') + '</span>' + (ready ? `<em class="go${finish ? ' fin' : ''}">${finish ? 'Finish' : 'Deliver'}</em>` : '');
+  const unl = showLinks() ? unlockIcons(p) : [];
+  const html = `<span class="gname">${p.stages && !state.site?.legacy ? `${p.stageName} <small>· stage ${p.stage + 1} of ${p.stages.length}</small>` : p.name}</span><span class="gcount">${done}/${con.length}</span><span class="needs">` + con.map((n, k) => `<i class="need${n.done ? ' done' : sst[k] === 'ready' || sst[k] === 'stored' ? ' have' : ''}"><img src="${ART(n.c + n.t)}" alt=""></i>`).join('') + '</span>' + (unl.length ? `<span class="unl" title="What it brings"><s>▸</s>${unl.map(k => `<img src="${ART(k)}" alt="">`).join('')}</span>` : '') + (ready ? `<em class="go${finish ? ' fin' : ''}">${finish ? 'Finish' : 'Deliver'}</em>` : '');
   const b = g.querySelector('b'); if (b.dataset.h !== html) { b.innerHTML = html; b.dataset.h = html; }
   g.classList.toggle('ready', ready); g.classList.toggle('framed', state.framed); g.classList.add('plan', 'job', 'k-site');
   g.setAttribute('aria-label', `${p.name}: needs ${con.filter(n => !n.done).map(n => C.itemName(n.c, n.t)).join(', ')}${ready ? `. ${finish ? 'Finish' : 'Deliver'} button: put the ready parts in` : ''}. Tap to see how to make them`);
@@ -504,7 +545,7 @@ const PERSONA = {
   lucky: { walk: 11000, voice: 'chime', act: 'spin', line: 'Ding! I polish: golden parts turn up twice as often.' },
   titan: { walk: 17000, voice: 'horn', act: 'stomp', line: 'HONK! I bring special orders more often.' }
 };
-const benchProject = () => ({ start: null, early: 'toyshop', late: 'robot' })[state.firstBot || 'late'];
+const benchProject = () => ({ start: null, early: 'toyshop', mid: 'power', late: 'robot' })[state.firstBot || 'late'];
 function ghostLine() {
   if (C.bench(state) >= 0) return 'Fill the Workbench to build me!';
   const p = C.PROJECTS.find(x => x.id === benchProject());
@@ -858,10 +899,16 @@ function showDisc() {
   if (coins) { countCoins(); renderHud(true); }
   setTimeout(() => { d.classList.add('out'); setTimeout(() => { d.remove(); discQueue.shift(); if (discQueue.length) setTimeout(showDisc, 120); }, 320); }, reduced ? 1800 : 2400);
 }
+// v0.26 (lean): the level badge sends a part toward the building onto the board
+function levelPartFx(e) {
+  const from = centerOf($('lvl')), to = cellPt(e.at);
+  flyImg(ART(e.c + e.t), from, to, { size: to.w, dur: 700, arc: -60 }).then(() => { renderCell(e.at, 'born'); chips(e.at, '#f2b730'); markWants(); });
+  plus(`+ ${C.itemName(e.c, e.t)}`, { x: to.x, y: to.y - to.w * 0.6 }, 'gift');
+}
 function levelUp(level) {
   sfx('level'); buzz('milestone'); tel.moment('level', { level });
   document.querySelectorAll('.lvlUp').forEach(n => n.remove()); // several levels at once: show the last
-  const l = document.createElement('div'); l.className = 'lvlUp'; l.innerHTML = `<b>LEVEL ${level}</b><span>A gift crate arrived!</span>`; app.appendChild(l);
+  const l = document.createElement('div'); l.className = 'lvlUp'; l.innerHTML = `<b>LEVEL ${level}</b><span>${C.lean(state) ? 'A part for your building' : 'A gift crate arrived!'}</span>`; app.appendChild(l);
   confetti(appRect().width / 2, appRect().height * 0.42);
   setTimeout(() => l.remove(), 1700);
 }
@@ -1079,6 +1126,7 @@ async function play(events, { viaDrag = false } = {}) {
       }
       case 'assembled': await assembly(e); break;
       case 'levelUp': levelUp(e.level); break;
+      case 'levelPart': levelPartFx(e); break;
       case 'tool': await toolDrop(e); break;
       case 'capsule': cells[e.at].classList.add('opening'); sfx('gift'); await wait(240); cells[e.at].classList.remove('opening'); renderCell(e.at); chips(e.at, '#e8443a'); tel.moment('capsule'); break;
       case 'wrenched': {
@@ -1151,6 +1199,7 @@ function reveal(i, e) {
 
 // ---------------------------------------------------------------- actions
 function doDrop(from, to, viaDrag) {
+  if (state.cells[to]?.k === 'lot') { if (C.lotSlot(state, state.cells[from]) >= 0) { lotDrop(from, to); return true; } sfx('error'); shake(to); renderCell(from); lotWrongTip(to); return false; }
   if (guardMerge(from, to)) return false;
   const r = C.drop(state, from, to);
   if (!r.ok) {
@@ -1242,6 +1291,7 @@ async function tryDeliver(slot, { tap = false } = {}) {
   await leave(slot);
   for (const e of r.events) {
     if (e.type === 'levelUp') levelUp(e.level);
+    if (e.type === 'levelPart') levelPartFx(e);
     if (e.type === 'gift') { await wait(500); await giftDrop(e); }
     if (e.type === 'tool') { await wait(400); await toolDrop(e); }
   }
@@ -1307,9 +1357,26 @@ async function doBuild() {
   }
   building = true; unlockAudio(); clearHint();
   // v0.13: the parts fly off the board to the building site
-  const sup = r.events.find(e => e.type === 'supplied'), dest = signEl ? centerOf(signEl) : stagePoint('site-' + sid(p));
+  const sup = r.events.find(e => e.type === 'supplied'), li = C.lotAt(state), dest = li >= 0 ? cellPt(li) : signEl ? centerOf(signEl) : stagePoint('site-' + sid(p));
   apply(r); tel.count('supplied');
   await Promise.all(sup.parts.map((q, n) => { const from = q.at >= 0 ? cellPt(q.at) : storePt(); if (q.at >= 0) renderCell(q.at); return flyImg(ART(q.c + q.t), from, dest, { size: from.w, dur: 520, arc: -90, delay: n * 90, scaleTo: 0.5 }); }));
+  return afterSupply(p, r, sup);
+}
+// v0.26: one part dragged onto the building site tile goes in
+async function lotDrop(from, to) {
+  if (haulP) await haulP;
+  const p = C.nextProject(state); if (!p || building) { renderCell(from); return; }
+  const r = C.deliverLot(state, from); if (!r.ok) { sfx('error'); shake(to); renderCell(from); return; }
+  building = true; unlockAudio(); clearHint();
+  const sup = r.events.find(e => e.type === 'supplied');
+  apply(r); tel.count('lotDrop'); renderCell(from); renderCell(to, 'squash'); burst(to, 3, sup.parts[0].c, 0.9);
+  return afterSupply(p, r, sup);
+}
+function lotWrongTip(i) {
+  const con = C.contract(state).filter(n => !n.done);
+  toast(`<span class="arow">${con.map(n => `<img src="${ART(n.c + n.t)}" alt="">`).join('')}</span><span><small>THIS BUILDING TAKES</small>${con.map(n => C.itemName(n.c, n.t)).join(', ')}</span>`, 2600);
+}
+async function afterSupply(p, r, sup) {
   sfx('clamp'); renderHud(true); signEl?.remove(); signEl = null; renderFactory();
   if (p.n) return launchDone(p, r, sup);
   const rs = r.events.find(e => e.type === 'rocketStage');
@@ -1317,8 +1384,8 @@ async function doBuild() {
   const framed = r.events.some(e => e.type === 'framed'), built = r.events.some(e => e.type === 'built');
   if (framed) await doFrame(p, r, built);
   if (built) await finishBuild(p, r);
-  if (!built) { if (!framed) { const at = stagePoint('site-' + p.id); hammer(at); sfx('rise'); dust(at, 6); plus(`${sup.left} more part${sup.left > 1 ? 's' : ''}`, at, 'gift'); } building = false; renderBoard(); renderIsland(); idle(); }
-  const lv = r.events.filter(e => e.type === 'levelUp' || (e.type === 'gift' && e.why === 'level')); if (lv.length) play(lv);
+  if (!built) { if (!framed) { const at = stagePoint('site-' + p.id); hammer(at); sfx('rise'); dust(at, 6); const li = C.lotAt(state); plus(`${sup.left} more part${sup.left > 1 ? 's' : ''}`, li >= 0 ? cellPt(li) : at, 'gift'); } building = false; renderBoard(); renderIsland(); idle(); }
+  const lv = r.events.filter(e => e.type === 'levelUp' || e.type === 'levelPart' || (e.type === 'gift' && e.why === 'level')); if (lv.length) play(lv);
 }
 async function finishBuild(p, r) {
   tel.moment('build', { id: p.id }); tel.first('build_' + p.id);
@@ -1343,6 +1410,7 @@ async function finishBuild(p, r) {
     if (e.type === 'placed' && e.why !== 'sawmill') { const to = cellPt(e.at); await flyImg(artOf(e.x), top, to, { size: to.w * 1.3, dur: 700, arc: -120, scaleTo: 0.8 }); renderCell(e.at, 'land'); burst(e.at, 3, e.x.c || 'gear', 0.8); sfx('click'); await wait(120); }
     if (e.type === 'powered') { renderCell(e.at, 'born'); burst(e.at, 5, 'power'); sfx('upgrade'); await wait(200); }
     if (e.type === 'upgraded') { renderCell(e.at, 'born'); burst(e.at, 4, 'gear'); sfx('upgrade'); await wait(160); }
+    if (e.type === 'robotArrived') { const at = stagePoint('robot-top'); plus(`${e.name} joins the line`, at, 'gift perkTxt'); sfx('servo'); tel.moment('robotArrived'); }
     if (e.type === 'benchArrived') { renderCell(e.at, 'born'); burst(e.at, 5, 'power'); sfx('clamp'); tel.moment('benchArrived', { firstBot: state.firstBot }); }
   }
   renderBoard(); layout(); // the camera moves on to the next lot
@@ -1350,7 +1418,7 @@ async function finishBuild(p, r) {
   building = false;
   if (p.id === 'toyshop' && !coachOn()) setTimeout(pressTip, 400);
   if (p.id === 'rocket') finale();
-  if (['robot', 'machine'].includes(p.id)) setTimeout(() => stageCard(C.stageOf(state)), 700);
+  if (['robot', 'machine'].includes(p.id) && !C.lean(state)) setTimeout(() => stageCard(C.stageOf(state)), 700);
   if (r.events.some(e => e.type === 'choose')) setTimeout(askFocus, 600);
   if (r.events.some(e => e.type === 'benchArrived') && !coachOn()) setTimeout(() => openBlueprint(true), 900);
   renderIsland(); idle();
@@ -1480,14 +1548,14 @@ grid.addEventListener('pointerdown', e => {
 addEventListener('pointermove', e => {
   if (!press || e.pointerId !== press.id) return;
   const dx = e.clientX - press.x0, dy = e.clientY - press.y0;
-  if (!drag && press.item && press.item.k !== 'box' && press.item.k !== 'gift' && press.item.k !== 'bench' && Math.hypot(dx, dy) > 7) startDrag(e);
+  if (!drag && press.item && press.item.k !== 'box' && press.item.k !== 'gift' && press.item.k !== 'bench' && press.item.k !== 'lot' && Math.hypot(dx, dy) > 7) startDrag(e);
   if (drag) moveDrag(e);
 });
 addEventListener('pointerup', e => { if (!press || e.pointerId !== press.id) return; if (drag) endDrag(e); else tap(press.i); press = null; });
 addEventListener('pointercancel', () => { if (drag) cancelDrag(); press = null; });
 // a part can go into a machine: the press, the Workbench, or its own producer (as an upgrade)
 const canFeed = (a, b, k) => (a?.k === 'item' && b?.k === 'mach' && C.PRESS_INPUTS.includes(a.c) && !b.load[a.c])
-  || (a?.k === 'item' && b?.k === 'bench' && C.benchSlot(state, a) >= 0) || (a?.tool === 'wrench' && b?.k === 'item' && b.t < C.MAX_TIER)
+  || (a?.k === 'item' && b?.k === 'bench' && C.benchSlot(state, a) >= 0) || (b?.k === 'lot' && C.lotSlot(state, a) >= 0) || (a?.tool === 'wrench' && b?.k === 'item' && b.t < C.MAX_TIER)
   || (b?.k === 'gen' && k !== undefined && (C.fitsMachine(state, a, k) || C.canFuel(state, a, k)));
 function startDrag(e) {
   const i = press.i, d = cells[i];
@@ -1568,6 +1636,8 @@ function tap(i) {
   if (x?.k === 'gen') { clearSel(); return doSpawn(i); }
   if (x?.k === 'gift') { clearSel(); return doOpen(i); }
   if (x?.k === 'tool' && x.tool === 'capsule') { clearSel(); const r = C.useTool(state, i); if (r.ok) { apply(r); play(r.events).then(idle); } return; }
+  if (x?.k === 'lot' && selected >= 0 && canFeed(state.cells[selected], x)) { const from = selected; clearSel(); lotDrop(from, i); return; }
+  if (x?.k === 'lot') { clearSel(); renderCell(i, 'squash'); if (C.siteReady(state)) return doBuild(); const k = T.siteKey(state); sfx('select'); return k ? openTask(k) : openPlan(); }
   if (x?.k === 'bench' && selected >= 0 && canFeed(state.cells[selected], x)) { const from = selected; clearSel(); doDrop(from, i, false); return; }
   if (x?.k === 'bench' && C.benchStoreReady(state)) { clearSel(); return benchStore(i); }
   if (x?.k === 'bench') { clearSel(); renderCell(i, 'squash'); return openBlueprint(); }
@@ -1904,7 +1974,7 @@ function showTask(st, sig) {
   renderGoal(C.nextProject(state));
 }
 // v0.21: a delivery step says the same thing as the button right beside it, in as few words
-const stepWords = st => (st.k === 'site' ? `Tap the pin or ${st.ready >= st.left ? 'Finish' : 'Deliver'}` : T.stepText(state, st));
+const stepWords = st => (st.k === 'site' ? (C.onLot(state) ? (st.ready >= st.left ? 'Tap the building site to finish' : 'Drag the part onto the building site') : `Tap the pin or ${st.ready >= st.left ? 'Finish' : 'Deliver'}`) : T.stepText(state, st));
 // the parts of the goal's chain on the board: ringed on the way up, marked at the goal level
 function markChain(goal) {
   document.querySelectorAll('.tchain, .ttarget').forEach(e => e.classList.remove('tchain', 'ttarget'));
@@ -2051,8 +2121,8 @@ $('restart').onclick = () => {
   app.appendChild(d);
   d.addEventListener('click', async ev => {
     const k = ev.target.closest('button')?.dataset.k; if (!k && ev.target !== d) return; d.remove(); if (k !== 'yes') return;
-    resetting = true; for (const k of [C.SAVE_KEY, ...C.OLD_SAVE_KEYS]) store.remove(k); store.set('pf-reset-at', Date.now()); clearLegacy();
-    tel.log('restart'); funnel.end('restart'); PF.dataSet(C.SAVE_KEY, ''); await PF.flush(); location.reload();
+    resetting = true; for (const k of [SAVE, ...(CXQ ? [] : C.OLD_SAVE_KEYS)]) store.remove(k); store.set('pf-reset-at', Date.now()); clearLegacy();
+    tel.log('restart'); funnel.end('restart'); PF.dataSet(SAVE, ''); await PF.flush(); location.reload();
   });
 };
 $('help').onclick = () => { unlockAudio(); openHelp(); };
@@ -2087,6 +2157,7 @@ function renderFactory() {
   factoryEl.classList.toggle('busy', working); app.classList.toggle('lines-busy', working); renderBoost();
   // v0.25: the belt on the street runs while the lines work and stops when they wait
   $('life')?.querySelectorAll('.onBelt').forEach(b => b.getAnimations().forEach(a => (working ? a.play() : a.pause())));
+  renderMaking();
   // robots with no job: the button asks to be opened
   factoryEl.classList.toggle('ask', state.robots.some(r => !r.job) || C.LINE_IDS.some(c => state.lines[c].wait === 'full'));
   factoryEl.setAttribute('aria-label', `Factory: ${n} parts in Storage${working ? ', lines working' : ''}`);
@@ -2221,7 +2292,7 @@ async function haulRun(hauls, events) {
       if (e.to === 'site') {
         const p = C.nextProject(state) || {}, at = ANCHORS[(state.framed ? 'frame-' : 'site-') + sid(p)] || ANCHORS['site-rocket'];
         cartRun(at);
-        const dest = stagePoint('site-' + sid(p));
+        const li = C.lotAt(state), dest = li >= 0 ? cellPt(li) : stagePoint('site-' + sid(p));
         await Promise.all(e.parts.map((q, n) => flyImg(ART(q.c + q.t), storePt(), dest, { size: storePt().w * 0.9, dur: 700, arc: -110, delay: 200 + n * 120, scaleTo: 0.5 })));
         sfx('clamp'); hammer(dest); dust(dest, 5);
         plus(`Robots delivered ${e.parts.length}`, { x: dest.x, y: dest.y - 24 }, 'gift perkTxt');
@@ -2239,6 +2310,16 @@ async function haulRun(hauls, events) {
       }
     }
   } finally { if (!building) { renderBoard(); renderIsland(); } renderHud(true); }
+}
+// v0.26 (cx b/d): over the Robot Line, what the robots are making right now (no screen to open)
+let makingEl = null;
+function renderMaking() {
+  const on = showLinks() && linesOn() && state.built.includes('robot');
+  const now = on ? C.LINE_IDS.filter(c => C.workers(state, c).length && C.lineRate(state, c) > 0 && !['full', 'inputs', 'idle', 'low'].includes(state.lines[c].wait) && C.lineTarget(state, c)).map(c => c + C.lineTarget(state, c)) : [];
+  if (!now.length) { makingEl?.remove(); makingEl = null; return; }
+  if (!makingEl) { makingEl = document.createElement('div'); makingEl.className = 'making'; $('signs').appendChild(makingEl); pos(makingEl, [ANCHORS['robot-beltB'][0], ANCHORS['robot-beltB'][1] - 8]); }
+  const h = `<img class="mbot" src="${ART('bot-pup')}" alt=""><span>making</span>` + now.map(k => `<img src="${ART(k)}" alt="">`).join('');
+  if (makingEl.dataset.h !== h) { makingEl.innerHTML = h; makingEl.dataset.h = h; makingEl.setAttribute('aria-label', 'Robots are making: ' + now.map(k => C.itemName(k.replace(/\d+$/, ''), +k.replace(/^\D+/, ''))).join(', ')); }
 }
 // v0.25 (P1): one line upgrade worth buying now, on the street by the Robot Line. Never forced, no pointer.
 let boostEl = null, boostKey = '';
@@ -2317,7 +2398,7 @@ async function launchDone(p, r, sup) {
   app.appendChild(d); for (let k = 0; k < 3; k++) setTimeout(() => confetti(appRect().width * (0.25 + k * 0.25), appRect().height * 0.35, 30), k * 220);
   await wait(reduced ? 300 : 1700); d.remove();
   countCoins(); renderHud(true); building = false; renderBoard(); renderIsland();
-  const lv = r.events.filter(e => e.type === 'levelUp' || (e.type === 'gift' && e.why === 'level')); if (lv.length) { await play(lv); if (lv.some(e => e.type === 'levelUp')) await wait(reduced ? 300 : 1900); }
+  const lv = r.events.filter(e => e.type === 'levelUp' || e.type === 'levelPart' || (e.type === 'gift' && e.why === 'level')); if (lv.length) { await play(lv); if (lv.some(e => e.type === 'levelUp')) await wait(reduced ? 300 : 1900); }
   openPerks();
 }
 // v0.25 (P1): a Rocket Tower stage is done: the tower climbs, a payout, an upgrade to pick, the next stage
@@ -2333,7 +2414,7 @@ async function rocketStageDone(p, r, rs) {
   await wait(reduced ? 400 : 1900); d.remove();
   if (peeking) peek(false);
   countCoins(); renderHud(true); building = false; renderBoard(); renderIsland();
-  const lv = r.events.filter(e => e.type === 'levelUp' || (e.type === 'gift' && e.why === 'level')); if (lv.length) { await play(lv); if (lv.some(e => e.type === 'levelUp')) await wait(reduced ? 300 : 1900); }
+  const lv = r.events.filter(e => e.type === 'levelUp' || e.type === 'levelPart' || (e.type === 'gift' && e.why === 'level')); if (lv.length) { await play(lv); if (lv.some(e => e.type === 'levelUp')) await wait(reduced ? 300 : 1900); }
   openPerks();
 }
 function openPerks() {
@@ -2375,8 +2456,8 @@ requestAnimationFrame(() => {
 // session's moves, nor a fresh board wipe real progress). A save from before "Start over" is ignored.
 // platform.mjs writes nothing to the Data module until this read has happened.
 const progressOf = s => (s.level || 0) * 1e6 + (s.built?.length || 0) * 1e4 + (s.xp || 0) + Math.min(9999, s.stats?.merges || 0) / 1e4;
-PF.dataGet(C.SAVE_KEY).then(raw => {
-  const local = store.get(C.SAVE_KEY);
+PF.dataGet(SAVE).then(raw => {
+  const local = store.get(SAVE);
   if (!raw) { if (PF.platformInfo.data === 'ok') save(); return; } // first visit with the Data module: put ours there
   if (raw === local) return;
   const v = C.validate(raw); if (!v) return; // a save this build cannot read is never written over
