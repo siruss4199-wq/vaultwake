@@ -936,6 +936,12 @@ async function giftDrop(e) {
 const nextBp = e => { const b = C.blueprint(state); return e.first !== false && !b.gold && !state.robots.some(r => r.id === b.id) ? ` · next: <b>${b.name}</b>` : ''; };
 // A robot is assembled: its own card (who it is, what it now does for you), then it walks onto the island.
 function robotCard(e) {
+  // v0.26 lean: no card to close; a short banner, and the robot walks onto the street
+  if (C.lean(state)) {
+    sfx('finale'); buzz('milestone'); tel.moment('assembled', { id: e.id, g: e.g ? 1 : 0, edition: e.edition ? 1 : 0 });
+    banner({ id: 'robot', icon: 'bot-' + e.id, name: `${e.g ? 'Golden ' : ''}${e.name} built`, does: state.built.includes('robot') ? 'It joins a line and makes parts' : 'It will work a line at the Robot Line' });
+    countCoins(); renderHud(true); return new Promise(res => setTimeout(res, 900));
+  }
   return new Promise(res => {
     sfx('finale'); buzz('milestone'); tel.moment('assembled', { id: e.id, g: e.g ? 1 : 0, edition: e.edition ? 1 : 0 });
     const d = document.createElement('div'); d.className = 'disc robotCard' + (e.g ? ' golden' : '');

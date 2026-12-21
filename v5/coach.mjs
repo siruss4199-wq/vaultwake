@@ -248,7 +248,7 @@ export const LESSONS = [
   {
     id: 'lines', kind: 'do', topic: 'factory',
     when: s => s.built.includes('robot') && !!s.lines,
-    done: s => st(s, 'assigned') > 0 || !!s.tut.done.lines,
+    done: s => C.lean(s) || st(s, 'assigned') > 0 || !!s.tut.done.lines, // lean: robots take lines on their own, the street shows it
     focus: () => ({ factory: true }),
     demo: s => ['bot-' + (s.robots[0]?.id || 'pup'), '→', 'gen-toolbox', '=', 'gear3', 'gear3'],
     text: () => ({ do: 'Tap Factory: robots run lines', why: 'A robot on a line makes parts into Storage, even while you are away', get: 'Parts without tapping' }),
