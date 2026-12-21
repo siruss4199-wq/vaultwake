@@ -203,3 +203,6 @@ html[data-cx=a] .cell.gen .hop, html[data-cx=d] .cell.gen .hop { display: none; 
 body.reduced .making .mbot { animation: none; }
 /* the street layer also uses .lot (pointer-events: none); the board tile must stay tappable and a drop target */
 .cell.lot { pointer-events: auto; position: relative; inset: auto; }
+/* v0.26 B: power is fuel, shown on the empty machine and on the part that refuels it */
+.cell .goalTag.fuel { box-shadow: 0 0 0 2px #3c8fd8, 0 1px 3px rgba(0,0,0,.3); background: #e9f4ff; }
+.cell.fpath::after { content: ''; position: absolute; left: 3px; top: 3px; width: 8px; height: 8px; border-radius: 50%; z-index: 4; pointer-events: none; background: #3c8fd8; box-shadow: 0 0 0 1.5px #fff, 0 1px 2px rgba(0,0,0,.3); }

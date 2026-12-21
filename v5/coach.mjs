@@ -315,11 +315,14 @@ export function card(s, id, ui = {}) {
   return { id, kind: l.kind, topic: l.topic, focus: tf, live, demo, ...text, skip: l.skip || (l.kind === 'info' ? 'Got it' : 'Skip') };
 }
 // The one lesson to show now, or null (tutorials off, or nothing new applies).
+// v0.26 B: cards whose message the visible links already carry (unlock icons, making bubble, machine tags)
+const B_SHOWN = new Set(['plan', 'power', 'powered', 'lines']);
 export function pick(s, ui = {}, hold = {}) {
   if (!s.tut || s.tut.off) return null;
   for (const l of LESSONS) {
     if (learned(s, l) || hold[l.id]) continue;
     if (C.lean(s) && l.kind === 'info') continue; // v0.26: the world shows it; no explanation card
+    if (s.cx === 'b' && (B_SHOWN.has(l.id) || (l.kind === 'info' && l.id.startsWith('bot-')))) continue; // v0.26 B: the links on screen say it
     let ok = false; try { ok = !!l.when(s, ui); } catch { ok = false; }
     if (!ok) continue;
     const c = card(s, l.id, ui);

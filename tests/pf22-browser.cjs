@@ -74,12 +74,12 @@ window.CrazyGames={SDK:{init:function(){return new Promise(function(r){setTimeou
   // 6. a save in the Data module (another device) is adopted when the SDK answers
   { const { ctx, p } = await fresh(); await p.route('https://sdk.crazygames.com/**', r => r.fulfill({ contentType: 'text/javascript', body: FAKE_SDK }));
     // make a real save on one page, then hand it to a fresh browser through the stand-in Data module
-    await p.goto(BASE + WEB + '?debug&reset&seed=5'); await p.waitForFunction(() => window.__pf5);
+    await p.goto(BASE + WEB + '?debug&cx=0&reset&seed=5'); await p.waitForFunction(() => window.__pf5);
     const raw = await p.evaluate(() => { __pf5.set({ level: 4, xp: 3 }); return localStorage.getItem('pocket-foundry-v9'); });
     const ctx2 = await b.newContext(devices['iPhone 13']); const q = await ctx2.newPage();
     await q.route('https://sdk.crazygames.com/**', r => r.fulfill({ contentType: 'text/javascript', body: FAKE_SDK }));
     await q.addInitScript(s => { window.__sdkSeed = { 'pocket-foundry-v9': s }; }, raw);
-    await q.goto(BASE + CG + '?debug&sdkMs=800'); await q.waitForFunction(() => window.__pf5 && __pf5.state.level === 4, null, { timeout: 8000 });
+    await q.goto(BASE + CG + '?debug&cx=0&sdkMs=800'); await q.waitForFunction(() => window.__pf5 && __pf5.state.level === 4, null, { timeout: 8000 });
     await ctx2.close(); await ctx.close(); ok('a Data module save from another device is restored'); }
 
   // 7. the site's mute wins over the game's sound setting

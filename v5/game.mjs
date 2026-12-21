@@ -22,7 +22,7 @@ if (reduced) document.body.classList.add('reduced');
 const params = new URLSearchParams(location.search);
 // v0.26 comprehension prototypes: ?cx=a|b|c|d picks a variant (its own save slot, so v0.24/P1 saves are untouched);
 // ?cx=0 plays the P1 game. CX_DEFAULT is the variant a plain visit gets.
-const CX_DEFAULT = 'd';
+const CX_DEFAULT = 'b';
 const CXQ = params.get('cx') === '0' ? null : C.CX.includes(params.get('cx')) ? params.get('cx') : CX_DEFAULT;
 const SAVE = CXQ ? C.SAVE_KEY + '-cx' + CXQ : C.SAVE_KEY;
 document.documentElement.dataset.cx = CXQ || '';
@@ -330,6 +330,8 @@ function genTag(i) {
 function renderGens() { state.cells.forEach((x, i) => { if (x?.k === 'gen') genTag(i); }); }
 // v0.26 (cx b/d): the world shows how things connect
 const showLinks = () => state.cx === 'b' || state.cx === 'd';
+// v0.26: variants without blocking cards (robot built, factory stage): the street and the links show it
+const calm = () => C.lean(state) || state.cx === 'b';
 // what each building brings, shown beside its parts (the reason to build it)
 function unlockIcons(p) {
   if (!p) return [];
@@ -342,13 +344,21 @@ function unlockIcons(p) {
 function markPath() {
   const on = showLinks(), need = on ? C.contract(state).filter(n => !n.done) : [], bonus = state.powered ? 1 : 0;
   const top = c => Math.max(0, ...need.filter(n => n.c === c).map(n => n.t), ...(C.PRESS_INPUTS.includes(c) ? need.filter(n => n.c === 'toy').map(n => n.t - bonus) : []));
+  // B: an empty machine shows the power part that refuels it, and that part gets a blue dot (power is fuel, shown, not told)
+  const fuelFor = new Map(), fuelPart = new Set();
+  if (on && !C.lean(state)) state.cells.forEach((x, i) => { if (x?.k === 'gen' && !x.n) { const f = C.bestFuel(state, i); if (f >= 0) { fuelFor.set(i, state.cells[f]); fuelPart.add(f); } } });
   state.cells.forEach((x, i) => {
     const d = cells[i];
     // only a part with a twin on the board: the merge that moves the building forward
     d.classList.toggle('spath', on && x?.k === 'item' && x.t < top(x.c) && !d.classList.contains('swant') && state.cells.some((y, j) => j !== i && C.canMerge(x, y)));
+    d.classList.toggle('fpath', fuelPart.has(i));
     let tg = d.querySelector('.goalTag');
-    const c = x?.k === 'gen' ? C.GENS[x.g] : null, t = c ? top(c) : 0;
-    if (on && t) { if (!tg) { tg = document.createElement('span'); tg.className = 'goalTag'; tg.innerHTML = '<img alt="">'; d.appendChild(tg); } const k = ART(c + Math.min(7, t)); const im = tg.querySelector('img'); if (im.dataset.k !== k) { im.src = k; im.dataset.k = k; } tg.title = `The building needs a ${C.itemName(c, Math.min(7, t))}: tap this machine, then merge`; }
+    const c = x?.k === 'gen' ? C.GENS[x.g] : null, t = c ? top(c) : 0, fu = fuelFor.get(i);
+    if (fu) {
+      if (!tg) { tg = document.createElement('span'); tg.className = 'goalTag'; tg.innerHTML = '<img alt="">'; d.appendChild(tg); }
+      tg.classList.add('fuel'); const k = ART(fu.c + fu.t), im = tg.querySelector('img'); if (im.dataset.k !== k) { im.src = k; im.dataset.k = k; }
+      tg.title = `Empty: drop a ${C.itemName(fu.c, fu.t)} on it to refill`;
+    } else if (on && t) { tg?.classList.remove('fuel'); if (!tg) { tg = document.createElement('span'); tg.className = 'goalTag'; tg.innerHTML = '<img alt="">'; d.appendChild(tg); } const k = ART(c + Math.min(7, t)); const im = tg.querySelector('img'); if (im.dataset.k !== k) { im.src = k; im.dataset.k = k; } tg.title = `The building needs a ${C.itemName(c, Math.min(7, t))}: tap this machine, then merge`; }
     else tg?.remove();
   });
 }
@@ -936,10 +946,10 @@ async function giftDrop(e) {
 const nextBp = e => { const b = C.blueprint(state); return e.first !== false && !b.gold && !state.robots.some(r => r.id === b.id) ? ` · next: <b>${b.name}</b>` : ''; };
 // A robot is assembled: its own card (who it is, what it now does for you), then it walks onto the island.
 function robotCard(e) {
-  // v0.26 lean: no card to close; a short banner, and the robot walks onto the street
-  if (C.lean(state)) {
+  // v0.26 lean and B: no card to close; a short banner, and the robot walks onto the street
+  if (calm()) {
     sfx('finale'); buzz('milestone'); tel.moment('assembled', { id: e.id, g: e.g ? 1 : 0, edition: e.edition ? 1 : 0 });
-    banner({ id: 'robot', icon: 'bot-' + e.id, name: `${e.g ? 'Golden ' : ''}${e.name} built`, does: state.built.includes('robot') ? 'It joins a line and makes parts' : 'It will work a line at the Robot Line' });
+    banner({ id: 'robot', icon: 'bot-' + e.id, name: `${e.g ? 'Golden ' : ''}${e.name} built`, does: !C.lean(state) && e.perk ? `${e.role}: ${e.perk}` : state.built.includes('robot') ? 'It joins a line and makes parts' : 'It will work a line at the Robot Line' });
     countCoins(); renderHud(true); return new Promise(res => setTimeout(res, 900));
   }
   return new Promise(res => {
@@ -1426,7 +1436,7 @@ async function finishBuild(p, r) {
   building = false;
   if (p.id === 'toyshop' && !coachOn()) setTimeout(pressTip, 400);
   if (p.id === 'rocket') finale();
-  if (['robot', 'machine'].includes(p.id) && !C.lean(state)) setTimeout(() => stageCard(C.stageOf(state)), 700);
+  if (['robot', 'machine'].includes(p.id) && !calm()) setTimeout(() => stageCard(C.stageOf(state)), 700);
   if (r.events.some(e => e.type === 'choose')) setTimeout(askFocus, 600);
   if (r.events.some(e => e.type === 'benchArrived') && !coachOn()) setTimeout(() => openBlueprint(true), 900);
   renderIsland(); idle();

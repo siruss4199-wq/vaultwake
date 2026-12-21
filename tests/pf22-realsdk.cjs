@@ -6,7 +6,7 @@
 // Skips (exit 0) when the SDK host cannot be reached.
 const { chromium, devices } = require('playwright');
 const assert = require('assert/strict');
-const BASE = process.env.PF_BASE || 'http://127.0.0.1:8080', U = BASE + (process.env.PF_CG || '/dist/crazygames/index.html') + '?debug';
+const BASE = process.env.PF_BASE || 'http://127.0.0.1:8080', U = BASE + (process.env.PF_CG || '/dist/crazygames/index.html') + '?debug&cx=0';
 const KEY = 'pocket-foundry-v9';
 
 (async () => {
