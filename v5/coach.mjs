@@ -316,7 +316,7 @@ export function card(s, id, ui = {}) {
 }
 // The one lesson to show now, or null (tutorials off, or nothing new applies).
 // v0.26 B: cards whose message the visible links already carry (unlock icons, making bubble, machine tags)
-const B_SHOWN = new Set(['plan', 'power', 'powered', 'lines']);
+const B_SHOWN = new Set(['plan', 'power', 'powered', 'lines', 'fuel', 'swap']);
 export function pick(s, ui = {}, hold = {}) {
   if (!s.tut || s.tut.off) return null;
   for (const l of LESSONS) {

@@ -1972,7 +1972,8 @@ function showTask(st, sig) {
   hideCoach(true);
   const o = T.objective(state, task.key), goal = st.goal || { c: st.c, t: st.t };
   const [lid, teach] = T.TEACH[st.k] || [];
-  const learn = coachOn() && lid && !state.tut.done[lid] ? teach : '';
+  // v0.26 variants: the explaining line once, then only the step (P1 repeats it until the player does it)
+  const learn = coachOn() && lid && !state.tut.done[lid] && !(state.cx && state.tut.shown[lid]) ? teach : '';
   if (learn && !state.tut.shown[lid]) { state.tut.shown[lid] = 1; save(); }
   coachCard = { mode: 'task', kind: 'do', id: 'task', sig, step: st, live: true, focus: focusOf(st), t0: performance.now(), atMove: moves, ms: 0 };
   const done = o.needs.filter(n => n.done).length;
