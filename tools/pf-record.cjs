@@ -37,7 +37,7 @@ fs.mkdirSync(OUT, { recursive: true });
   });
   const errors = []; p.on('pageerror', e => errors.push(e.message));
   // PF_STATE=save.json (v0.25): start from a saved game (mid-game recordings) instead of a fresh one
-  if (process.env.PF_STATE) await p.addInitScript(st => { if (!sessionStorage.getItem('pfState')) { localStorage.setItem('pocket-foundry-v9', st); sessionStorage.setItem('pfState', '1'); } }, fs.readFileSync(process.env.PF_STATE, 'utf8'));
+  if (process.env.PF_STATE) await p.addInitScript(([st, KEY]) => { if (!sessionStorage.getItem('pfState')) { localStorage.setItem(KEY, st); sessionStorage.setItem('pfState', '1'); } }, [fs.readFileSync(process.env.PF_STATE, 'utf8'), process.env.PF_KEY || 'pocket-foundry-v9']); // PF_KEY: save key (v0.26 variants: pocket-foundry-v9-cxd)
   await p.goto(`${BASE}${PATH}?debug${process.env.PF_STATE ? '' : '&reset'}&seed=${SEED}${process.env.PF_Q ? '&' + process.env.PF_Q : ''}`); // PF_Q: extra query, e.g. dl=v22
   await p.waitForTimeout(1500);
   const t0 = Date.now(), T = () => (Date.now() - t0) / 1000;
