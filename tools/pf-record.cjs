@@ -58,6 +58,14 @@ fs.mkdirSync(OUT, { recursive: true });
     const pick = await p.$('.choice button');
     if (pick && !ov) { await p.waitForTimeout(900); acts.choice = (acts.choice || 0) + 1; await pick.click().catch(() => {}); await p.waitForTimeout(700); continue; }
     if (ov) { const go = await ov.$('button.go, button'); if (go) await go.click().catch(() => {}); else await ov.dispatchEvent('pointerdown').catch(() => {}); await p.waitForTimeout(700); continue; }
+    // 1.0: spend coins the way the game offers it: the lit chip, then the card's button (or the robot's in the Factory)
+    if (await p.$('.boostChip.one.on') && T() - (acts.lastBuy || -99) > 14) {
+      acts.lastBuy = T(); await click(await center('.boostChip.one')); await p.waitForTimeout(1500);
+      const buy = await p.$('.bookSheet .buy:not(.poor)'); if (buy) { acts.buy = (acts.buy || 0) + 1; await buy.click().catch(() => {}); await p.waitForTimeout(700); }
+      if (await p.$('.bookSheet.factorySheet')) { const x = await p.$('.bookSheet .x'); if (x) await x.click().catch(() => {}); }
+      await p.waitForTimeout(3200); continue;
+    }
+    if (await p.$('#goal.dist .go')) { acts.load = (acts.load || 0) + 1; await click(await center('#goal .go')); await p.waitForTimeout(2600); continue; }
     const a = await p.evaluate(() => { const s = __pf5.state, C = __pf5.C; return C.nextAction(s); });
     // PF_TIPPROBE=1 (v0.24): on each new guided step, stand still 6.5 s like a reader would, then record whether
     // the step's parts glow on screen and whether the moving hand appears and lands on one of those parts
@@ -80,7 +88,7 @@ fs.mkdirSync(OUT, { recursive: true });
     if (!a) { acts.none = (acts.none || 0) + 1; await p.waitForTimeout(900); continue; }
     acts[a.k] = (acts[a.k] || 0) + 1;
     if (a.k === 'merge') await drag(await cell(a.pair[0]), await cell(a.pair[1]));
-    else if (a.k === 'press' || a.k === 'bench') await drag(await cell(a.from), await cell(a.at));
+    else if (a.k === 'press' || a.k === 'bench' || a.k === 'invest') await drag(await cell(a.from), await cell(a.at));
     else if (a.k === 'make' || a.k === 'open' || a.k === 'refill' || a.k === 'rescue') await click(await cell(a.at));
     else if (a.k === 'build') { const g = await center('#goal .go'); if (g) await click(g); else await p.evaluate(() => __pf5.build()); }
     else if (a.k === 'sell') { const q = await center(`.bubble[data-slot="${a.slot}"]`); if (q) await click(q); }

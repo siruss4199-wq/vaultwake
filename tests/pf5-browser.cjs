@@ -253,11 +253,15 @@ async function play(browser, name, opts, mode, url) {
   const browser = await chromium.launch();
   try {
     const url = `${BASE}/v5/index.html?debug&cx=0&swapAfter=2&seed=7&reset`;
-    await play(browser, 'iphone13-touch', devices['iPhone 13'], 'tap', url.replace('debug', 'debug&playtest')); console.log('ok iPhone 13 touch (tap-tap merge, playtest export)');
-    await play(browser, 'se320-touch', { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true }, 'tap', url); console.log('ok 320x568 touch');
-    await play(browser, 'desktop-mouse', { viewport: { width: 1280, height: 800 } }, 'drag', url); console.log('ok desktop mouse drag');
+    // four independent contexts, side by side
     const file = resolve('dist/Pocket_Foundry_ToyFactory.html');
-    if (fs.existsSync(file)) { await play(browser, 'offline', { ...devices['Pixel 7'], offline: true }, 'tap', pathToFileURL(file).href + '?debug&cx=0&swapAfter=2&seed=7&reset'); console.log('ok offline single file'); }
-    else console.log('offline build missing, skipped');
+    const run = (label, ...a) => play(browser, ...a).then(() => console.log('ok ' + label));
+    const res = await Promise.allSettled([
+      run('iPhone 13 touch (tap-tap merge, playtest export)', 'iphone13-touch', devices['iPhone 13'], 'tap', url.replace('debug', 'debug&playtest')),
+      run('320x568 touch', 'se320-touch', { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true }, 'tap', url),
+      run('desktop mouse drag', 'desktop-mouse', { viewport: { width: 1280, height: 800 } }, 'drag', url),
+      fs.existsSync(file) ? run('offline single file', 'offline', { ...devices['Pixel 7'], offline: true }, 'tap', pathToFileURL(file).href + '?debug&cx=0&swapAfter=2&seed=7&reset') : console.log('offline build missing, skipped')
+    ]);
+    const bad = res.filter(r => r.status === 'rejected'); bad.forEach(r => console.error(r.reason)); if (bad.length) process.exitCode = 1;
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });
