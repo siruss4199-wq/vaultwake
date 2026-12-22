@@ -21,7 +21,7 @@ const SEEDS = +arg('seeds', 20), MIN = +arg('min', 60), STRATS = arg('strat', 'c
 const C = await import(pathToFileURL(CORE).href);
 
 // seconds per action, a moment to look and decide included (same basis as tools/pf5-pacing.mjs)
-const COST = { merge: 2.8, make: 1.2, press: 3.0, bench: 3.0, open: 1.5, sell: 3.5, build: 6, refill: 1.5, rescue: 1.5, swap: 2, recycle: 2.5, take: 2.5, haul: 2, boost: 2, factory: 6, perk: 4, choose: 4, think: 3 };
+const COST = { merge: 2.8, make: 1.2, press: 3.0, bench: 3.0, open: 1.5, sell: 3.5, build: 6, refill: 1.5, rescue: 1.5, swap: 2, recycle: 2.5, take: 2.5, haul: 2, boost: 2, factory: 6, upgrade: 5, pick: 4, perk: 4, choose: 4, think: 3 };
 const STRAT = {
   casual: { slow: 1.45, noise: 0.2, factory: false, sellAll: 0.5, breaks: true, chip: 0.35 },
   builder: { slow: 1, noise: 0, factory: 'rich', sellAll: 0 },
@@ -36,12 +36,12 @@ const units = (c, t) => value(t) * (c === 'toy' ? 2 : 1);
 
 export function run(strategy, seed, minutes = MIN) {
   const P = STRAT[strategy], R = rng(seed + strategy.length * 7919);
-  let s = C.createState({ seed, cx: process.env.ECON_CX || null });
+  let s = C.createState({ seed, cx: process.env.ECON_CX === '0' ? null : process.env.ECON_CX || 'r' });
   let t = 0; const T = minutes * 60;
   const m = {
-    strategy, seed, milestones: [], acts: {}, coins: { income: 0, earned: 0, refill: 0, lineUp: 0 }, orders: { arrived: 0, delivered: 0, shipped: 0, swapped: 0, mat: 0 },
+    strategy, seed, milestones: [], acts: {}, coins: { income: 0, earned: 0, refill: 0, lineUp: 0, up: 0 }, orders: { arrived: 0, delivered: 0, shipped: 0, swapped: 0, mat: 0 },
     store: { made: 0, toSite: 0, toBench: 0, toTruck: 0, takenOut: 0 }, site: { board: 0, store: 0, gift: 0 }, line: { work: 0, full: 0, idle: 0, inputs: 0 },
-    stuck: 0, maxStreak: 0, repetitive: 0, manual: 0, perMin: [], bottleneck: [], rocket: null, launches: 0, perks: 0, idleBreak: 0
+    stuck: 0, maxStreak: 0, streaks: {}, repetitive: 0, manual: 0, perMin: [], bottleneck: [], rocket: null, launches: 0, perks: 0, idleBreak: 0
   };
   let streak = 0, lastKind = '';
   const mark = (kind, label) => m.milestones.push({ t: +(t / 60).toFixed(2), kind, label });
@@ -52,7 +52,7 @@ export function run(strategy, seed, minutes = MIN) {
     const before = s; s = r.state; if (s.coins > before.coins) m.coins.income += s.coins - before.coins;
     const dt = (COST[kind] || 2) * P.slow + extra;
     m.acts[kind] = (m.acts[kind] || 0) + 1;
-    if (!['factory', 'perk', 'choose', 'think'].includes(kind)) { m.manual++; streak = kind === lastKind ? streak + 1 : 1; lastKind = kind; m.maxStreak = Math.max(m.maxStreak, streak); }
+    if (!['factory', 'perk', 'choose', 'think'].includes(kind)) { m.manual++; streak = kind === lastKind ? streak + 1 : 1; lastKind = kind; if (streak > m.maxStreak) { m.maxStreak = streak; m.streaks = { kind, t: +(t / 60).toFixed(1), n: streak }; } }
     events(r.events, before);
     pass(dt);
     const mi = Math.floor(t / 60); (m.perMin[mi] ||= { a: 0, rep: 0 }).a++;
@@ -63,6 +63,13 @@ export function run(strategy, seed, minutes = MIN) {
       if (e.type === 'built') { if (e.launch) { m.launches++; mark('launch', 'launch' + e.launch); } else { mark('building', e.id); if (e.id === 'rocket') m.rocket = +(t / 60).toFixed(2); } }
       if (e.type === 'rocketStage') mark('stage', 'rocket stage ' + e.stage);
       if (e.type === 'assembled') mark('robot', e.id + (e.g ? '*' : ''));
+      if (e.type === 'raised') { m.coins.up += e.cost; mark('upgrade', e.id + e.lv + (e.pick || '')); }
+      if (e.type === 'tuned') { m.coins.up += e.cost; mark('tune', e.id + e.lv); }
+      if (e.type === 'jobDone') { mark('job', e.name); (m.jobs ||= []).push({ t: +(t / 60).toFixed(1), kind: e.kind }); }
+      if (e.type === 'landmark') mark('landmark', e.id);
+      if (e.type === 'season') mark('season', 'season ' + e.n);
+      if (e.type === 'milestone') mark('milestone', e.id);
+      if (e.type === 'surplus') m.surplus = (m.surplus || 0) + 1;
       if (e.type === 'perk') { m.perks++; mark('perk', e.id); }
       if (e.type === 'delivered') { m.orders.delivered++; if (e.order?.mat) m.orders.mat++; }
       if (e.type === 'shipped') m.orders.shipped++;
@@ -108,6 +115,22 @@ export function run(strategy, seed, minutes = MIN) {
     if (did) pass(COST.factory * P.slow), m.acts.factory = (m.acts.factory || 0) + 1;
     return did;
   };
+  // 1.0: spending coins. Each strategy has its own habit; every purchase takes time to look and tap
+  let lastUp = -99;
+  const upgrade = () => {
+    if (!C.v1?.(s) || t - lastUp < (P.breaks ? 60 : 20)) return false;
+    let list = C.upgradeList(s).filter(u => u.cost <= s.coins); if (!list.length) return false;
+    const p = C.nextProject(s); if (p?.kind === 'landmark' && s.coins < p.coins + list[0].cost && strategy !== 'casual') return false; // saving for the landmark
+    if (strategy === 'automation') { const b = list.filter(u => u.kind === 'robot' || ['machine', 'power', 'robot'].includes(u.id)); if (b.length) list = b; }
+    if (strategy === 'builder') list = list.filter(u => s.coins >= u.cost * 1.3); if (!list.length) return false;
+    if (strategy === 'casual' && R() < 0.6) { lastUp = t; return false; }
+    const u = list[0]; lastUp = t;
+    return u.kind === 'robot' ? act('upgrade', C.upgradeRobot(s, u.id)) : act('upgrade', C.upgradeBuilding(s, u.id, u.lv === 3 ? (strategy === 'automation' ? { power: 'b', machine: 'a', robot: 'b' }[u.id] || 'a' : R() < 0.5 ? 'a' : 'b') : null));
+  };
+  let pickedCh = '';
+  const pickJob = () => {
+    if (!s.dist || R() > 0.02) return false; const k = Math.floor(R() * 3), key = s.dist.ch + ':' + k; if (pickedCh === key) return false; pickedCh = key; return act('pick', C.pickJob(s, k));
+  };
   const sellReady = () => {
     const o = s.orders.find(x => C.ready ? C.ready(s, x) : C.orderCells(s, x));
     return o ? act('sell', C.deliver(s, o.id)) : false;
@@ -131,7 +154,10 @@ export function run(strategy, seed, minutes = MIN) {
     if (s.choice === 'perk') { const ids = C.perkOffer(s), k = P.factory === 'max' ? (ids.includes('speed') ? 'speed' : ids[0]) : ids[Math.floor(R() * ids.length)]; if (act('perk', C.pickPerk(s, k))) continue; }
     if (s.choice === 'machine') { if (act('choose', C.choose(s, seed % 2 ? 'toys' : 'parts'))) continue; }
     if (s.choice && C.rocketReward && s.choice === 'stage') { const ids = C.stageOffer(s); if (act('perk', C.pickStage(s, ids[Math.floor(R() * ids.length)]))) continue; }
-    if (factory()) continue;
+    if (upgrade()) continue;
+    if (P.noise && pickJob()) continue;
+    if (!C.v1?.(s) && factory()) continue;
+    if (C.v1?.(s) && P.factory === 'max' && C.jobOpen(s, 'ship') && !C.workers(s, 'ship').length && s.robots.length >= 5) { if (act('factory', C.setJob(s, s.robots[4].id, 'ship'))) continue; }
     // the street's speed-up chip (v0.25): seen without opening the Factory sheet; tapped now and then
     if (P.chip && C.boostOffer && R() < P.chip * 0.1) { const o = C.boostOffer(s); if (o && act('boost', C.upgradeLine(s, o.c))) continue; }
     if (P.noise && R() < P.noise && casualMove()) continue;
@@ -145,7 +171,7 @@ export function run(strategy, seed, minutes = MIN) {
       if (a.k === 'build') done = act('build', C.build(s));
       else if (a.k === 'haul') done = act('haul', C.haul(s));
       else if (a.k === 'merge') done = act('merge', C.drop(s, a.pair[0], a.pair[1]));
-      else if (a.k === 'press' || a.k === 'bench') done = act(a.k, C.drop(s, a.from, a.at));
+      else if (a.k === 'press' || a.k === 'bench' || a.k === 'invest') done = act(a.k, C.drop(s, a.from, a.at));
       else if (a.k === 'open') done = act('open', C.open(s, a.at));
       else if (a.k === 'sell') { const o = s.orders.find(x => x.slot === a.slot); done = o ? act('sell', C.deliver(s, o.id)) : false; }
       else if (a.k === 'make') done = act('make', C.spawn(s, a.at));
@@ -156,12 +182,12 @@ export function run(strategy, seed, minutes = MIN) {
     if (!done && !sellReady() && !freeSpace()) { m.stuck++; pass(3 * P.slow); }
   }
   // summary of this run
-  const ms = m.milestones.filter(x => ['building', 'stage', 'launch', 'robot'].includes(x.kind)).map(x => x.t);
+  const ms = m.milestones.filter(x => ['building', 'stage', 'launch', 'robot', 'job', 'landmark', 'season', 'upgrade'].includes(x.kind)).map(x => x.t);
   const pts = [0, ...ms, minutes], gaps = pts.slice(1).map((x, k) => +(x - pts[k]).toFixed(2));
   const after = (from, arr) => { const p = [from, ...arr.filter(x => x > from), minutes]; return p.slice(1).map((x, k) => x - p[k]); };
   m.gaps = { max: Math.max(...gaps), median: med(gaps), maxAfter12: Math.max(...after(12, ms)), count: ms.length };
   m.coins.earned = s.stats.earned || 0; m.coins.end = s.coins; m.coins.spent = s.stats.spent || 0;
-  m.final = { level: s.level, built: s.built.length, robots: s.robots.length, launches: s.launches || 0, store: Object.values(s.store || {}).reduce((a, b) => a + b, 0) };
+  m.final = { level: s.level, built: s.built.length, robots: s.robots.length, launches: s.launches || 0, chapter: s.dist?.ch ?? null, marks: s.dist?.marks?.length || 0, seasons: s.dist?.seasons || 0, up: { ...s.up }, robotLv: s.robots.map(r => r.lv || 1), store: Object.values(s.store || {}).reduce((a, b) => a + b, 0) };
   if (process.env.ECON_DUMP) m.endState = s;
   m.repPerMin = +(m.repetitive / minutes).toFixed(1); m.actsPerMin = +(m.manual / minutes).toFixed(1);
   m.postRocket = m.rocket != null ? { minutes: +(minutes - m.rocket).toFixed(1), milestones: ms.filter(x => x > m.rocket).length, maxGap: +Math.max(...after(m.rocket, ms)).toFixed(1) } : null;
@@ -179,6 +205,7 @@ export function summarize(runs) {
     rows.push({
       strategy: k, runs: rs.length,
       maxGap: M(r => r.gaps.max), medGap: M(r => r.gaps.median), maxGapAfter12: M(r => r.gaps.maxAfter12), milestones: M(r => r.gaps.count),
+      upCoins: M(r => r.coins.up), marks: M(r => r.final.marks), seasons: M(r => r.final.seasons), jobs: M(r => r.jobs?.length || 0), miles: M(r => r.milestones.filter(x => x.kind === 'milestone').length),
       rocketMin: M(r => r.rocket ?? 99), rocketDone: rs.filter(r => r.rocket != null).length, launches: M(r => r.launches),
       income: M(r => r.coins.income), spentPct: M(r => pct(r.coins.spent, r.coins.income + 15)), lineUpCoins: M(r => r.coins.lineUp), coinsEnd: M(r => r.coins.end),
       lineFullPct: M(r => pct(r.line.full, lineT(r))), lineIdlePct: M(r => pct(r.line.idle, lineT(r))), lineWorkPct: M(r => pct(r.line.work, lineT(r))),
@@ -196,6 +223,6 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   for (const st of STRATS) for (let k = 0; k < SEEDS; k++) runs.push(run(st, 1000 + k * 37));
   const rows = summarize(runs);
   console.log(`core ${path.relative(process.cwd(), CORE)} (VERSION ${C.VERSION}), ${SEEDS} seeds x ${MIN} min, medians per strategy`);
-  console.table(rows);
+  console.table(Object.fromEntries(Object.keys(rows[0]).filter(k => k !== 'strategy').map(k => [k, Object.fromEntries(rows.map(r => [r.strategy, r[k]]))])));
   const out = arg('json'); if (out) fs.writeFileSync(out, JSON.stringify({ core: C.VERSION, seeds: SEEDS, minutes: MIN, rows, runs }, null, 1));
 }

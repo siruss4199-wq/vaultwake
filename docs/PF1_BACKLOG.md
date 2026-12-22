@@ -3,7 +3,7 @@
 Recovery: `pf-v0.26.1-baseline` (2acca02) and every earlier branch stay untouched. Each milestone is a pushed commit.
 
 - [x] M0 Audit and backlog
-- [ ] M1 Rules: building levels + specialisation, robot levels, no refills/fuel, district + jobs, milestones, save import, simulator, unit tests
+- [x] M1 Rules: building levels + specialisation, robot levels, no refills/fuel, district + jobs, milestones, save import, simulator, unit tests
 - [ ] M2 Art: building levels and landmarks on the street
 - [ ] M3 Interface: building cards, factory sheet, goal bar for job kinds, settings, milestones page, street life
 - [ ] M4 Product: migration, offline summary, error recovery, pause, accessibility
