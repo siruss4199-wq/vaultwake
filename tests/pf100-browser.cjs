@@ -89,6 +89,12 @@ let pass = 0, fail = 0; const ok = (g, c, m) => { c ? pass++ : fail++; console.l
       ok(g, await p.until(() => window.__pf5.state.dist.marks[0] === 'clock' && /Clock/.test(document.querySelector('.banner b')?.textContent || '')), 'the landmark opens'); await p.shot('open');
       ok(g, await p.until(() => !document.querySelector('.app.peek') && /Launch/.test(document.querySelector('#goal .gname')?.textContent || '')), 'and the next chapter begins'); await p.waitForTimeout(500); await p.shot('after'); return p;
     },
+    async tips(g) {
+      for (const d of [150, 900, 2200]) { // whenever it happens, switching tips off ends the guided step too
+        const p = await open(g); await p.waitForTimeout(d); await p.click('#settings'); await p.click('[data-tips="off"]'); await p.keyboard.press('Escape'); await p.evaluate(() => document.querySelectorAll('.bookSheet').forEach(n => n.remove())); await p.waitForTimeout(2300);
+        ok(g, await p.locator('.coach.show').count() === 0, `tips off after ${d} ms: no card comes back`); if (d === 2200) return p; await p.context().close();
+      }
+    },
     async save(g) {
       const o = C.createState({ seed: 5, cx: 'b' }); o.coins = 321; o.stats.taps = 9; const p = await open(g, { old: { 'pocket-foundry-v9-cxb': JSON.stringify(o) } });
       ok(g, (await p.s()).cx === 'r' && (await p.s()).coins === 321, 'a v0.26 factory moves to 1.0'); ok(g, await p.evaluate(() => !!localStorage.getItem('pocket-foundry-v9-cxb')), 'the old save is left alone');

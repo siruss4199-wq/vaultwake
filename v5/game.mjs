@@ -1760,6 +1760,8 @@ let tipNow = null; // v0.24 telemetry: the guided step on screen (see tipTrack)
 let coachCard = null, coachEl = null, coachTimer = null, coachUntil = 0, moves = 0, demoT = null;
 const snoozed = {}, snoozes = {}, noteQ = [];
 const coachOn = () => !state.tut.off;
+// tips switched off: the guided step ends too, or its card would come back
+function tipsOff() { if (task && !task.explicit) suspendTask(); hideCoach(); }
 const coachUi = () => ({ swap: [...vehicles.entries()].find(([, v]) => v._b?.classList.contains('canSwap'))?.[0] || null });
 const coachBusy = () => !!(drag || building || delivering || peeking || document.querySelector('.disc, .bookSheet, .choice'));
 const held = () => Object.fromEntries(Object.entries(snoozed).filter(([, m]) => m > moves).map(([k]) => [k, 1]));
@@ -1951,7 +1953,7 @@ function openHelp() {
     const b = e.target.closest?.('button');
     if (!b) { if (!e.target.closest('.sheet')) d.remove(); return; }
     e.stopPropagation();
-    if (b.dataset.a === 'tips') { state.tut.off = !state.tut.off; save(); tel.log('tutOff', { off: state.tut.off ? 1 : 0, from: 'guide' }); b.classList.toggle('on', !state.tut.off); b.textContent = state.tut.off ? 'Off' : 'On'; if (state.tut.off) hideCoach(); return; }
+    if (b.dataset.a === 'tips') { state.tut.off = !state.tut.off; save(); tel.log('tutOff', { off: state.tut.off ? 1 : 0, from: 'guide' }); b.classList.toggle('on', !state.tut.off); b.textContent = state.tut.off ? 'Off' : 'On'; if (state.tut.off) tipsOff(); return; }
     d.remove();
     if (b.dataset.a === 'intro') return intro(true);
     showMe(b.dataset.r);
@@ -2772,7 +2774,7 @@ function openSettings() {
     <p class="lab">Tips while you play</p><div class="seg" role="radiogroup" aria-label="Tips">${[['on', 'On'], ['off', 'Off']].map(([k, n]) => `<button type="button" role="radio" aria-checked="${(state.tut.off ? 'off' : 'on') === k}" class="${(state.tut.off ? 'off' : 'on') === k ? 'on' : ''}" data-tips="${k}">${n}</button>`).join('')}</div>
     <button type="button" class="wide" data-a="help">How to play</button><button type="button" class="wide warn" data-a="restart">Start over</button><p class="ver">Pocket Foundry ${C.VERSION}${storageOk ? ' · saves by itself' : ' · this browser does not allow saving'}</p>`, (b, close) => {
     if (b.dataset.s) { setSound(b.dataset.s); return openSettings(); }
-    if (b.dataset.tips) { state.tut.off = b.dataset.tips === 'off'; save(); if (state.tut.off) hideCoach(); return openSettings(); }
+    if (b.dataset.tips) { state.tut.off = b.dataset.tips === 'off'; save(); if (state.tut.off) tipsOff(); return openSettings(); }
     close(); if (b.dataset.a === 'help') openHelp(); if (b.dataset.a === 'restart') $('restart').onclick();
   });
 }
