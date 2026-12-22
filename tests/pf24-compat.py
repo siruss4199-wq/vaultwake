@@ -16,6 +16,10 @@ from selenium.webdriver.common.action_chains import ActionChains
 
 ENGINE = sys.argv[1]
 BASE = sys.argv[2] if len(sys.argv) > 2 else 'http://127.0.0.1:8080'
+# v0.26: run against a deployed preview (game at the root, no CrazyGames build there): PF_WEB_PATH=/index.html PF_CG_PATH=skip
+# PF_Q: extra query (e.g. cx=d); PF_EXPECT: the version the page must report
+WEB_PATH = os.environ.get('PF_WEB_PATH', '/site/index.html'); CG_PATH = os.environ.get('PF_CG_PATH', '/dist/crazygames/index.html')
+XQ = ('&' + os.environ['PF_Q']) if os.environ.get('PF_Q') else ''; EXPECT = os.environ.get('PF_EXPECT')
 OUT = sys.argv[3] if len(sys.argv) > 3 else 'compat-' + ENGINE
 os.makedirs(OUT, exist_ok=True)
 
@@ -79,7 +83,7 @@ try:
     for (w, h) in [(907, 510), (1280, 720), (500, 900) if ENGINE == 'firefox' else (390, 844)]:
         name = f'{w}x{h}'
         got = viewport(d, w, h)
-        d.get(f'{BASE}/site/index.html?debug&reset&seed=7&t={time.time()}')
+        d.get(f'{BASE}{WEB_PATH}?debug&reset&seed=7{XQ}&t={time.time()}')
         wait(d, "window.__pf5 && document.querySelectorAll('#grid .cell').length === 63 && !document.getElementById('boot')")
         time.sleep(1.5)
         m = info(d); checks = []
@@ -88,6 +92,7 @@ try:
             return cond
         # a desktop browser window has a minimum width (Firefox 500, WebKitGTK ~447): portrait then runs at the narrowest it allows
         ok(list(got) == [w, h] or (h > w and got[1] == h and got[0] < got[1]), f'viewport {got}')
+        if EXPECT: v = d.execute_script('return [window.__pf5.C.VERSION, document.documentElement.dataset.cx || ""]'); ok(v[0] == EXPECT, f'version {v[0]} variant "{v[1]}"')
         ok(m['wide'] == (w > h), 'desktop job rack' if w > h else 'portrait layout')
         g = m['grid']; ok(g[0] >= 0 and g[1] >= 0 and g[0] + g[2] <= m['vw'] + 1 and g[1] + g[3] <= m['vh'] + 1, f'board on screen {g}')
         ok(m['cell'][2] >= (40 if w > h else 36), f"cell {m['cell'][2]}px")
@@ -123,13 +128,16 @@ try:
         print(name, *checks, sep='\n  ')
     # the CrazyGames build with the real SDK (local mode on 127.0.0.1)
     viewport(d, 907, 510)
-    d.get(f'{BASE}/dist/crazygames/index.html?debug&reset&seed=7&t={time.time()}')
     try:
+        if CG_PATH == 'skip': raise LookupError
+        d.get(f'{BASE}{CG_PATH}?debug&reset&seed=7{XQ}&t={time.time()}')
         wait(d, 'window.PFPlatform && PFPlatform.ready && PFPlatform.starts >= 1', 30); time.sleep(2)
         pi = d.execute_script('return JSON.parse(JSON.stringify(PFPlatform))')
         cg = [('ok ' if pi['starts'] == 1 else 'FAIL ') + f"CrazyGames SDK {pi['environment']}: gameplayStart x{pi['starts']}, data {pi['data']}"]
     except AssertionError as e:
         cg = ['FAIL CrazyGames build: ' + str(e)]
+    except LookupError:
+        cg = ['skipped: no CrazyGames build at this address']
     failed += sum(c.startswith('FAIL') for c in cg); print('crazygames', *cg, sep='\n  ')
     results.append({'frame': 'crazygames 907x510', 'checks': cg})
 finally:
