@@ -10,6 +10,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { chains, generators, machines, robots } from './items.mjs';
 import * as world from './world.mjs';
 import * as F from './factory.mjs';
+import * as GA from './growth-art.mjs';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
@@ -70,8 +71,8 @@ function renderObject(obj, opts = {}) {
 }
 
 // Factory island: one fixed camera for every layer so the game can stack them.
-function renderFactory({ w = 1800, h = 1200, elev = 40, zoom = 1.0, exposure = 0.95 } = {}) {
-  const root = F.factory();
+function renderFactory({ w = 1800, h = 1200, elev = 40, zoom = 1.0, exposure = 0.95, only = null } = {}) {
+  const root = F.factory(); if (only) GA.addGrowth(root);
   // soft PCF here: VSM speckles on the large flat roofs of the street
   renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.needsUpdate = true;
   renderer.setSize(w, h); renderer.toneMappingExposure = exposure;
@@ -96,6 +97,7 @@ function renderFactory({ w = 1800, h = 1200, elev = 40, zoom = 1.0, exposure = 0
   const shadowMat = new THREE.ShadowMaterial({ opacity: 0.22 });
   const out = {};
   for (const L of groups) {
+    if (only && !new RegExp(only).test(L.userData.layer)) continue;
     for (const G of groups) {
       const isBase = G.userData.layer === 'base';
       G.visible = G === L || isBase;
@@ -111,6 +113,8 @@ function renderFactory({ w = 1800, h = 1200, elev = 40, zoom = 1.0, exposure = 0
 }
 
 window.jobs = {
+  mark: (id) => renderObject(GA.markIcon(id), { elev: 26, exposure: 0.95, ortho: true, fill: 0.9 }),
+  level: (id, v) => { const g = GA.building(id, v); g.rotation.y = -0.45; return renderObject(g, { elev: 30, exposure: 0.95, ortho: true, fill: 0.9 }); },
   factory: (o) => renderFactory(o),
   veh: (k) => renderObject(F.vehicle(k), { size: 512, elev: 31, ortho: true, fill: 0.9 }),
   icon: (id) => renderObject(F.buildingIcon(id), { elev: 30, exposure: 0.95, ortho: true, fill: 0.9 }),

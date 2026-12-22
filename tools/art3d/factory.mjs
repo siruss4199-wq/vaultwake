@@ -68,7 +68,7 @@ function gable(w, d, h, col, y) {
 const crate = (s = 0.45, seed = 6) => rbox(s, s, s, 0.04, M.wood(seed));
 
 // ---------------------------------------------------------------- buildings
-const B = {
+export const B = {
   // Toy Workshop: the plaster hall where the toys are put together
   toyshop: () => {
     const h = hall(4.0, 1.9, 2.6, M.paint(PLASTER, 0.75), TEAL_D); windows(h, 4.0, 1.9, 1.32, 5);
