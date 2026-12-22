@@ -71,6 +71,10 @@ html[data-cx="r"] .making i { font-style: normal; font-weight: 900; margin: 0 1p
 html[data-cx="r"] .banner { width: max-content; max-width: min(94%, 420px); white-space: normal; line-height: 1.2; } html[data-cx="r"] .banner * { line-height: 1.2; }
 @media (prefers-reduced-motion: reduce) { .upTag, #book.ping { animation: none; } }
 /* the button needs the room on a phone: what it unlocks is shown while parts are still missing */
-html[data-cx="r"] .app:not(.wide) .goal.job.ready .unl { display: none !important; }
+html[data-cx="r"] .goal.job.ready .unl, html[data-cx="r"] .goal.dist.ready .how img { display: none !important; }
 /* CrazyGames: no text under 11 px in the smallest frame (800x450, where the page is scaled down) */
 html[data-cx="r"][data-dl] .app.wide .planRow span { font-size: 13.2px; } html[data-cx="r"] #factory .fbadge { font-size: 13px; } html[data-cx="r"] .goal.job .gcount { font-size: 13px !important; }
+/* the band and the street inside it move together (no strip of sky under the road) */
+html[data-cx="r"] body:not(.reduced) .app.settled .world { transition: height .4s cubic-bezier(.3,0,.2,1), margin .4s cubic-bezier(.3,0,.2,1); }
+html[data-cx="r"] body:not(.reduced) .app.settled .stage { transition: left .4s cubic-bezier(.3,0,.2,1), top .4s cubic-bezier(.3,0,.2,1), width .4s cubic-bezier(.3,0,.2,1), height .4s cubic-bezier(.3,0,.2,1); }
+html[data-cx="r"] .app.wide .banner { transform: translateX(-50%); }

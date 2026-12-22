@@ -117,6 +117,7 @@ stage.addEventListener('transitionend', e => { if (e.target === stage) dodgeSign
 // the Clockwork Pup is the face of the game, down to the browser tab
 { const l = document.createElement('link'); l.rel = 'icon'; l.href = ART('bot-pup'); document.head.appendChild(l); }
 document.documentElement.style.setProperty('--bench', `url("${ART('world-bench')}")`);
+let lookX = null, lookT = null; // 1.0, beside the board: where the street camera looks for a moment
 let peeking = false, peekT = null, peekAt = null; // peekAt: the x (in % of the street) a peek centres on
 const cells = [];
 for (let i = 0; i < C.N; i++) {
@@ -216,7 +217,7 @@ function camera(W, worldH, peekH) {
   const tall = Math.min(1.35, 1 / (1 - CURB - topOk));
   const zoomCap = desk() ? 2.25 : app.classList.contains('wide') ? 3 : 1.7; // v0.23: a street, not a close-up
   const stageW = peeking ? Math.min(W * 2, (peekH - 6) * ASPECT) : Math.max(W, Math.min(W * zoomCap, worldH * tall * ASPECT)), stageH = stageW / ASPECT;
-  const fx = peeking && peekAt != null ? peekAt : camFocus();
+  const fx = peeking && peekAt != null ? peekAt : lookX ?? camFocus();
   stage.style.width = stageW + 'px'; stage.style.height = stageH + 'px';
   stage.style.top = peekH - stageH * (peeking ? 1 : 1 - CURB) + 'px';
   const left = Math.min(0, Math.max(W - stageW, W / 2 - stageW * fx / 100)); stage.style.left = left + 'px'; stage.style.transform = 'none';
@@ -802,7 +803,10 @@ function updateBubble(b, o, build) {
 // Tap the island (or meet a new robot): the band grows for a few seconds, then settles back.
 function peek(on, ms = 4200) {
   clearTimeout(peekT);
-  if (on && app.classList.contains('wide')) return; // the street is already big beside the board
+  if (on && app.classList.contains('wide')) { // the street is already big beside the board: only the camera turns
+    if (C.v1(state) && peekAt != null) { lookX = peekAt; peekAt = null; clearTimeout(lookT); stage.classList.add('pan'); layout(); lookT = setTimeout(() => { lookX = null; layout(); setTimeout(() => stage.classList.remove('pan'), 500); }, ms); }
+    return;
+  }
   if (on === peeking) { if (on) { layout(); peekT = setTimeout(() => peek(false), ms); } return; }
   peeking = on; app.classList.toggle('peek', on); layout(); if (!on) peekAt = null;
   setTimeout(dodgeSign, 380);
@@ -1535,6 +1539,9 @@ function banner(p) {
   const b = document.createElement('div'); b.className = 'banner';
   b.innerHTML = `<img src="${ART(C.projectIcon(p))}" alt=""><div><b>${p.name}</b><span>${p.does}</span></div>`;
   app.appendChild(b); setTimeout(() => b.remove(), 2600);
+  if (C.v1(state) && app.classList.contains('wide')) { // over the street, where it happened, not over the board
+    const w = $('world').getBoundingClientRect(), z = appRect(); Object.assign(b.style, { left: w.left - z.left + w.width / 2 + 'px', top: 'auto', bottom: z.bottom - w.bottom + 10 + 'px', maxWidth: w.width - 14 + 'px' });
+  }
 }
 function finale() {
   sfx('finale'); buzz('milestone'); tel.moment('finale');

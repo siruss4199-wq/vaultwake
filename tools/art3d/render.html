@@ -112,7 +112,25 @@ function renderFactory({ w = 1800, h = 1200, elev = 40, zoom = 1.0, exposure = 0
   return { layers: out, anchors, size: [w, h] };
 }
 
+// 1.0 store covers: the game's own models in one perspective scene. The sky stays transparent (the page paints it).
+// place: [[make, x, z, rotationY, scale, y=0], ...]
+function renderCover({ w, h, cam: C0, look, fov = 30, place, ground = true }) {
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.setSize(w, h); renderer.toneMappingExposure = 0.8;
+  const scene = new THREE.Scene(); scene.environment = env; scene.environmentIntensity = 0.8;
+  const make = { b: ([id, v]) => (v ? GA.building(id, v) : F.B[id]()), bot: ([id]) => robots[id](), item: ([c, t]) => chains[c][t](), mark: ([id]) => GA.markIcon(id), world: ([id]) => world[id]() };
+  if (ground) {
+    const g = new THREE.Mesh(new THREE.CircleGeometry(60, 64), new THREE.MeshStandardMaterial({ color: '#8fb573', roughness: 1 })); g.rotation.x = -Math.PI / 2; g.position.y = -0.02; g.receiveShadow = true; scene.add(g);
+    const y = new THREE.Mesh(new THREE.PlaneGeometry(60, 13), new THREE.MeshStandardMaterial({ color: '#dccfb4', roughness: 1 })); y.rotation.x = -Math.PI / 2; y.position.set(0, 0, 2.6); y.receiveShadow = true; scene.add(y);
+  }
+  for (const [kind, x, z, ry = 0, sc = 1, y = 0, rz = 0] of place) { const [k, ...a] = kind.split(':'), o = make[k](a), g = new THREE.Group(); g.add(o); if (kind === 'bot:pup') for (const s of [-1, 1]) { const e = (r, c, dx) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), new THREE.MeshStandardMaterial({ color: c, roughness: 0.2 })); m.position.set(1.08 + dx, 1.36, s * 0.17); o.add(m); }; e(0.1, '#ffffff', 0); e(0.055, '#1b2226', 0.06); } g.position.set(x, y, z); g.rotation.set(0, ry, rz); g.scale.setScalar(sc); g.traverse(m => { if (m.isMesh) m.castShadow = m.receiveShadow = true; if (m.isSprite && k !== 'bot') m.visible = false; }); scene.add(g); }
+  const key = new THREE.DirectionalLight('#fff0d8', 2.6); key.position.set(-9, 15, 12); key.castShadow = true; key.shadow.mapSize.set(4096, 4096); key.shadow.radius = 5; key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02; Object.assign(key.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 0.1, far: 80 }); scene.add(key, key.target);
+  const rim = new THREE.DirectionalLight('#ffd9a8', 1.4); rim.position.set(8, 6, -8); scene.add(rim);
+  const cam = new THREE.PerspectiveCamera(fov, w / h, 0.1, 300); cam.position.set(...C0); cam.lookAt(...look);
+  renderer.render(scene, cam); return renderer.domElement.toDataURL('image/png');
+}
+
 window.jobs = {
+  cover: o => renderCover(o),
   mark: (id) => renderObject(GA.markIcon(id), { elev: 26, exposure: 0.95, ortho: true, fill: 0.9 }),
   level: (id, v) => { const g = GA.building(id, v); g.rotation.y = -0.45; return renderObject(g, { elev: 30, exposure: 0.95, ortho: true, fill: 0.9 }); },
   factory: (o) => renderFactory(o),
