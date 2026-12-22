@@ -31,14 +31,15 @@ export const unlockName = c => C.PROJECTS.find(p => p.id === UNLOCK[c])?.name ||
 // the building (the main goal), the robot on the Workbench, then the trucks (optional).
 export function objectives(s) {
   const out = [], p = C.nextProject(s);
-  if (p) out.push({ kind: 'site', key: 'site:' + p.id, name: p.name, icon: C.projectIcon(p), needs: C.contract(s).map(n => ({ c: n.c, t: n.t, done: n.done })) });
+  // (a district job that only counts something has no parts to list: the goal bar shows its progress)
+  if (p && p.needs.length) out.push({ kind: 'site', key: 'site:' + p.id, name: p.name, icon: C.projectIcon(p), needs: C.contract(s).map(n => ({ c: n.c, t: n.t, done: n.done })) });
   const bi = C.bench(s);
   if (bi >= 0) { const bp = C.blueprint(s), load = s.cells[bi].load || []; out.push({ kind: 'bench', key: 'bench:' + s.bp, name: (bp.gold ? 'Golden ' : '') + bp.name, icon: 'bot-' + bp.id, role: bp.role, perk: bp.perk, gold: bp.gold, needs: bp.needs.map((n, k) => ({ c: n.c, t: n.t, done: !!load[k] })) }); }
   for (const o of s.orders) out.push({ kind: 'order', key: 'order:' + o.id, slot: o.slot, name: o.special ? o.name : o.slot === 'truck' ? 'Truck' : o.slot === 'van' ? 'Van' : 'Pickup', icon: o.slot === 'truck' ? 'veh-truck' : 'veh-van', reward: o.reward, special: !!o.special, needs: o.needs.map(n => ({ c: n.c, t: n.t, done: false })) });
   return out;
 }
 export const objective = (s, key) => objectives(s).find(o => o.key === key) || null;
-export const siteKey = s => { const p = C.nextProject(s); return p ? 'site:' + p.id : null; };
+export const siteKey = s => { const p = C.nextProject(s); return p && p.needs.length ? 'site:' + p.id : null; };
 export const benchKey = s => (C.bench(s) >= 0 ? 'bench:' + s.bp : null);
 export const orderKey = (s, slot) => { const o = s.orders.find(x => x.slot === slot); return o ? 'order:' + o.id : null; };
 
@@ -137,7 +138,7 @@ export function makeStep(s, c, t, res = new Set(), depth = 0) {
   // a gift crate on the floor is a free part: open it before making more (not in the very
   // first task, which teaches the machine; always once the machine is empty)
   if (gift >= 0 && s.built.length > 0) return { k: 'open', at: gift };
-  if (g.n > 0 || g.h > 0) return C.nearestEmpty(s, gi) < 0 ? room(s, res) : { k: 'make', at: gi, c, t: C.outTier(g) };
+  if (g.n > 0 || g.h > 0) return C.nearestEmpty(s, gi) < 0 ? room(s, res) : { k: 'make', at: gi, c, t: C.genTier(s, g) };
   if (gift >= 0) return { k: 'open', at: gift };
   const f = C.bestFuel(s, gi); if (f >= 0 && !res.has(f)) return { k: 'fuel', from: f, at: gi, c: s.cells[f].c, t: s.cells[f].t };
   if (C.rescue(s, gi)) return { k: 'rescue', at: gi };
@@ -157,6 +158,7 @@ export function nextStep(s, key, first = -1) {
   const base = { key, kind: o.kind, name: o.name, total: o.needs.length, left: st.filter(x => x !== 'done').length, ready: st.filter(x => x === 'ready' || x === 'stored').length };
   // what is ready goes in now: the site and the Workbench take parts one by one, a truck takes the whole order
   if (o.kind === 'site') { const k = al.findIndex(i => i >= 0 || i === STORE); if (k >= 0) return { ...base, k: 'site', need: k, from: al[k], pin: true, c: o.needs[k].c, t: o.needs[k].t, store: al[k] === STORE }; }
+  if (o.kind === 'site' && C.canPay(s)) return { ...base, k: 'site', need: 0, from: -1, pin: true, c: o.needs[0].c, t: o.needs[0].t };
   if (o.kind === 'bench') { const k = al.findIndex(i => i >= 0); if (k >= 0) return { ...base, k: 'bench', need: k, from: al[k], at: C.bench(s), c: s.cells[al[k]].c, t: s.cells[al[k]].t }; }
   if (o.kind === 'bench') { const k = al.findIndex(i => i === STORE); if (k >= 0) return { ...base, k: 'benchStore', need: k, from: -1, at: C.bench(s), c: o.needs[k].c, t: o.needs[k].t, store: true }; }
   if (o.kind === 'order' && st.every(x => x === 'ready' || x === 'stored')) return { ...base, k: 'truck', slot: o.slot, from: al[0], reward: o.reward, need: 0, c: o.needs[0].c, t: o.needs[0].t };
@@ -198,6 +200,7 @@ export function stepText(s, st) {
     case 'bin': return 'Board full: drag a spare part to the bin';
     case 'open': return 'Tap the gift crate: a free part';
     case 'take': return `Take the ${name(st.c, st.t)} out of Storage`;
+    case 'upgrade': return `Drop the ${name(st.c, st.t)} on the ${genName(g)}: a permanent upgrade`;
     case 'golden': return `Needs a golden ${name(st.c, st.t)}: they turn up in merges and gifts`;
     case 'locked': return st.why === 'crates' ? 'Find it in crates and gifts' : `Unlocks with the ${st.why}`;
     default: return 'Keep merging';
@@ -210,10 +213,10 @@ export function stepGets(s, st) {
     case 'make': case 'take': return st.c + st.t;
     case 'open': return 'mach-gift';
     case 'press': return 'toy' + (st.toy || st.t + bonus(s));
-    case 'site': return 'icon-' + st.key.split(':')[1];
+    case 'site': return C.projectIcon(C.nextProject(s));
     case 'bench': case 'benchStore': return 'mach-bench';
     case 'truck': return 'world-coin';
-    case 'fuel': case 'rescue': case 'refill': { const g = s.cells[st.at]; return g ? C.GENS[g.g] + C.outTier(g) : 'world-coin'; }
+    case 'fuel': case 'rescue': case 'refill': { const g = s.cells[st.at]; return g ? C.GENS[g.g] + C.genTier(s, g) : 'world-coin'; }
     default: return null;
   }
 }
@@ -233,6 +236,8 @@ export const TEACH = {
   open: ['gift', 'Gifts hold a free part, sometimes two'],
   bin: ['bin', 'It frees a space and pays a coin or two']
 };
+// 1.0: machines never run dry and coins raise buildings, so two lines say something else
+export const teachOf = (s, k) => (C.v1(s) && k === 'make' ? ['make', 'Every tap makes a pair, free'] : C.v1(s) && k === 'truck' ? ['truck', 'Coins raise your buildings and robots'] : TEACH[k] || []);
 // the why: which objective this part is for, and how far along it is
 export function purpose(s, st) {
   const o = objective(s, st.key); if (!o) return '';

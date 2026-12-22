@@ -16,7 +16,9 @@ export { UPGRADES, RESPEC, ROBOT_COST, ROBOT_MAX_LV, LANDMARKS, MILESTONES };
 export const COLS = 7, ROWS = 9, N = COLS * ROWS, MAX_TIER = 7;
 export const VERSION = '1.0.0-rc.1';
 export const SAVE_KEY = 'pocket-foundry-v9';
-export const OLD_SAVE_KEYS = ['pocket-foundry-v8', 'pocket-foundry-v7']; // older saves keep playing
+export const V1_SAVE_KEY = 'pocket-foundry-1'; // 1.0; it imports the newest of the older saves once
+export const OLD_SAVE_KEYS = ['pocket-foundry-v8', 'pocket-foundry-v7'];
+export const IMPORT_KEYS = ['pocket-foundry-v9-cxr', 'pocket-foundry-v9-cxb', SAVE_KEY, ...OLD_SAVE_KEYS]; // older saves keep playing
 // First-robot experiment: 'start' = the Workbench is on the board from the first
 // second (the Pup's silhouette is the long goal), 'early' = it arrives with the
 // Toy Workshop (building 1, v0.13), 'late' = with the Robot Line (building 3, v0.8).
@@ -620,7 +622,9 @@ function sell(s, ev, o, { cells, keys }) {
   // after the sale the Clockwork Pup (the Runner) runs a machine for you: a pair of what the trucks want, no tap
   if (hasBot(s, 'pup') && empties(s) >= 2 && !keys.length) {
     const want = new Set(s.orders.flatMap(x => x.needs.map(n => n.c === 'toy' ? 'gear' : n.c)));
-    const ready = gens(s), pick = ready.find(i => want.has(GENS[s.cells[i].g])) ?? ready[0];
+    let ready = gens(s), pick = ready.find(i => want.has(GENS[s.cells[i].g])) ?? ready[0];
+    // 1.0: it brings only what is missing, and never crowds the bench
+    if (v1(s)) { const c = lackingChain(s); pick = c && empties(s) >= 18 ? ready.find(i => GENS[s.cells[i].g] === c) : undefined; }
     if (pick !== undefined) { s.stats.fetched++; produce(s, ev, pick, 'pup'); }
   }
   return d.net;

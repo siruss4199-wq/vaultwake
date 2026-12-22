@@ -1,4 +1,4 @@
-// v0.26 clarity in a real browser. Default is variant b (P1 systems + visible links); variant d (?cx=d): the building site is a tile on the board, parts are dragged onto it,
+// v0.26 clarity in a real browser. Variant b (?cx=b) (P1 systems + visible links); variant d (?cx=d): the building site is a tile on the board, parts are dragged onto it,
 // no sealed crates, no truck before the Toy Workshop, and P1 stays playable with ?cx=0 in its own save.
 // Usage: PF_BASE=http://127.0.0.1:8080 node tests/pf26-browser.cjs
 const { chromium, devices } = require('playwright');
@@ -12,8 +12,8 @@ async function run(browser, name, opts, mode) {
   const ctx = await browser.newContext(opts); const p = await ctx.newPage();
   const errors = []; p.on('pageerror', e => errors.push(e.message));
   // default: variant b
-  await p.goto(`${BASE}${PATH}?debug&seed=7&nointro&reset`); await p.waitForSelector('.cell .pc'); await p.waitForTimeout(500);
-  assert.equal(await p.evaluate(() => document.documentElement.dataset.cx), 'b', `${name}: default variant b`);
+  await p.goto(`${BASE}${PATH}?debug&cx=b&seed=7&nointro&reset`); await p.waitForSelector('.cell .pc'); await p.waitForTimeout(500);
+  assert.equal(await p.evaluate(() => document.documentElement.dataset.cx), 'b', `${name}: variant b`);
   assert.equal(await p.locator('.cell.lot').count(), 0, `${name}: b keeps the street site`);
   assert.equal(await p.locator('.bubble').count(), 1, `${name}: b opens with a truck, like P1`);
   assert.ok(await p.locator('#goal .unl img').count() >= 1, `${name}: b shows what the building unlocks`);

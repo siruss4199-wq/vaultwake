@@ -84,6 +84,8 @@ export function decide(s, ctx = {}) {
   const plan = planStep(s);
   const lesson = pickLesson(s, ctx, plan);
   if (lesson) return { by: 'lesson', lesson };
+  // 1.0: a spare part that would teach a machine something for good
+  if (C.v1(s) && plan?.k !== 'site' && plan?.k !== 'bench') { const m = C.investMove(s); if (m) return { by: 'hint', step: { k: 'upgrade', from: m.from, at: m.at, c: s.cells[m.from].c, t: s.cells[m.from].t } }; }
   if (plan && !['locked', 'stuck', 'golden', 'done'].includes(plan.k)) return { by: 'hint', key: planKey(s), step: plan };
   // the plan has nothing to do by hand (lines are making it, or it waits on a golden
   // part): a spare truck is a fine thing to do meanwhile

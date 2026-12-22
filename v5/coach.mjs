@@ -100,8 +100,8 @@ export const LESSONS = [
     when: s => C.nextAction(s)?.k === 'make',
     done: s => st(s, 'taps') > 0,
     focus: s => ({ at: C.nextAction(s).at }),
-    demo: (s, f) => { const g = s.cells[f.at], c = C.GENS[g.g] + C.outTier(g); return [genArt(g), '=', c, c]; },
-    text: (s, f) => ({ do: `Tap the ${genName(s.cells[f.at])} for parts`, why: 'Each tap makes a pair. The dots are taps left', get: 'A pair to merge' }),
+    demo: (s, f) => { const g = s.cells[f.at], c = C.GENS[g.g] + C.genTier(s, g); return [genArt(g), '=', c, c]; },
+    text: (s, f) => ({ do: `Tap the ${genName(s.cells[f.at])} for parts`, why: C.v1(s) ? 'Every tap makes a pair, free' : 'Each tap makes a pair. The dots are taps left', get: 'A pair to merge' }),
     ok: 'A pair! Now merge them'
   },
   {
@@ -146,7 +146,7 @@ export const LESSONS = [
     done: s => st(s, 'upgrades') > 0,
     focus: s => { const g = gens(s).find(i => s.cells.some(y => C.fitsMachine(s, y, i))); return { from: s.cells.findIndex(y => C.fitsMachine(s, y, g)), at: g }; },
     demo: (s, f) => { const g = s.cells[f.at]; return [item(s.cells[f.from]), '→', genArt(g), '=', genArt({ ...g, lv: (g.lv || 1) + 1 })]; },
-    text: (s, f) => { const g = s.cells[f.at], nx = C.MACHINES[g.g][(g.lv || 1) + 1]; return { do: `Drop it on the ${genName(g)}`, why: `A permanent upgrade: ${nx.does.toLowerCase()}`, get: nx.name }; },
+    text: (s, f) => { const g = s.cells[f.at], nx = C.MACHINES[g.g][(g.lv || 1) + 1]; return { do: `Drop it on the ${genName(g)}`, why: `A permanent upgrade: ${C.machineDoes(s, g, (g.lv || 1) + 1).toLowerCase()}`, get: nx.name }; },
     ok: 'Upgraded for good!'
   },
   {
@@ -155,8 +155,8 @@ export const LESSONS = [
     done: s => st(s, 'delivered') > 0,
     focus: s => { const o = C.spareOrder(s) || readyOrder(s); return { slot: o.slot, from: (C.orderCells(s, o) || [-1])[0] }; },
     demo: (s, f) => [item(s.cells[f.from]), '→', 'world-coin'],
-    text: (s, f) => { const o = s.orders.find(x => x.slot === f.slot); return { do: 'Tap a ready truck to sell', why: 'Coins pay for refills. Building parts come first', get: `+${o.reward} coins` }; },
-    ok: 'Sold! Coins buy refills'
+    text: (s, f) => { const o = s.orders.find(x => x.slot === f.slot); return { do: 'Tap a ready truck to sell', why: C.v1(s) ? 'Coins raise your buildings and robots' : 'Coins pay for refills. Building parts come first', get: `+${o.reward} coins` }; },
+    ok: s => (C.v1(s) ? 'Sold! Coins raise your buildings' : 'Sold! Coins buy refills')
   },
   {
     id: 'wrench', kind: 'do', topic: 'crates',
@@ -317,11 +317,14 @@ export function card(s, id, ui = {}) {
 // The one lesson to show now, or null (tutorials off, or nothing new applies).
 // v0.26 B: cards whose message the visible links already carry (unlock icons, making bubble, machine tags)
 const B_SHOWN = new Set(['plan', 'power', 'powered', 'lines', 'fuel', 'swap']);
+// 1.0: lessons about things that are gone, or that the screen shows by itself
+const V1_GONE = new Set(['rescue', 'refill', 'fuel', 'iron', 'arm', 'trade', 'warehouse', 'plan', 'power', 'powered', 'lines', 'swap', 'bot-pup']);
 export function pick(s, ui = {}, hold = {}) {
   if (!s.tut || s.tut.off) return null;
   for (const l of LESSONS) {
     if (learned(s, l) || hold[l.id]) continue;
     if (C.lean(s) && l.kind === 'info') continue; // v0.26: the world shows it; no explanation card
+    if (C.v1(s) && (V1_GONE.has(l.id) || (l.kind === 'info' && l.id.startsWith('bot-')))) continue;
     if (s.cx === 'b' && (B_SHOWN.has(l.id) || (l.kind === 'info' && l.id.startsWith('bot-')))) continue; // v0.26 B: the links on screen say it
     let ok = false; try { ok = !!l.when(s, ui); } catch { ok = false; }
     if (!ok) continue;
@@ -393,4 +396,23 @@ export const GUIDE = [
   { id: 'factory', title: 'Factory lines', demo: ['bot-pup', '→', 'gen-toolbox', '=', 'gear3'], text: 'Robots run lines: each makes parts of the level you set into Storage. Storage feeds buildings, the Workbench and trucks. Coins make lines faster. Auto follows your plan (Machine Shop).', replay: 'factory', unlock: 'robot' },
   { id: 'plan', title: 'Rocket Plan', demo: ['icon-toyshop', '→', 'icon-power', '→', 'icon-rocket'], text: 'Six buildings, one rocket. Each building makes the factory better. Top bar, then Rocket Plan.', replay: 'plan' }
 ];
+// 1.0: the same guide in the words of the 1.0 rules (parts build, coins upgrade)
+const G1 = Object.fromEntries(GUIDE.map(g => [g.id, g]));
+export const GUIDE_V1 = [
+  G1.merge,
+  { ...G1.build, text: 'Each building is made of certain parts. Make them, then tap Deliver in the top bar. The bar always shows what is left.' },
+  { ...G1.tasks },
+  { ...G1.make, title: 'Machines', text: 'Tap a machine for a pair of parts. It is always free and never runs out.' },
+  { ...G1.trucks, text: 'Tap a ready truck to sell. Coins raise buildings and robots. The round arrow swaps a slow truck for another.' },
+  { ...G1.press, text: 'One metal + one wood part make a toy. Toy level = the lower part. The Power Station adds a level.' },
+  { ...G1.upgrade, title: 'Better machines', text: 'The badge on a machine shows the part it can learn from. Drop it on: better parts, for good.' },
+  { ...G1.robots, text: 'Fill the Workbench to build a robot. There are six, and each one also has a talent.' },
+  { id: 'raise', title: 'Raise your buildings', demo: ['world-coin', '→', 'icon-toyshop'], text: 'Tap a building on the street to raise it with coins. At level 3 you choose what it is best at.', unlock: 'toyshop' },
+  { id: 'factory', title: 'Robot Line', demo: ['bot-pup', '→', 'gen-toolbox', '=', 'gear3'], text: 'Robots make the parts your plan needs and put them in Storage. Carts bring them to the building site. Coins make each robot faster.', unlock: 'robot' },
+  { ...G1.crates },
+  { id: 'district', title: 'The district', demo: ['icon-rocket', '→', 'icon-mark-clock', '→', 'icon-mark-wheel'], text: 'After the Rocket Tower: three jobs, in any order, then a landmark that changes a rule of the factory.', unlock: 'rocket' }
+];
+export const guideFor = s => (C.v1(s) ? GUIDE_V1 : GUIDE);
+const HELP_V1 = { 'gen-toolbox': 'One tap, one pair. Always free', 'gen-lumber': 'One tap, one pair. Always free', 'gen-charger': 'Power parts go into buildings, robots and trucks', truck: 'Have them on the board? Tap it to sell. Coins raise your buildings', pin: 'Make the parts in the top bar, then tap here to deliver' };
+export const helpFor = (s, k) => (HELP[k] && C.v1(s) && HELP_V1[k] ? { ...HELP[k], why: HELP_V1[k] } : HELP[k]);
 export const unlocked = (s, g) => !g.unlock || s.built.includes(g.unlock);
