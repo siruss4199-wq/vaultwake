@@ -42,9 +42,8 @@ let pass = 0, fail = 0; const ok = (g, c, m) => { c ? pass++ : fail++; console.l
     async building(g) {
       const p = await open(g, { state: factory(['toyshop', 'power'], { coins: 700 }) });
       ok(g, await p.locator('.boostChip.one.on').isVisible(), 'the chip lights up when coins can buy an upgrade');
-      const at = await p.evaluate(() => { const r = document.querySelector('.layer[data-layer="bld-toyshop"]').getBoundingClientRect(); return [r.left + r.width * 0.33, r.top + r.height * 0.33]; });
-      await p.evaluate(() => window.__pf5.peek(true, 9000)); await p.waitForTimeout(600);
-      const q = await p.evaluate(async () => { const { BOXES } = await import(new URL('factory-boxes.mjs', location.href)); const b = BOXES['bld-toyshop'], r = document.getElementById('stage').getBoundingClientRect(); return [r.left + r.width * (b[0] + b[2]) / 200, r.top + r.height * (b[1] * 0.4 + b[3] * 0.6) / 100]; }).catch(() => at);
+      await p.evaluate(() => window.__pf5.peek(true, 9000)); await p.waitForTimeout(1000);
+      const { BOXES } = await import('../v5/factory-boxes.mjs'), q = await p.evaluate(b => { const r = document.getElementById('stage').getBoundingClientRect(); return [r.left + r.width * (b[0] + b[2]) / 200, r.top + r.height * (b[1] * 0.4 + b[3] * 0.6) / 100]; }, BOXES['bld-toyshop']);
       await p.mouse.click(Math.min(380, Math.max(8, q[0])), q[1]);
       ok(g, await p.until(() => !!document.querySelector('.bookSheet.bld')), 'tapping a building opens its card'); await p.shot('card');
       await p.click('.bld .buy'); ok(g, await p.until(() => window.__pf5.state.up.toyshop === 2 && !!document.querySelector('[data-layer="bld-toyshop-2"]') && !document.querySelector('[data-layer="bld-toyshop"]')), 'the building looks different at level 2');
