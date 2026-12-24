@@ -17,7 +17,7 @@ export { CASES, caseOf, TWISTS };
 const ALL_KINDS = [...new Set([...JOB_KINDS, ...EN_KINDS])];
 export { UPGRADES, RESPEC, ROBOT_COST, ROBOT_MAX_LV, LANDMARKS, MILESTONES };
 export const COLS = 7, ROWS = 9, N = COLS * ROWS, MAX_TIER = 7;
-export const VERSION = '1.1.0-e1';
+export const VERSION = '1.1.0-rc.1';
 export const SAVE_KEY = 'pocket-foundry-v9';
 export const V1_SAVE_KEY = 'pocket-foundry-1'; // 1.0; it imports the newest of the older saves once
 export const OLD_SAVE_KEYS = ['pocket-foundry-v8', 'pocket-foundry-v7'];

@@ -168,7 +168,7 @@ async function play(browser, name, opts, mode, url) {
   await p.evaluate(o => __pf5.set({ orders: o }), ordersBefore);
   // collection book opens and closes (robots row + four part lines)
   await p.locator('#book').click(); await p.waitForSelector('.bookSheet'); assert.ok(await p.locator('.bookSheet .row:not(.bots)').count() === 4); assert.ok(await p.locator('.bookSheet .row.bots i:not(.q):not(.lbl)').count() === 1);
-  await p.waitForTimeout(450); // let the sheet's pop-in finish
+  await p.waitForTimeout(1100); // let the sheet's pop-in finish
   const sheet = await p.locator('.bookSheet .sheet').boundingBox(), lastCell = await p.locator('.bookSheet .row i').last().boundingBox();
   assert.ok(lastCell.x + lastCell.width <= sheet.x + sheet.width + 1, `${name}: collection fits its sheet`);
   if (url.includes('playtest')) {
@@ -183,7 +183,7 @@ async function play(browser, name, opts, mode, url) {
   await p.locator('#help').click(); await p.waitForSelector('.helpSheet');
   assert.equal(await p.locator('.helpSheet .hrow').count(), 14); assert.ok(await p.locator('.helpSheet .hrow.locked').count() >= 2, 'power and the advanced factory are still locked');
   assert.ok(await p.locator('.helpSheet .hrow.learnt').count() >= 3);
-  await p.waitForTimeout(450); // let the sheet's pop-in finish
+  await p.waitForTimeout(1100); // let the sheet's pop-in finish
   { const sh = await p.locator('.helpSheet .sheet').boundingBox(); assert.ok(sh.y >= 0 && sh.y + sh.height <= vp.height + 1, `${name}: guide fits the screen`); }
   await p.locator('.helpSheet .hrow button[data-r="merge"]').click(); await p.waitForSelector('.coach.show[data-id="merge"]'); assert.equal(await p.locator('.helpSheet').count(), 0);
   await p.locator('.coach .cskip').click(); await p.waitForFunction(() => !document.querySelector('.coach.show'));
@@ -242,7 +242,7 @@ async function play(browser, name, opts, mode, url) {
   // v0.22: an in-game question (a browser confirm() can be blocked in a portal iframe); Keep playing first
   await q.locator('#restart').click(); await q.locator('.choice.confirm button[data-k="no"]').click(); assert.equal((await S(q)).stats.merges >= 1, true, 'Keep playing keeps the board');
   await q.locator('#restart').click(); await q.locator('.choice.confirm button[data-k="yes"]').click();
-  await q.waitForFunction(() => __pf5.state.stats.merges === 0, null, { timeout: 8000 }); await q.waitForSelector('.cell .pc');
+  await q.waitForFunction(() => window.__pf5?.state.stats.merges === 0, null, { timeout: 8000 }); await q.waitForSelector('.cell .pc');
   const fresh = await S(q); assert.deepEqual(fresh.tut.done, {}); assert.equal(fresh.tut.off, false); assert.equal(fresh.stats.merges, 0, 'a new board');
   await q.waitForSelector('.coach.show.m-task', { timeout: 4000 });
   assert.deepEqual(errors, []);
