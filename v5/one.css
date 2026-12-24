@@ -109,9 +109,16 @@ html[data-cx="r"] .app.wide .banner { transform: translateX(-50%); }
 @keyframes postP { to { outline-color: #ffd34d; } }
 /* the sleeping robot: larger than a part, with its missing heart glowing */
 .cell.asleep { z-index: 5; }
-.cell.asleep .pc { transform-origin: 50% 80%; animation: sleepB 3s ease-in-out infinite; width: 172% !important; height: 172% !important; max-width: none; left: -36%; top: -46%; position: absolute; }
-.cell.asleep::after { content: "z"; position: absolute; right: -34%; top: -40%; font: 800 calc(var(--cell) * .42)/1 "Baloo 2", sans-serif; color: #6d5130; animation: czz 2.8s ease-out infinite; }
-.cell.asleep .slots.heart { position: absolute; inset: auto auto 6% -14%; width: 52%; height: 52%; display: block; background: none; box-shadow: none; padding: 0; margin: 0; transform: none; }
+.cell.asleep .pc { transform-origin: 50% 80%; animation: sleepB 3s ease-in-out infinite; scale: 1.9 !important; translate: 0 -16%; }
+.cell.asleep { background: none !important; box-shadow: none !important; border-color: transparent !important; }
+/* before the first robot wakes the street is still in early light */
+.app .world::after { content: ""; display: block; height: 100%; position: absolute; inset: 0; pointer-events: none; z-index: 3; background: linear-gradient(#26365f, #4a4a78 55%, #6b4a5a); mix-blend-mode: multiply; opacity: 0; transition: opacity 1.5s ease; }
+.app.dawn .world::after { opacity: .78 !important; }
+.app.dawn .cell.bwant::after, .app.dawn .cell.bwant::before, .cell.waking ~ .cell.bwant::after { display: none !important; }
+.app.dawn .planRow { visibility: hidden; }
+.app.dawn .puff, .app.dawn .chimney { visibility: hidden; }
+.cell.asleep::after { content: "z"; position: absolute; right: -46%; top: -62%; font: 800 calc(var(--cell) * .5)/1 "Baloo 2", sans-serif; color: #6d5130; animation: czz 2.8s ease-out infinite; }
+.cell.asleep .slots.heart { position: absolute; inset: auto auto 34% -19%; width: 54%; height: 54%; display: block; background: none; box-shadow: none; padding: 0; margin: 0; transform: none; }
 .cell.asleep .slots.heart i { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; background: rgba(255,214,90,.25); box-shadow: 0 0 0 2px rgba(255,205,70,.95), 0 0 12px 3px rgba(255,205,70,.75); animation: heartP 1.1s ease-in-out infinite; }
 .cell.asleep .slots.heart img { width: 92%; height: 92%; opacity: .5; filter: none; }
 .cell.waking .slots.heart img, .cell.waking .slots.heart i { opacity: 1; animation: none; }
@@ -154,3 +161,5 @@ html[data-cx="r"] .app.wide .banner { transform: translateX(-50%); }
 .casePlay .pbtn { display: flex; justify-content: center; gap: 10px; margin-top: 12px; } .casePlay .pbtn button { min-width: 104px; min-height: 44px; border: 0; border-radius: 12px; background: #e6dac3; color: #2c3338; font: 800 16px "Baloo 2", sans-serif; cursor: pointer; }
 .bookSheet.dist .twist { margin: 6px 0 8px; padding: 8px 12px; border-radius: 12px; background: #fff0c4; font-size: 14px; } .bookSheet.dist .twist b { margin-right: 6px; }
 body.reduced .cbot *, body.reduced .cell.asleep .pc { animation: none !important; }
+
+.toast { white-space: normal; width: max-content; line-height: 1.2; }

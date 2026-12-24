@@ -175,12 +175,7 @@ export function run(strategy, seed, minutes = MIN) {
       // repair cases: 35 s of thinking for one (the job); the bench cases are opened half the time
       if (C.jobCase(s) >= 0 && act('fix', C.solveJobCase(s), 35)) continue;
       const cs = s.cells.findIndex(x => x?.k === 'case'); if (cs >= 0 && R() < 0.02 && act('fix', C.solveCase(s, cs), 35)) continue;
-      // the chain job: put a twin beside a pair, then merge
-      const cj = s.dist?.jobs[s.dist.cur]; if (cj && !cj.ok && cj.k === 'chain') {
-        let did = false; const it = s.cells.map((x, i) => (x?.k === 'item' ? i : -1)).filter(i => i >= 0);
-        for (const i of it) { for (const j of it) if (i !== j && C.canMerge(s.cells[i], s.cells[j])) { if (C.chainLen(s, i, j).n > 1) { did = act('merge', C.drop(s, i, j)); break; } const u = s.cells[i], tw = it.find(q => s.cells[q]?.c === u.c && s.cells[q].t === u.t + 1), e = C.neighbours(j).find(q => !s.cells[q]); if (tw !== undefined && e !== undefined && C.drop(s, tw, e).ok) { act('take', C.drop(s, tw, e)); act('merge', C.drop(s, i, j)); did = true; break; } } if (did) break; }
-        if (did) continue; if (R() < 0.5) { const gs = s.cells.map((x, i) => (x?.k === 'gen' ? i : -1)).filter(i => i >= 0); if (act('make', C.spawn(s, gs[Math.floor(R() * gs.length)]))) continue; }
-      }
+      const cj = s.dist?.jobs[s.dist.cur]; if (cj && !cj.ok && cj.k === 'chain') { const b = C.bestChain(s); if (b && act('merge', C.drop(s, ...b.pair), 4)) continue; }
       if (cj && !cj.ok && cj.k === 'spill') { const p = C.hintPair(s); if (p && act('merge', C.drop(s, p[0], p[1]))) continue; const f = s.cells.filter(x => !x).length; if (f < C.POUR_ROOM && (sellReady() || freeSpace())) continue; }
     }
     const a = C.nextAction(s);

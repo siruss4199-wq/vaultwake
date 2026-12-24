@@ -96,7 +96,8 @@ const funnel = createFunnel({ version: C.VERSION, platform: PF.platformInfo.sdk 
 // saves go to this browser and, on CrazyGames, to the Data module (PF.dataSet coalesces the writes)
 function save() { if (resetting) return; const raw = JSON.stringify(state); store.set(SAVE, raw); PF.dataSet(SAVE, raw); tel.save(); }
 function apply(r) {
-  state = r.state;
+  state = r.state; for (const e of r.events || []) if (e.type === 'assembled' && crew) crew.holdFor(e.id); // a new robot makes its entrance first
+
   const learnt = K.settle(state); save(); moves++; lastEv = new Set((r.events || []).map(e => e.type));
   coachEvents(r.events || []); if (learnt.length) onLearned(learnt); noteMoments(r.events || []);
   // v0.13: no truck was doable, so one was replaced at once by a job you can do now
@@ -134,7 +135,8 @@ for (let i = 0; i < C.N; i++) {
 // v0.19: the street is filmed by a camera. It frames the lot being built (close while the
 // floor is small, pulling back as the hall grows) and pans to the next lot after each building.
 let camFx = null; // the x (in % of the street) the camera centres on; null: the next lot
-function camFocus() { if (camFx != null) return camFx; const p = C.nextProject(state); const a = p && ANCHORS['site-' + sid(p)]; return a ? a[0] : 50; }
+function camFocus() { if (camFx != null) return camFx; if (C.asleep(state)) return 14; // 1.1: your tiny workshop, before anything else stands
+  const p = C.nextProject(state); const a = p && ANCHORS['site-' + sid(p)]; return a ? a[0] : 50; }
 // v0.22: a landscape frame (CrazyGames' desktop embeds are 16:9, 907 x 510 the most common) puts the
 // street beside the board instead of above it: the same board, the same pieces, cells ~44px not 24px.
 function wideOk() { const VW = document.documentElement.clientWidth, VH = innerHeight; return VW >= 640 && VW >= VH * 1.25; }
@@ -475,7 +477,7 @@ function renderIsland() {
 function revealStage() {
   const fresh = !state.stats.merges && !state.built.length && !state.framed; // v0.14: the pin is in view from the first second
   app.classList.toggle('s-fresh', fresh);
-  app.classList.toggle('s-early', !state.built.length);
+  app.classList.toggle('s-early', !state.built.length); app.classList.toggle('dawn', C.asleep(state));
   app.classList.toggle('s-nobot', C.bench(state) < 0 && !state.robots.length);
 }
 // Build sign floating over the next lot: what it is, what it costs, how close you are.
@@ -1232,6 +1234,7 @@ async function play(events, { viaDrag = false } = {}) {
       }
       case 'moved': case 'swapped': renderCell(e.from); renderCell(e.to, 'land'); sfx('click'); break;
       case 'slotted': {
+        if (events.some(q => q.wake)) { setArt(e.from, null); sfx('feed'); break; }
         const from = cellPt(e.from), to = cellPt(e.at); setArt(e.from, null); cells[e.from].classList.remove('gold');
         await flyImg(ART(e.c + e.t), from, to, { size: from.w, dur: viaDrag ? 140 : 300, arc: -from.w * 0.7, scaleTo: 0.4 });
         renderCell(e.at, 'squash'); burst(e.at, 3, e.g ? 'gold' : e.c, 0.7); sfx('feed'); buzz('tap'); tel.first('slot'); tel.count('slot');
@@ -1980,7 +1983,7 @@ function coachEvents(evs) {
     if (e.type === 'grid') note('n-grid', { demo: ['gen-charger4', '→', 'mach-press2'], do: 'Power Grid: this toy is a level higher', why: 'Each toy spends one charge' });
     if (e.type === 'packed') note('n-pack', { demo: ['gen-lumber4', '=', K.boxArt({ c: e.c })], do: 'Crate Packer packed a sealed crate', why: 'Merge next to it to open it' });
     if (e.type === 'goldFound' && !e.big) note('n-gold', { demo: [e.c + e.t], do: 'A golden part!', why: 'Golden parts pay double on a truck' });
-    if (e.type === 'delivered' && e.perk && C.hasBot(state, 'courier')) note('n-courier', { demo: ['bot-courier', '→', 'world-coin'], do: `Courier Bot: +${e.perk} coins`, why: 'Every sale pays 25% more' });
+    if (e.type === 'delivered' && e.perk && !CREW && C.hasBot(state, 'courier')) note('n-courier', { demo: ['bot-courier', '→', 'world-coin'], do: `Courier Bot: +${e.perk} coins`, why: 'Every sale pays 25% more' });
   }
   if (noteQ.length) setTimeout(coachTick, 700);
 }
@@ -2847,7 +2850,7 @@ const CREW_SAY = { pup: 'Woof!', sorter: 'Beep! Pairs are mine.', crane: 'Clank!
 if (CREW) {
   crew = mountCrew({
     cells, grid, ART, sfx, buzz, wait, reduced, setArt, renderCell, rect: appRect, act: crewAct,
-    get: { state: () => state, touch: () => [drag?.i, selected, press?.i].filter(i => i >= 0), blocked: () => building || peeking || C.asleep(state) || !!document.querySelector('.choice, .bookSheet, .disc') },
+    get: { state: () => state, touch: () => [drag?.i, selected, press?.i].filter(i => i >= 0), dragging: () => !!drag, blocked: () => building || peeking || C.asleep(state) || !!document.querySelector('.choice, .bookSheet, .disc') },
     jolt: i => { cells[i].classList.remove('full'); void cells[i].offsetWidth; cells[i].classList.add('full'); chips(i, '#b9884c'); },
     ship: async (slot, id) => { if (state.orders.find(o => o.slot === slot)?.id !== id || delivering) return; const st = state.robots.find(r => r.id === 'courier'); if (st) st.did = (st.did || 0) + 1; await tryDeliver(slot); },
     station: (id, line) => { const r = C.station(state, id, line), nm = C.BLUEPRINTS.find(b => b.id === id).name; if (!r.ok) { sfx('click'); toast(`<img src="${ART('bot-' + id)}" alt=""><span><small>${nm.toUpperCase()}</small>${state.built.includes('robot') ? 'That machine has no line yet' : 'Machines take robots once the Robot Line stands'}</span>`, 2400); return; }
@@ -2859,10 +2862,10 @@ if (CREW) {
 // the first robot: the gear drops into its side, the key turns, it wakes up
 async function wakeFx(e) {
   const i = e.at, d = cells[i], p = cellPt(i); crew?.holdFor('pup');
-  setArt(i, ART('bot-pupsleep')); d.classList.add('asleep', 'waking'); sfx('clamp'); buzz('big'); await wait(260);
+  setArt(i, ART('bot-pupsleep')); d.classList.add('asleep', 'waking'); cells.forEach(c => c.classList.remove('bwant')); sfx('clamp'); buzz('big'); await wait(260);
   for (let k = 0; k < 3; k++) { sfx('ratchet'); d.querySelector('.pc')?.animate([{ transform: 'rotate(-4deg)' }, { transform: 'rotate(4deg) scale(1.05)' }, { transform: 'none' }], { duration: 170 }); await wait(190); }
   await wait(240); // a beat of nothing
-  d.classList.remove('waking', 'asleep'); renderCell(i); burst(i, 7, 'gold', 1.4); shakeScreen(3); sfx('bigmerge', { tier: 7 }); sfx('bark'); buzz('milestone'); tel.moment('assembled', { id: 'pup', wake: 1 });
+  app.classList.remove('dawn'); d.classList.remove('waking', 'asleep'); renderCell(i); burst(i, 7, 'gold', 1.4); shakeScreen(3); sfx('bigmerge', { tier: 7 }); sfx('bark'); buzz('milestone'); tel.moment('assembled', { id: 'pup', wake: 1 });
   if (crew) { const b = crew.enter('pup', i, 1.5); if (b) { b.el.classList.add('fresh'); setTimeout(() => b.el.classList.remove('fresh'), 1600); await wait(620); sfx('bark'); b.body.animate([{ transform: 'none' }, { transform: 'rotate(-360deg) translateY(-30%)', offset: 0.6 }, { transform: 'none' }], { duration: reduced ? 1 : 620 }); await wait(700); } }
   else { renderBots(); await wait(500); }
   // the noise wakes the street: the plot is marked out and the first truck pulls in

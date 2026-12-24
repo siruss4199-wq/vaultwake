@@ -63,16 +63,19 @@ export function mountCrew(x) {
   const free = () => { const t = now(), o = []; for (const [i, u] of hold) u > t ? o.push(i) : hold.delete(i); const d = get.touch(); for (const i of d) o.push(i); for (const b of bots.values()) if (b.res) o.push(...b.res); return o; };
   const same = (i, c) => { const y = get.state().cells[i]; return !!y && !!c && y.k === 'item' && y.c === c.c && y.t === c.t; };
 
+  // the bench holds still while the player holds a part: what the preview promises is what happens
+  const hand = async () => { for (let k = 0; k < 80 && get.dragging(); k++) await wait(100); };
+
   async function run(b, w) {
     b.busy = true; b.home = null; b.el.classList.remove('nap', 'work'); b.res = [w.from, w.at, ...(w.pairs || []).flat()].filter(i => i >= 0);
     const done = () => C.crewDo(get.state(), b.id, [], w);
     let took = -1, part = null;
     try {
-      if (w.k === 'fetch') { if (!await walk(b, beside(w.at, b))) return; face(b, at(w.at).x > b.x ? 1 : -1); hop(b); await wait(150); sfx('servo'); x.renderCell(w.at, 'squash'); const r = done(); if (r.ok) await x.act(r); return; }
-      if (w.k === 'dig') { if (!await walk(b, beside(w.at, b), { fast: 1.2 })) return; face(b, at(w.at).x > b.x ? 1 : -1); for (let k = 0; k < 3; k++) { shake(b, 2, 260); x.jolt(w.at); sfx('crack'); await wait(250); } const r = done(); if (r.ok) await x.act(r); hop(b, 0.5); return; }
+      if (w.k === 'fetch') { if (!await walk(b, beside(w.at, b))) return; face(b, at(w.at).x > b.x ? 1 : -1); hop(b); await wait(150); sfx('servo'); x.renderCell(w.at, 'squash'); await hand(); const r = done(); if (r.ok) await x.act(r); return; }
+      if (w.k === 'dig') { if (!await walk(b, beside(w.at, b), { fast: 1.2 })) return; face(b, at(w.at).x > b.x ? 1 : -1); for (let k = 0; k < 3; k++) { shake(b, 2, 260); x.jolt(w.at); sfx('crack'); await wait(250); } await hand(); const r = done(); if (r.ok) await x.act(r); hop(b, 0.5); return; }
       if (w.k === 'merge' || w.k === 'press') {
-        if (!await walk(b, at(w.from))) return; if (!C.crewOk(get.state(), w) || get.touch().includes(w.from)) return;
-        part = lift(b, w.from); took = w.from; if (!await walk(b, w.k === 'press' ? beside(w.at, b) : at(w.at))) return;
+        if (!await walk(b, at(w.from))) return; await hand(); if (!C.crewOk(get.state(), w) || get.touch().includes(w.from)) return;
+        part = lift(b, w.from); took = w.from; if (!await walk(b, w.k === 'press' ? beside(w.at, b) : at(w.at))) return; await hand();
         if (get.touch().includes(w.at) || !same(w.from, part)) return; const r = done(); lay(b, w.from); took = -1; if (!r.ok) return x.renderCell(w.from);
         hop(b, 0.22, 260); await x.act(r); return;
       }
@@ -81,8 +84,8 @@ export function mountCrew(x) {
         const s = get.state(), n = s.orders.findIndex(o => o.id === w.id); if (n < 0 || !await walk(b, spot(-0.35, { van: 1, truck: 3, pickup: 5 }[w.slot] ?? 3))) return;
         lay(b, took); took = -1; hop(b, 0.4); await x.ship(w.slot, w.id); return;
       }
-      if (w.k === 'polish') { if (!await walk(b, beside(w.at, b))) return; face(b, at(w.at).x > b.x ? 1 : -1); for (let k = 0; k < 3; k++) { shake(b, 1, 240); sfx('click'); await wait(240); } const r = done(); if (r.ok) { hop(b, 0.3); await x.act(r); } return; }
-      if (w.k === 'stomp') { if (!await walk(b, spot(4.4, 3))) return; hop(b, 1.1, 620); await wait(reduced ? 0 : 520); const r = done(); if (r.ok) await x.act(r); return; }
+      if (w.k === 'polish') { if (!await walk(b, beside(w.at, b))) return; face(b, at(w.at).x > b.x ? 1 : -1); for (let k = 0; k < 3; k++) { shake(b, 1, 240); sfx('click'); await wait(240); } await hand(); const r = done(); if (r.ok) { hop(b, 0.3); await x.act(r); } return; }
+      if (w.k === 'stomp') { if (!await walk(b, spot(4.4, 3))) return; hop(b, 1.1, 620); await wait(reduced ? 0 : 520); await hand(); const r = done(); if (r.ok) await x.act(r); return; }
     } finally {
       if (took >= 0) { lay(b, took); x.renderCell(took); } b.load.hidden = true;
       b.res = null; b.busy = false; b.idle = now();
@@ -94,7 +97,7 @@ export function mountCrew(x) {
   function tick() {
     const t = now(), dt = Math.min(1, (t - last) / 1000); last = t;
     if (document.hidden) return;
-    sync(); if (get.blocked()) return;
+    sync(); if (get.blocked() || get.dragging()) return;
     for (const b of bots.values()) {
       if (b.busy || b.held) continue; const r = rob(b.id); if (!r) continue; b.cd -= dt;
       if (b.cd <= 0) { const w = C.crewWork(get.state(), r, free()); if (w) { b.cd = C.crewSec(get.state(), r); run(b, w).catch(() => { b.busy = false; }); continue; } b.cd = 1; }

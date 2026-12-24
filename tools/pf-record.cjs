@@ -52,6 +52,18 @@ fs.mkdirSync(OUT, { recursive: true });
     if (T() - lastSnap >= 30) { lastSnap = T(); snaps.push({ t: Math.round(T()), ...(await p.evaluate(() => { const s = __pf5.state; return { level: s.level, built: s.built.length, coins: s.coins, filled: s.cells.filter(Boolean).length, items: s.cells.filter(x => x && x.k === 'item').length, orders: s.orders.length, merges: s.stats?.merges || 0, taps: s.stats?.taps || 0, delivered: s.stats?.delivered || 0 }; })), acts: { ...acts } }); }
     if (T() >= shot * (+process.env.PF_SHOT || 15)) { await p.screenshot({ path: path.join(OUT, `t${String(shot * (+process.env.PF_SHOT || 15)).padStart(4, '0')}.png`) }); shot++; }
     // dismiss overlays (intro, discovery cards, rewards) the way a player taps through them
+    // 1.1: the choice of robot, a repair tray (solved by search, played with real taps), a passing mouse
+    if (await p.$('.pickBot .pick')) { await p.waitForTimeout(2600); acts.pickBot = (acts.pickBot || 0) + 1; const q = await p.$$('.pickBot .pick'); await q[SEED % 2]?.click().catch(() => {}); await p.waitForTimeout(900); continue; }
+    if (await p.$('.casePlay:not(.won)')) {
+      await p.waitForTimeout(1500); acts.repair = (acts.repair || 0) + 1;
+      const way = await p.evaluate(async () => { const M = await import('./cases.mjs'), s = __pf5.state, cell = s.cells.find(x => x?.k === 'case'), q = M.caseOf(__pf5.C.jobCase(s) >= 0 && !cell ? __pf5.C.jobCase(s) : cell ? cell.n : __pf5.C.jobCase(s));
+        const go = (cs, left, way) => { if (M.solved(cs, q.goal)) return way; if (!left) return null; for (let a = 0; a < cs.length; a++) if (cs[a] && cs[a] !== '#') for (let z = 0; z < cs.length; z++) { const r = a !== z && M.move(cs, a, z), w = r && go(r.cells, left - 1, [...way, [a, z]]); if (w) return w; } return null; };
+        return go(q.cells, q.moves, []); });
+      for (const [a, z] of way || []) { await click(await center(`.pc0[data-i="${a}"]`)); await p.waitForTimeout(450); await click(await center(`.pc0[data-i="${z}"]`)); await p.waitForTimeout(1300); }
+      await p.waitForTimeout(1500); if (await p.$('.casePlay')) await p.keyboard.press('Escape'); continue;
+    }
+    if (await p.$('.mouse') && Math.random() < 0.5) { const q = await center('.mouse'); if (q && q.x > 20) { acts.mouse = (acts.mouse || 0) + 1; await p.mouse.move(q.x, q.y); await p.mouse.down(); await p.mouse.up(); await p.waitForTimeout(900); continue; } }
+    const cs = await p.evaluate(() => __pf5.state.cells.findIndex(x => x?.k === 'case')); if (cs >= 0 && T() - (acts.lastCase || -99) > 45) { acts.lastCase = T(); await click(await cell(cs)); await p.waitForTimeout(900); continue; }
     const ov = await p.$('.disc, .bookSheet');
     // v0.24: an open sheet (Factory, help, tasks) is closed the way a player does (outside tap / Esc), not by pressing its first button
     if (ov && await ov.evaluate(e => e.classList.contains('bookSheet'))) { acts.closeSheet = (acts.closeSheet || 0) + 1; await p.keyboard.press('Escape'); await p.waitForTimeout(700); if (await p.$('.bookSheet')) await p.evaluate(() => document.querySelector('.bookSheet')?.remove()); continue; }
@@ -85,8 +97,13 @@ fs.mkdirSync(OUT, { recursive: true });
         continue;
       }
     }
+    // 1.1: a player who sees a chain takes it (parts next to each other that run on)
+    const ch = await p.evaluate(() => { const s = __pf5.state, C = __pf5.C; if (!s.en?.includes('c')) return null; let b = null, n = 1; s.cells.forEach((q, i) => { if (q?.k === 'item') s.cells.forEach((w, k) => { if (k !== i && C.canMerge(q, w)) { const m = C.chainLen(s, i, k).n; if (m > n) { n = m; b = [i, k]; } } }); }); return b; });
+    if (ch) { acts.chain = (acts.chain || 0) + 1; await drag(await cell(ch[0]), await cell(ch[1])); moves++; await p.waitForTimeout(1500 + Math.random() * 500); continue; }
     if (!a) { acts.none = (acts.none || 0) + 1; await p.waitForTimeout(900); continue; }
     acts[a.k] = (acts[a.k] || 0) + 1;
+    // 1.1: like a player who looks, drop a pair where it runs on
+    if (a.k === 'merge') a.pair = await p.evaluate(([x, y]) => { const s = __pf5.state, C = __pf5.C; if (!s.en?.includes('c')) return [x, y]; const f = s.cells[x]; let b = [x, y], n = 0; s.cells.forEach((q, i) => { if (q?.k === 'item' && q.c === f.c && q.t === f.t) s.cells.forEach((w, k) => { if (k !== i && C.canMerge(q, w)) { const m = C.chainLen(s, i, k).n; if (m > n) { n = m; b = [i, k]; } } }); }); return b; }, a.pair);
     if (a.k === 'merge') await drag(await cell(a.pair[0]), await cell(a.pair[1]));
     else if (a.k === 'press' || a.k === 'bench' || a.k === 'invest') await drag(await cell(a.from), await cell(a.at));
     else if (a.k === 'make' || a.k === 'open' || a.k === 'refill' || a.k === 'rescue') await click(await cell(a.at));
