@@ -80,14 +80,14 @@ html[data-cx="r"] body:not(.reduced) .app.settled .stage { transition: left .4s 
 html[data-cx="r"] .app.wide .banner { transform: translateX(-50%); }
 
 /* ================================================================ 1.1: the Bench Crew, awakening, chains, cases */
-.crew { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+.crew { position: absolute; inset: 0; z-index: 6; pointer-events: none; will-change: transform; contain: layout style; }
 .cbot { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
 .cbot .face { position: absolute; left: calc(var(--cell) * var(--sz) / -2); bottom: 0; width: calc(var(--cell) * var(--sz)); height: calc(var(--cell) * var(--sz)); transform-origin: 50% 100%; }
-.cbot .cbody { display: block; width: 100%; height: 100%; transform-origin: 50% 92%; }
-.cbot .cbody img { width: 100%; height: 100%; display: block; filter: drop-shadow(0 2px 1px rgba(60,35,10,.35)); }
-.cbot.gold .cbody img { filter: sepia(.9) saturate(2.8) hue-rotate(-12deg) brightness(1.1) drop-shadow(0 0 3px rgba(255,210,60,.9)); }
+.cbot .cbody { will-change: transform; display: block; width: 100%; height: 100%; transform-origin: 50% 92%; }
+.cbot .cbody img { width: 100%; height: 100%; display: block; }
+.cbot.gold .cbody img { filter: sepia(.9) saturate(2.8) hue-rotate(-12deg) brightness(1.1); }
 .cbot .csh { position: absolute; left: calc(var(--cell) * -.36); bottom: calc(var(--cell) * -.02); width: calc(var(--cell) * .72); height: calc(var(--cell) * .2); border-radius: 50%; background: rgba(70,40,12,.28); }
-.cbot .load { position: absolute; left: calc(var(--cell) * -.42); bottom: calc(var(--cell) * .82); width: calc(var(--cell) * .84); height: calc(var(--cell) * .84); object-fit: contain; filter: drop-shadow(0 3px 2px rgba(60,35,10,.35)); }
+.cbot .load { position: absolute; left: calc(var(--cell) * -.42); bottom: calc(var(--cell) * .82); width: calc(var(--cell) * .84); height: calc(var(--cell) * .84); object-fit: contain; }
 .cbot .zz { display: none; position: absolute; left: calc(var(--cell) * .3); bottom: calc(var(--cell) * .9); font: 800 calc(var(--cell) * .3)/1 var(--font, "Baloo 2"), sans-serif; color: #6d5130; }
 .cbot.walk .cbody { animation: cwalk .3s ease-in-out infinite alternate; }
 .cbot.c-titan.walk .cbody, .cbot.c-crane.walk .cbody { animation-duration: .42s; }

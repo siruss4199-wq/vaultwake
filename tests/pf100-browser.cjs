@@ -24,7 +24,7 @@ let pass = 0, fail = 0; const ok = (g, c, m) => { c ? pass++ : fail++; console.l
     pg.on('pageerror', e => pg.errs.push(e.message)); pg.on('response', r => r.status() >= 400 && pg.errs.push(r.status() + ' ' + r.url()));
     if (state) state.clock = Date.now();
     await pg.addInitScript(([k, s, o]) => { if (sessionStorage.getItem('x')) return; sessionStorage.setItem('x', 1); if (s) localStorage.setItem(k, s); for (const [a, v] of Object.entries(o || {})) localStorage.setItem(a, v); }, [KEY, state && JSON.stringify(state), old]);
-    await pg.goto(`${BASE}${PATH}?debug&nosdk${process.env.PF_EN !== undefined ? "&en=" + process.env.PF_EN : ""}${q}`, { waitUntil: 'load' }); await pg.waitForFunction(() => window.__pf5 && !document.getElementById('boot'), null, { timeout: 20000 }); await pg.waitForTimeout(500);
+    await pg.goto(`${BASE}${PATH}?debug&nosdk${"&en=" + (process.env.PF_EN ?? "0")}${q}`, { waitUntil: 'load' }); await pg.waitForFunction(() => window.__pf5 && !document.getElementById('boot'), null, { timeout: 20000 }); await pg.waitForTimeout(500);
     pg.s = () => pg.evaluate(() => window.__pf5.state); pg.until = (f, a, ms = 12000) => pg.waitForFunction(f, a, { timeout: ms }).then(() => true, () => false);
     pg.shot = async n => { if (SHOT) await pg.screenshot({ path: `${SHOT}/${g}-${n}.png` }); };
     return pg;

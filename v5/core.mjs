@@ -1044,6 +1044,7 @@ export function nextAction(s) {
   const cj = s.dist?.jobs[s.dist.cur];
   if (v1(s) && cj?.k === 'craft' && !cj.ok) for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) if (canMerge(s.cells[i], s.cells[j]) && s.cells[i].t + 1 >= cj.t && s.cells[i].t < 6) return { k: 'merge', pair: [i, j] };
   if (cj?.k === 'chain' && !cj.ok) { const b = bestChain(s); if (b) return { k: 'merge', pair: b.pair }; }
+  if (cj?.k === 'spill' && pourLack(s)) { const p = hintPair(s); if (p) return { k: 'merge', pair: p }; }
   const m1 = merge(plan); if (m1) return m1;
   const p1 = load(planWants(s), plan); if (p1) return p1;
   if (v1(s)) { const iv = investMove(s); if (iv) return iv; }
@@ -1689,7 +1690,7 @@ function makeJob(s, spec, ch) {
   if (j.k === 'robots') j.need = 200 + 100 * k;
   if (j.k === 'fix') { j.need = k < 2 ? 2 : 3; j.base = s.caseN || 0; s.caseN = j.base + j.need; }
   if (j.k === 'chain') j.need = 5 + Math.floor(k / 2);
-  if (j.k === 'spill') j.need = 36 + 6 * k;
+  if (j.k === 'spill') j.need = 24 + 6 * Math.ceil(k / 2);
   return j;
 }
 function openChapter(s, ev, ch) {
@@ -1795,7 +1796,8 @@ function grow(s, ev) {
   checkMilestones(s, ev);
 }
 // the Lost Container: while the bench has room, six small parts tumble out
-export const POUR_ROOM = 30;
+export const POUR_ROOM = 24; // free cells it needs (the goal bar counts them down)
+export const pourLack = s => { const j = s.dist?.jobs[s.dist.cur]; return j && !j.ok && j.k === 'spill' ? Math.max(0, POUR_ROOM - empties(s)) : 0; };
 function pour(s, ev) {
   const j = s.dist?.jobs[s.dist.cur]; if (!j || j.ok || j.k !== 'spill' || j.got >= j.need || empties(s) < POUR_ROOM) return;
   const list = [], c = LINE_IDS[Math.floor(rand(s) * 4)]; // mostly one line: something to chain with

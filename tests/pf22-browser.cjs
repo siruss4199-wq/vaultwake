@@ -106,8 +106,10 @@ window.CrazyGames={SDK:{init:function(){return new Promise(function(r){setTimeou
     const t0 = Date.now(); let merges = 0;
     const center = async i => { const r = await p.locator(`.cell[data-i="${i}"]`).boundingBox(); return r && { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
     while (Date.now() - t0 < 60000) {
+      if (await p.$('.pickBot .pick')) { await p.click('.pickBot .pick'); await p.waitForTimeout(500); } // 1.1: the choice of the next robot is asked for, not in the way of a move
       const a = await p.evaluate(() => __pf5.C.nextAction(__pf5.state));
       if (a?.k === 'merge') { const [x, y] = [await center(a.pair[0]), await center(a.pair[1])]; if (x && y) { await p.mouse.move(x.x, x.y); await p.mouse.down(); await p.mouse.move(y.x, y.y, { steps: 8 }); await p.mouse.up(); merges++; } }
+      else if (['bench', 'press', 'invest'].includes(a?.k)) { const [x, y] = [await center(a.from), await center(a.at)]; if (x && y) { await p.mouse.move(x.x, x.y); await p.mouse.down(); await p.mouse.move(y.x, y.y, { steps: 8 }); await p.mouse.up(); } }
       else if (['make', 'open', 'refill', 'rescue'].includes(a?.k)) { const c = await center(a.at); if (c) await p.mouse.click(c.x, c.y); }
       else if (a?.k === 'build') { const g = await p.locator('#goal .go').boundingBox().catch(() => null); if (g) await p.mouse.click(g.x + g.width / 2, g.y + g.height / 2); else await p.evaluate(() => __pf5.build()); }
       else if (a?.k === 'sell') { const r = await p.locator(`.bubble[data-slot="${a.slot}"]`).first().boundingBox().catch(() => null); if (r) await p.mouse.click(r.x + r.width / 2, r.y + r.height / 2); }

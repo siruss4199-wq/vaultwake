@@ -10,7 +10,10 @@ export function mountCrew(x) {
   const { cells, grid, ART, sfx, buzz, wait, reduced, get, el: mk } = x;
   const layer = document.createElement('div'); layer.className = 'crew'; grid.appendChild(layer);
   const bots = new Map(), hold = new Map(), hidden = new Set();
-  const now = () => performance.now(), W = () => cells[0].offsetWidth || 40;
+  const now = () => performance.now(), box = { w: 0, t: -1e9 };
+  // (reading a size makes the browser lay the page out: never once a frame)
+  const W = () => { const t = now(); if (!box.w || t - box.t > 1500) { box.w = cells[0].offsetWidth || 40; box.t = t; } return box.w; };
+  addEventListener('resize', () => { box.w = 0; });
   // a place in the layer: the middle of a cell, or a loose [row, col]
   const at = i => { const c = cells[i]; return { x: c.offsetLeft + c.offsetWidth / 2, y: c.offsetTop + c.offsetHeight * 0.86 }; };
   const spot = (r, c) => { const a = cells[0], z = cells[C.COLS + 1], dx = z.offsetLeft - a.offsetLeft, dy = z.offsetTop - a.offsetTop; return { x: a.offsetLeft + a.offsetWidth / 2 + dx * c, y: a.offsetTop + a.offsetHeight * 0.86 + dy * r }; };
@@ -118,7 +121,7 @@ export function mountCrew(x) {
   // robots that joined (or left with a new save)
   function sync() {
     const s = get.state(); for (const [id, b] of bots) if (!rob(id)) { b.el.remove(); bots.delete(id); }
-    for (const r of s.robots) { let b = bots.get(r.id); if (!b && !(hidPup && r.id === 'pup') && !waiting.has(r.id)) { b = make(r, spot(8, 3)); const p = homePt(b); b.x = p.x; b.y = p.y; put(b); } if (b) { b.el.classList.toggle('gold', !!r.g); b.el.dataset.lv = r.lv || 1; } }
+    for (const r of s.robots) { let b = bots.get(r.id); if (!b && !(hidPup && r.id === 'pup') && !waiting.has(r.id)) { b = make(r, spot(8, 3)); b.cd = 1.5 + 1.7 * (bots.size - 1) + (r.id === 'titan' ? 8 : 0); const p = homePt(b); b.x = p.x; b.y = p.y; put(b); } if (b) { b.el.classList.toggle('gold', !!r.g); b.el.dataset.lv = r.lv || 1; } }
   }
   const waiting = new Set(); // built, but still in its entrance
   setInterval(tick, 200);

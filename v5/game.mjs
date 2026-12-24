@@ -560,7 +560,8 @@ function renderJobGoal(g, p) {
   const [got, need] = pay ? [Math.min(state.coins, p.coins), p.coins] : con.length ? [done, con.length] : [C.jobGot(state, state.dist.cur), p.job.need];
   const ready = C.siteReady(state), k = need ? got / need : 0, st = C.contract(state).map((n, q) => (n.done ? ' done' : take.some(([t]) => t === q) ? ' have' : ''));
   g.style.setProperty('--k', k.toFixed(3)); g.querySelector('.gbar i').style.transform = `scaleX(${k})`;
-  const mid = con.length && !pay ? `<span class="needs n${con.length}">${con.map((n, q) => `<i class="need${st[q]}"><img src="${ART(n.c + n.t)}" alt=""></i>`).join('')}</span>` : p.kind === 'freight' ? `<span class="how"><img src="${ART(p.job.c + 3)}" alt=""><img src="${ART(p.job.c + 4)}" alt=""><img src="${ART(p.job.c + 5)}" alt=""></span>` : `<span class="how">${pay ? 'Coins to finish it' : p.does}</span>`;
+  const lack = C.pourLack(state), say = p.kind === 'spill' ? (lack ? `Clear ${lack} more ${lack === 1 ? 'cell' : 'cells'}` : 'Here it comes!') : '';
+  const mid = con.length && !pay ? `<span class="needs n${con.length}">${con.map((n, q) => `<i class="need${st[q]}"><img src="${ART(n.c + n.t)}" alt=""></i>`).join('')}</span>` : p.kind === 'freight' ? `<span class="how"><img src="${ART(p.job.c + 3)}" alt=""><img src="${ART(p.job.c + 4)}" alt=""><img src="${ART(p.job.c + 5)}" alt=""></span>` : `<span class="how">${pay ? 'Coins to finish it' : say || p.does}</span>`;
   const go = p.kind === 'fix' ? 'Repair' : !ready ? '' : pay ? 'Build' : p.kind === 'freight' ? 'Load' : done + take.length >= con.length && !p.mark ? 'Finish' : 'Deliver';
   const html = `<span class="gname">${p.name}</span><span class="gcount">${pay ? `<img src="${ART('world-coin')}" alt="">` : ''}${got}/${need}</span>${mid}${go ? `<em class="go${pay || go === 'Finish' ? ' fin' : ''}">${go}</em>` : ''}`;
   const b = g.querySelector('b'); if (b.dataset.h !== html) { b.innerHTML = html; b.dataset.h = html; }
@@ -1152,7 +1153,7 @@ async function play(events, { viaDrag = false } = {}) {
       }
       case 'merged': {
         if (e.robot && CREW) { // the robot carried it there: the parts meet under its hands
-          setArt(e.from, null); renderCell(e.from); if (passes(events, e)) setArt(e.to, ART(e.c + e.t), 'born'); else renderCell(e.to, 'born'); burst(e.to, e.t, e.g ? 'gold' : e.c, 0.6); sfx('robot', { tier: e.t }); tel.count('robot'); if (e.chain || e.robot === 'titan') await wait(70); break;
+          setArt(e.from, null); renderCell(e.from); if (passes(events, e)) setArt(e.to, ART(e.c + e.t), 'born'); else renderCell(e.to, 'born'); burst(e.to, e.robot === 'titan' ? 2 : Math.min(4, e.t), e.g ? 'gold' : e.c, 0.6); sfx('robot', { tier: e.t }); tel.count('robot'); if (e.chain || e.robot === 'titan') await wait(70); break;
         }
         if (e.chain) { // the part runs on into its twin next door, one step higher each time
           const from = cellPt(e.from), to = cellPt(e.to); await wait(70); setArt(e.from, null);

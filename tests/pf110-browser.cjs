@@ -41,4 +41,4 @@ let n = 0; const ok = m => { n++; console.log('ok', m); };
     const p = await open('phone', '&en=0&reset'); assert.equal(await st(p, () => __pf5.state.en || ''), ''); assert.equal(await p.locator('.cbot, .cell.asleep').count(), 0); ok('plain 1.0 still opens with en=0'); await p.context().close();
   })()]);
   assert.deepEqual(errs, []); ok('no page errors'); await b.close(); console.log(`pf110 browser: ${n} checks passed`);
-})().catch(e => { console.error(e.message.slice(0, 900)); process.exit(1); });
+})().catch(e => { console.error((e.stack || e.message).slice(0, 900)); process.exit(1); });
