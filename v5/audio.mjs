@@ -120,6 +120,7 @@ const SOUNDS = {
   whirr: () => { tone(180, 0.6, 0.02, 'sawtooth', 0, 4.5, 0.05); tone(360, 0.6, 0.01, 'square', 0.05, 3.8, 0.08); noise(0.5, 0.04, 900, 0, 1.5, 'bandpass', 3); },
   beam: () => { [0, 4, 7, 11, 14].forEach((k, i) => tone(note(k), 0.5, 0.012, 'triangle', i * 0.06, 1.01, 0.04)); noise(0.6, 0.03, 3000, 0, 0.7, 'bandpass', 2.5); },
   // robot voices: each companion sounds like itself
+  squeak: () => { tone(2100, 0.06, 0.03, 'sine', 0, 0.7); tone(2600, 0.07, 0.03, 'sine', 0.1, 0.7); },
   bark: () => { tone(760, 0.07, 0.045, 'square', 0, 0.55); tone(880, 0.09, 0.045, 'square', 0.13, 0.5); noise(0.03, 0.06, 2400, 0.13, 3); },
   beep: () => { tone(1320, 0.07, 0.03, 'sine'); tone(1760, 0.07, 0.03, 'sine', 0.09); tone(1180, 0.1, 0.025, 'sine', 0.18, 1.3); },
   crane: () => { noise(0.06, 0.25, 600, 0, 2); tone(220, 0.25, 0.025, 'sawtooth', 0.04, 1.6); noise(0.05, 0.25, 500, 0.3, 2); tone(110, 0.08, 0.05, 'square', 0.3, 0.6); },

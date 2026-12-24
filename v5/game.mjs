@@ -4,6 +4,8 @@
 import * as C from './core.mjs';
 import * as K from './coach.mjs';
 import * as T from './task.mjs';
+import { mountCrew } from './crew.mjs';
+import { caseOf, move as caseMove, solved as caseSolved, W as CASE_W } from './cases.mjs';
 import * as G from './guide.mjs';
 import { ASPECT, ANCHORS } from './factory-anchors.mjs';
 import { FIT } from './item-fit.mjs';
@@ -27,7 +29,10 @@ const params = new URLSearchParams(location.search);
 const CX_DEFAULT = 'r';
 const CXQ = params.get('cx') === '0' ? null : C.CX.includes(params.get('cx')) ? params.get('cx') : CX_DEFAULT;
 const ONE = CXQ === 'r';
-const SAVE = ONE ? C.V1_SAVE_KEY : CXQ ? C.SAVE_KEY + '-cx' + CXQ : C.SAVE_KEY;
+// 1.1: ?en=a|b|c|abc picks the engagement rules (0: plain 1.0); each prototype keeps its own save
+const ENQ = !ONE ? '' : params.get('en') === '0' ? '' : /^[abc]{1,3}$/.test(params.get('en') || '') ? params.get('en') : C.EN_ALL;
+const CREW = ENQ.includes('a');
+const SAVE = ONE ? C.V1_SAVE_KEY + (ENQ && ENQ !== C.EN_ALL ? '-en' + ENQ : '') : CXQ ? C.SAVE_KEY + '-cx' + CXQ : C.SAVE_KEY;
 document.documentElement.dataset.cx = CXQ || '';
 // v0.20 board looks (prototype switch: ?board=bench|panel|mat)
 document.documentElement.dataset.board = ['bench', 'panel', 'mat'].includes(params.get('board')) ? params.get('board') : 'bench';
@@ -65,8 +70,9 @@ function load() {
   if (!saved && !params.has('reset') && !CXQ) for (const k of C.OLD_SAVE_KEYS) { saved = C.validate(store.get(k)); if (saved) break; }
   // 1.0: the newest older save is brought over once; the old save itself is left as it was
   if (!saved && ONE && !store.get('pf1-imported')) { for (const k of C.IMPORT_KEYS) { saved = C.toV1(C.validate(store.get(k))); if (saved) { imported = true; break; } } store.set('pf1-imported', 1); }
+  if (saved && ENQ) C.toEn(saved, ENQ);
   returning = !!saved;
-  const s = saved || C.createState({ seed: +params.get('seed') || 1 + Math.floor(Math.random() * 2e9), cx: CXQ });
+  const s = saved || C.createState({ seed: +params.get('seed') || 1 + Math.floor(Math.random() * 2e9), cx: CXQ, en: ENQ });
   // v0.15: tutorial flags moved from loose localStorage keys into the save (a new game resets them all)
   if (s.tut.mig) { const t = store.get('pf10-told'); if (t) s.tut.told = t.split(',').filter(Boolean); if (store.get('pf13-intro')) s.tut.intro = 1; K.migrate(s); }
   clearLegacy();
@@ -98,7 +104,7 @@ function apply(r) {
   if (sw) { tel.count('autoSwap'); tel.order('auto', orderAge.get(sw.old) || 0); setTimeout(() => { if (!delivering) syncVehicles(); const n = state.orders.find(o => o.slot === sw.slot); if (n) toast(`<img src="${ART(n.needs[0].c + n.needs[0].t)}" alt=""><span><small>${n.buyer ? 'A BUYER ARRIVED' : 'NEW TRUCK'}</small>${n.buyer ? 'It buys a part you already have' : 'A job you can do right now'}</span>`, 2600); }, 450); }
 }
 const an = w => (/^[aeiou]/i.test(w) ? 'an ' : 'a ') + w;
-const artOf = x => !x ? '' : x.k === 'gen' ? ART('gen-' + x.g + (x.lv >= 2 ? Math.min(4, x.lv) : '')) : x.k === 'mach' ? ART(state.powered ? 'mach-press2' : 'mach-press') : x.k === 'bench' ? ART('mach-bench') : x.k === 'lot' ? ART(C.projectIcon(C.nextProject(state))) : x.k === 'tool' ? ART('mach-' + x.tool)
+const artOf = x => !x ? '' : x.k === 'gen' ? ART('gen-' + x.g + (x.lv >= 2 ? Math.min(4, x.lv) : '')) : x.k === 'mach' ? ART(state.powered ? 'mach-press2' : 'mach-press') : x.k === 'case' ? ART('mach-case') : x.z ? ART('bot-pupsleep') : x.k === 'bench' ? ART('mach-bench') : x.k === 'lot' ? ART(C.projectIcon(C.nextProject(state))) : x.k === 'tool' ? ART('mach-' + x.tool)
   : x.k === 'box' ? boxArt(x) : x.k === 'gift' ? ART('mach-gift') : ART(x.c + x.t);
 // every board sprite is scaled and centred so parts read at an even size (tools/item-fit.py)
 const FIT_URL = new Map(Object.entries(FIT).map(([k, v]) => [ART(k), v]));
@@ -120,6 +126,7 @@ document.documentElement.style.setProperty('--bench', `url("${ART('world-bench')
 let lookX = null, lookT = null; // 1.0, beside the board: where the street camera looks for a moment
 let peeking = false, peekT = null, peekAt = null; // peekAt: the x (in % of the street) a peek centres on
 const cells = [];
+let crew = null; // 1.1: the robots on the bench (crew.mjs)
 for (let i = 0; i < C.N; i++) {
   const d = document.createElement('div'); const [r, c] = C.rc(i);
   d.className = 'cell' + ((r + c) % 2 ? ' alt' : ''); d.dataset.i = i; grid.appendChild(d); cells.push(d);
@@ -253,7 +260,7 @@ function setArt(i, key, cls) {
 }
 function renderCell(i, cls) {
   const x = state.cells[i], d = cells[i];
-  for (const k of ['item', 'gen', 'box', 'mach', 'gift', 'iron', 'gold', 'spent', 'bench', 'lot', 'tool', 't5', 't6', 't7']) d.classList.remove(k);
+  for (const k of ['case', 'item', 'gen', 'box', 'mach', 'gift', 'iron', 'gold', 'spent', 'bench', 'lot', 'tool', 't5', 't6', 't7']) d.classList.remove(k);
   // high levels are alive: they breathe, shine and (at the top) sparkle
   if (x?.k === 'item' && x.t >= 5) d.classList.add('t' + x.t);
   if (x) { d.classList.add(x.k); if (x.k === 'box' && x.hp > 1) d.classList.add('iron'); if (x.g && (x.k === 'item' || x.k === 'gift')) d.classList.add('gold'); }
@@ -261,7 +268,8 @@ function renderCell(i, cls) {
   let tag = d.querySelector('.hop');
   if (x?.k === 'gen') { if (!tag) { tag = document.createElement('span'); tag.className = 'hop'; d.appendChild(tag); } }
   else { tag?.remove(); for (const k of ['.upg', '.lvMark', '.armMark']) d.querySelector(k)?.remove(); d.classList.remove('poor', 'empty', 'free'); delete d.dataset.lv; }
-  setArt(i, artOf(x), cls);
+  setArt(i, crew?.hidden(i) ? null : artOf(x), cls);
+  d.classList.toggle('asleep', !!x?.z);
   let slots = d.querySelector('.slots');
   if (x?.k === 'mach') {
     if (!slots) { slots = document.createElement('div'); slots.className = 'slots'; d.appendChild(slots); }
@@ -272,10 +280,15 @@ function renderCell(i, cls) {
     const bp = C.blueprint(state);
     slots.innerHTML = bp.needs.map((n, k) => `<i class="${x.load[k] ? 'on' : ''}${bp.gold && k === 0 ? ' gneed' : ''}"><img src="${ART(n.c + n.t)}" alt=""></i>`).join('');
     slots.classList.toggle('n4', bp.needs.length > 3);
+    if (x.z) { d.querySelector('.bpFace')?.remove(); slots.className = 'slots heart'; } else {
+    slots.classList.remove('heart');
     let face = d.querySelector('.bpFace'); if (!face) { face = document.createElement('span'); face.className = 'bpFace'; face.innerHTML = '<img alt="">'; d.appendChild(face); }
     const fim = face.querySelector('img'); if (fim.dataset.k !== bp.id) { fim.src = ART('bot-' + bp.id); fim.dataset.k = bp.id; } face.classList.toggle('gold', bp.gold); face.classList.toggle('built', bp.gold || state.robots.some(r => r.id === bp.id));
     // a progress ring around the robot's face: how close this robot is
     const done = x.load.filter(Boolean).length; face.style.setProperty('--p', Math.round(done / bp.needs.length * 100)); face.classList.toggle('near', done === bp.needs.length - 1);
+    // 1.1: two robots to choose from: the Workbench shows both until one is picked
+    const two = C.botChoice(state); let alt = d.querySelector('.bpAlt'); if (two && !alt) { alt = document.createElement('span'); alt.className = 'bpAlt'; alt.innerHTML = '<img alt="">'; d.appendChild(alt); } if (alt) { if (two) alt.firstChild.src = ART('bot-' + two[1]); else alt.remove(); }
+    }
   } else if (x?.k === 'lot') {
     // v0.26: the building site on the board: the building, and the parts it takes (filled as they go in)
     if (!slots) { slots = document.createElement('div'); slots.className = 'slots'; d.appendChild(slots); }
@@ -286,7 +299,7 @@ function renderCell(i, cls) {
     const done = con.filter(n => n.done).length; d.style.setProperty('--p', Math.round(done / Math.max(1, con.length) * 100));
     d.classList.toggle('canTake', take.size > 0 || st.size > 0);
   } else if (slots) slots.remove();
-  if (x?.k !== 'bench') d.querySelector('.bpFace')?.remove();
+  if (x?.k !== 'bench') { d.querySelector('.bpFace')?.remove(); d.querySelector('.bpAlt')?.remove(); }
   if (x) d.setAttribute('aria-label', nameOf(x)); else d.removeAttribute('aria-label');
   if (x?.k === 'gen') genTag(i);
 }
@@ -470,7 +483,7 @@ let signEl = null;
 // a few lots sit behind a parked truck: lift their sign clear of the order bubble
 const SIGN_NUDGE = {};
 // v0.17: a rocket launch uses the Rocket Tower's lot
-const JOB_AT = { set: 'toyshop', launch: 'rocket', freight: 'warehouse', trucks: 'warehouse', special: 'warehouse', craft: 'machine', robots: 'robot' };
+const JOB_AT = { set: 'toyshop', launch: 'rocket', freight: 'warehouse', trucks: 'warehouse', special: 'warehouse', craft: 'machine', robots: 'robot', fix: 'toyshop', chain: 'machine', spill: 'warehouse' };
 const sid = p => (p.dist ? (p.mark ? 'mark-' + p.mark : JOB_AT[p.kind]) : p.n ? 'rocket' : p.id);
 function renderSign() {
   const p = C.nextProject(state); renderGoal(p); revealStage();
@@ -515,6 +528,12 @@ function renderGoal(p) {
   // pocket: missing, ready, delivered) and one action button (Deliver / Finish). Instructions live apart.
   const g = $('goal');
   renderPlanRow();
+  if (C.asleep(state)) {
+    g.hidden = false; g.classList.remove('dist', 'ready', 'framed'); g.classList.add('plan', 'job', 'k-site'); g.style.setProperty('--k', 0);
+    const im = g.querySelector('img'), src = ART('bot-pupsleep'); if (im.dataset.k !== src) { im.src = src; im.dataset.k = src; }
+    const have = state.cells.some(x => x?.c === 'gear' && x.t === 3), b = g.querySelector('b'), h = `<span class="gname">Wake the Clockwork Pup</span><span class="needs"><i class="need${have ? ' have' : ''}"><img src="${ART('gear3')}" alt=""></i></span>`;
+    if (b.dataset.h !== h) { b.innerHTML = h; b.dataset.h = h; } g.setAttribute('aria-label', 'Wake the Clockwork Pup: it needs a Brass Gear'); return;
+  }
   if (!p || building) { g.hidden = true; return; }
   g.hidden = false;
   g.classList.toggle('dist', !!p.dist);
@@ -540,7 +559,7 @@ function renderJobGoal(g, p) {
   const ready = C.siteReady(state), k = need ? got / need : 0, st = C.contract(state).map((n, q) => (n.done ? ' done' : take.some(([t]) => t === q) ? ' have' : ''));
   g.style.setProperty('--k', k.toFixed(3)); g.querySelector('.gbar i').style.transform = `scaleX(${k})`;
   const mid = con.length && !pay ? `<span class="needs n${con.length}">${con.map((n, q) => `<i class="need${st[q]}"><img src="${ART(n.c + n.t)}" alt=""></i>`).join('')}</span>` : p.kind === 'freight' ? `<span class="how"><img src="${ART(p.job.c + 3)}" alt=""><img src="${ART(p.job.c + 4)}" alt=""><img src="${ART(p.job.c + 5)}" alt=""></span>` : `<span class="how">${pay ? 'Coins to finish it' : p.does}</span>`;
-  const go = !ready ? '' : pay ? 'Build' : p.kind === 'freight' ? 'Load' : done + take.length >= con.length && !p.mark ? 'Finish' : 'Deliver';
+  const go = p.kind === 'fix' ? 'Repair' : !ready ? '' : pay ? 'Build' : p.kind === 'freight' ? 'Load' : done + take.length >= con.length && !p.mark ? 'Finish' : 'Deliver';
   const html = `<span class="gname">${p.name}</span><span class="gcount">${pay ? `<img src="${ART('world-coin')}" alt="">` : ''}${got}/${need}</span>${mid}${go ? `<em class="go${pay || go === 'Finish' ? ' fin' : ''}">${go}</em>` : ''}`;
   const b = g.querySelector('b'); if (b.dataset.h !== html) { b.innerHTML = html; b.dataset.h = html; }
   g.classList.toggle('ready', ready); g.classList.remove('framed'); g.classList.add('plan', 'job', 'k-site');
@@ -610,6 +629,7 @@ function ghostLine() {
   return `The ${p ? p.name : 'next building'} brings my Workbench!`;
 }
 function renderBots() {
+  if (CREW) { renderMascot(); app.classList.add('crewOn'); crew?.tick(); return; } // they live on the bench
   let host = $('bots'); if (!host) { host = document.createElement('div'); host.id = 'bots'; host.className = 'botLayer'; stage.insertBefore(host, $('lot')); }
   const ghost = state.exp === 'assembly' && !state.robots.length;
   for (const el of [...host.children]) { if (el.classList.contains('ghost')) { if (!ghost) el.remove(); continue; } const r = state.robots.find(x => x.id === el.dataset.id); if (!r || !!r.g !== el.classList.contains('gold')) el.remove(); }
@@ -723,7 +743,7 @@ mascotEl.addEventListener('click', e => {
 });
 
 // v0.18: the chip's Deliver button delivers; the rest of the chip shows what the building needs
-$('goal').addEventListener('click', e => { e.stopPropagation(); unlockAudio(); clearHint(); if (e.target.closest('.go') && C.siteReady(state)) return doBuild(); if (state.dist && C.v1(state)) return openDistrict(); const k = T.siteKey(state); if (k) openTask(k); else openPlan(); });
+$('goal').addEventListener('click', e => { e.stopPropagation(); unlockAudio(); clearHint(); if (C.asleep(state)) return idle(); if (e.target.closest('.go') && C.jobCase(state) >= 0) return openCase(-1); if (e.target.closest('.go') && C.siteReady(state)) return doBuild(); if (state.dist && C.v1(state)) return openDistrict(); const k = T.siteKey(state); if (k) openTask(k); else openPlan(); });
 
 // ---------------------------------------------------------------- trucks and orders
 // parking spots along the road (0 = left end, 1 = right end), clear of the build signs
@@ -1018,6 +1038,7 @@ function robotCard(e) {
 }
 // Robot assembly is an event in five beats: clamp, weld, light, pop, and the walk home.
 async function assembly(e) {
+  if (CREW) crew.holdFor(e.id);
   const at = cellPt(e.at), d = cells[e.at];
   setArt(e.at, ART('mach-bench')); d.classList.add('assembling');
   await wait(180); sfx('clamp'); buzz('tap');
@@ -1035,6 +1056,7 @@ async function assembly(e) {
   burst(e.at, 7, e.g ? 'gold' : 'toy', 1.3); shakeScreen(2); sfx('bigmerge', { tier: 7 }); sfx(PERSONA[e.id]?.voice || 'beep');
   beam?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, fill: 'forwards' });
   await wait(450); ghost?.remove(); beam?.remove();
+  if (CREW) { crew.enter(e.id, crewDoor(e.at), 1.2); await robotCard(e); sfx(PERSONA[e.id]?.voice || 'beep'); crew.cheer(0.5); return; }
   await robotCard(e);
   // the Pup stays at your bench: it hops down beside the buttons and says hello
   if (e.id === 'pup') {
@@ -1100,6 +1122,19 @@ let combo = 0, lastMerge = -1e9;
 async function play(events, { viaDrag = false } = {}) {
   for (const e of events) {
     switch (e.type) {
+      case 'awake': await wakeFx(e); break;
+      case 'dug': { chips(e.at, '#b9884c'); burst(e.at, 4, 'crate'); sfx('reveal'); sfx('clamp'); buzz('big'); await wait(90); renderCell(e.at, 'born'); plus(GEN_NAME[e.g] + '!', cellPt(e.at), 'gift'); tel.moment('dug', { g: e.g }); break; }
+      case 'chain': {
+        if (e.robot) break; const p = cellPt(e.at);
+        if (e.n >= 3) { shakeScreen(Math.min(4, e.n - 1)); sfx('bonus'); buzz('milestone'); crew?.cheer(0.4); }
+        plus(`Chain ×${e.n}`, { x: p.x, y: p.y - p.w * 0.5 }, 'big chainTxt n' + Math.min(e.n, 5));
+        if (e.gold) { await wait(140); renderCell(e.at, 'born'); burst(e.at, 6, 'gold', 1.1); sfx('gold'); }
+        tel.count('chain'); if (e.n >= 3) tel.log('chain', { n: e.n }); break;
+      }
+      case 'polished': renderCell(e.at, 'born'); burst(e.at, 4, 'gold', 0.8); sfx('gold'); break;
+      case 'stomp': shakeScreen(5); sfx('stomp'); buzz('milestone'); crew?.cheer(0.5); await wait(90); break;
+      case 'spill': spillFx(e); break;
+      case 'caseArrived': { const to = cellPt(e.at); setArt(e.at, null); await flyImg(ART('mach-case'), { x: to.x, y: -30 }, to, { size: to.w * 1.1, dur: 620, arc: 0 }); renderCell(e.at, 'land'); sfx('clamp'); break; }
       case 'spawned': {
         if (e.by === 'pup' && e.k === 0) await pupRun(e.from);
         const from = cellPt(e.from), to = cellPt(e.to);
@@ -1114,6 +1149,16 @@ async function play(events, { viaDrag = false } = {}) {
         break;
       }
       case 'merged': {
+        if (e.robot && CREW) { // the robot carried it there: the parts meet under its hands
+          setArt(e.from, null); renderCell(e.from); if (passes(events, e)) setArt(e.to, ART(e.c + e.t), 'born'); else renderCell(e.to, 'born'); burst(e.to, e.t, e.g ? 'gold' : e.c, 0.6); sfx('robot', { tier: e.t }); tel.count('robot'); if (e.chain || e.robot === 'titan') await wait(70); break;
+        }
+        if (e.chain) { // the part runs on into its twin next door, one step higher each time
+          const from = cellPt(e.from), to = cellPt(e.to); await wait(70); setArt(e.from, null);
+          await flyImg(ART(e.c + (e.t - 1)), from, to, { size: from.w * 1.08, dur: 150, arc: -from.w * 0.28 });
+          renderCell(e.from); if (passes(events, e)) setArt(e.to, ART(e.c + e.t), 'born'); else renderCell(e.to, 'born');
+          burst(e.to, Math.min(7, e.t + e.chain), e.g ? 'gold' : e.c, 0.8 + e.chain * 0.12); nudge(e.to, e.t); feedFactory(e.c, e.t);
+          sfx('merge', { tier: Math.min(7, e.t + 1), combo: Math.min(e.chain, 4), c: e.c }); buzz('big'); tel.count('merge'); break;
+        }
         if (e.robot) {
           await wait(120); const from = cellPt(e.from), to = cellPt(e.to);
           setArt(e.from, null); robotArm(to);
@@ -1124,13 +1169,13 @@ async function play(events, { viaDrag = false } = {}) {
           break;
         }
         if (!viaDrag) { const from = cellPt(e.from), to = cellPt(e.to); setArt(e.from, null); await flyImg(ART(e.c + (e.t - 1)), from, to, { size: from.w * 1.05, dur: 170, arc: -from.w * 0.4 }); }
-        setArt(e.from, null); setArt(e.to, ART(e.c + e.t), 'born'); renderCell(e.to);
-        if (e.t >= 5) bigMerge(e); else burst(e.to, e.t, e.g ? 'gold' : e.c);
+        setArt(e.from, null); setArt(e.to, ART(e.c + e.t), 'born'); if (!passes(events, e)) renderCell(e.to);
+        if (e.t >= 5 && !passes(events, e)) bigMerge(e); else burst(e.to, e.t, e.g ? 'gold' : e.c);
         nudge(e.to, e.t); feedFactory(e.c, e.t);
         if (e.t >= 4) mascot('happy');
         const now = performance.now(); combo = now - lastMerge < 2200 ? combo + 1 : 0; lastMerge = now;
         sfx('merge', { tier: e.t, combo: Math.min(combo, 4), c: e.c }); buzz(e.t >= 4 ? 'big' : 'merge');
-        if (combo >= 1) comboFx(e.to);
+        if (combo >= 1 && !state.en?.includes('c')) comboFx(e.to);
         tel.first('merge'); tel.count('merge'); if (e.t >= 4) tel.log('merge', { c: e.c, t: e.t });
         break;
       }
@@ -1151,6 +1196,7 @@ async function play(events, { viaDrag = false } = {}) {
         setArt(e.to, ART(e.c + e.t), 'born'); burst(e.to, 2, e.c, 0.6); plus('Bonus!', to, 'gift'); sfx('bonus'); break;
       }
       case 'fed': {
+        if (e.robot && CREW) { renderCell(e.from); sfx('feed'); renderCell(e.at, 'squash'); break; }
         const from = cellPt(e.from), to = cellPt(e.at); setArt(e.from, null);
         if (e.robot) { await wait(150); botAct('crane', { gap: 4000 }); robotArm(from); }
         await flyImg(ART(e.c + e.t), from, to, { size: from.w, dur: viaDrag ? 120 : e.robot ? 380 : 260, arc: -from.w * (e.robot ? 1.1 : 0.6), scaleTo: 0.35 });
@@ -1192,7 +1238,7 @@ async function play(events, { viaDrag = false } = {}) {
         plus(`${e.n}/${e.of}`, to, e.g ? 'gift goldTxt' : 'gift');
         break;
       }
-      case 'assembled': await assembly(e); break;
+      case 'assembled': if (!e.wake) await assembly(e); break;
       case 'levelUp': levelUp(e.level); break;
       case 'levelPart': levelPartFx(e); break;
       case 'tool': await toolDrop(e); break;
@@ -1280,6 +1326,7 @@ function doDrop(from, to, viaDrag) {
     renderCell(from); return false;
   }
   apply(r); clearHint();
+  if (crew) for (const e of r.events) { if (e.type === 'moved' || e.type === 'swapped') { crew.keep(e.to, 25); if (e.type === 'swapped') crew.keep(e.from, 25); } if (e.type === 'merged') crew.keep(e.to, 6); }
   play(r.events, { viaDrag }).then(() => { idle(); });
   return true;
 }
@@ -1294,7 +1341,8 @@ function doSpawn(i) {
     toast(`<img src="${ART('world-mystery')}" alt=""><span>Board full: merge, sell or recycle</span>`);
     return;
   }
-  apply(r); buzz('tap'); tel.first('spawn'); tel.count('tap'); genTag(i);
+  apply(r); if (crew) for (const e of r.events) if (e.type === 'spawned') crew.keep(e.to, 5);
+  buzz('tap'); tel.first('spawn'); tel.count('tap'); genTag(i);
   play(r.events).then(idle);
 }
 // An empty hopper: one tap refills the whole batch (coins fly into the machine), or free when you are stuck.
@@ -1345,7 +1393,7 @@ async function tryDeliver(slot, { tap = false } = {}) {
   if (vip) { tel.moment('special', { id: o.special }); confetti(target.x, target.y, 34); plus(`${o.name} shipped!`, { x: target.x, y: target.y - 30 }, 'big vipText'); }
   plus(`+${o.reward}` + (ev.bonus ? ` <b class="goldTxt">+${ev.bonus}</b>` : '') + (ev.perk ? ` <b class="perkTxt">+${ev.perk}</b>` : ''), target);
   if (ev.bonus) { sfx('gold'); tel.log('goldDelivered', { bonus: ev.bonus }); }
-  if (ev.perk && C.hasBot(state, 'courier')) courierRun(target, ev.perk);
+  if (ev.perk && !CREW && C.hasBot(state, 'courier')) courierRun(target, ev.perk);
   for (const m of r.events.filter(e => e.type === 'matReward')) {
     const to = m.at >= 0 ? cellPt(m.at) : storePt();
     flyImg(ART(m.c + m.t), target, to, { size: to.w, dur: 650, arc: -110 }).then(() => { if (m.at >= 0) { renderCell(m.at, 'born'); chips(m.at, '#4cbf5a'); } });
@@ -1360,6 +1408,7 @@ async function tryDeliver(slot, { tap = false } = {}) {
   for (const e of r.events) {
     if (e.type === 'levelUp') levelUp(e.level);
     if (e.type === 'levelPart') levelPartFx(e);
+    if (e.type === 'caseArrived' || e.type === 'spill') play([e]);
     if (e.type === 'gift') { await wait(500); await giftDrop(e); }
     if (e.type === 'tool') { await wait(400); await toolDrop(e); }
   }
@@ -1498,11 +1547,12 @@ async function finishBuild(p, r) {
   renderBoard(); layout(); // the camera moves on to the next lot
   await syncVehicles();
   building = false;
-  if (p.id === 'toyshop' && !coachOn()) setTimeout(pressTip, 400);
+  if (p.id === 'toyshop' && !coachOn() && !ENQ.includes('b')) setTimeout(pressTip, 400);
   if (p.id === 'rocket') finale();
   if (['robot', 'machine'].includes(p.id) && !calm()) setTimeout(() => stageCard(C.stageOf(state)), 700);
   if (r.events.some(e => e.type === 'choose')) setTimeout(askFocus, 600);
-  if (r.events.some(e => e.type === 'benchArrived') && !coachOn()) setTimeout(() => openBlueprint(true), 900);
+  if (r.events.some(e => e.type === 'benchArrived') && ENQ.includes('b')) setTimeout(() => { if (C.botChoice(state)) openChoice(); }, 1400);
+  else if (r.events.some(e => e.type === 'benchArrived') && !coachOn()) setTimeout(() => openBlueprint(true), 900);
   renderIsland(); idle();
 }
 // Step one of a building: the crew pours a slab and raises scaffolding, then leaves a gift.
@@ -1629,6 +1679,8 @@ grid.addEventListener('pointerdown', e => {
   const c = e.target.closest?.('.cell'); if (!c) return;
   unlockAudio(); tel.input(); idle(true);
   const i = +c.dataset.i;
+  if (crew?.hidden(i)) return; // a robot is carrying it
+  if (crew?.grab(e, i)) return;
   if (tipNow) { if (tipNow.targets.has(i)) tipEnd(true); else tipNow.miss++; }
   press = { i, x0: e.clientX, y0: e.clientY, id: e.pointerId, item: state.cells[i], vx: 0, lx: e.clientX, lt: performance.now() };
   grid.setPointerCapture?.(e.pointerId);
@@ -1636,7 +1688,7 @@ grid.addEventListener('pointerdown', e => {
 addEventListener('pointermove', e => {
   if (!press || e.pointerId !== press.id) return;
   const dx = e.clientX - press.x0, dy = e.clientY - press.y0;
-  if (!drag && press.item && press.item.k !== 'box' && press.item.k !== 'gift' && press.item.k !== 'bench' && press.item.k !== 'lot' && Math.hypot(dx, dy) > 7) startDrag(e);
+  if (!drag && press.item && press.item.k !== 'box' && press.item.k !== 'gift' && press.item.k !== 'bench' && press.item.k !== 'case' && press.item.k !== 'lot' && Math.hypot(dx, dy) > 7) startDrag(e);
   if (drag) moveDrag(e);
 });
 addEventListener('pointerup', e => { if (!press || e.pointerId !== press.id) return; if (drag) endDrag(e); else tap(press.i); press = null; });
@@ -1654,8 +1706,10 @@ function startDrag(e) {
   sfx('select'); buzz('tap');
   const a = state.cells[i];
   state.cells.forEach((x, k) => { if (k !== i && (C.canMerge(a, x) || canFeed(a, x, k))) cells[k].classList.add('pair'); });
+  if (ENQ.includes('c') && a?.k === 'item') state.cells.forEach((x, k) => { if (k !== i && C.canMerge(a, x)) { const n = C.chainLen(state, i, k).n; if (n > 1) { cells[k].dataset.chain = '×' + n; cells[k].classList.toggle('chGold', n >= 3); } } });
   moveDrag(e);
 }
+const clearChain = () => cells.forEach(c => { delete c.dataset.chain; c.classList.remove('chPath', 'chGold'); });
 function moveDrag(e) {
   // the lifted part leans into the motion
   const now = performance.now(), vx = (e.clientX - press.lx) / Math.max(8, now - press.lt); press.lx = e.clientX; press.lt = now;
@@ -1666,7 +1720,8 @@ function moveDrag(e) {
   if (key === drag.key) return; drag.key = key;
   cells.forEach(c => c.classList.remove('can', 'swap')); $('bin').classList.remove('hot'); document.querySelectorAll('.bubble.hot').forEach(b => b.classList.remove('hot'));
   const a = state.cells[drag.i];
-  let over = false;
+  let over = false; cells.forEach(c => c.classList.remove('chPath'));
+  if (ENQ.includes('c') && t.cell !== undefined && t.cell !== drag.i) { const ch = C.chainLen(state, drag.i, t.cell); if (ch.n > 1) for (const q of ch.path) cells[q].classList.add('chPath'); }
   if (t.cell !== undefined && t.cell !== drag.i) { const b = state.cells[t.cell]; if (C.canMerge(a, b) || canFeed(a, b, t.cell)) { cells[t.cell].classList.add('can'); over = true; buzz('tap'); sfx('select'); } else if (b?.k !== 'box' && b?.k !== 'gift') cells[t.cell].classList.add('swap'); }
   if (t.slot || t.site) over = true;
   drag.im.classList.toggle('over', over);
@@ -1688,7 +1743,7 @@ function attract(x, y) {
 }
 function releasePull() { pairRects = null; if (pulled) { const im = pulled.querySelector('.pc'); im?.style.removeProperty('--mx'); im?.style.removeProperty('--my'); pulled = null; } }
 function endDrag(e) {
-  releasePull();
+  releasePull(); clearChain();
   const t = targetAt(e.clientX, e.clientY), from = drag.i, im = drag.im;
   cells.forEach(c => c.classList.remove('can', 'swap', 'lift', 'pair')); $('bin').classList.remove('hot'); document.querySelectorAll('.bubble.hot').forEach(b => b.classList.remove('hot'));
   drag = null;
@@ -1715,7 +1770,7 @@ function endDrag(e) {
   im.animate([{ left: im.style.left, top: im.style.top }, { left: r.left + r.width / 2 + 'px', top: r.top + r.height / 2 + 'px', transform: 'translate(-50%,-50%) scale(1)' }], { duration: 160, easing: 'cubic-bezier(.3,.8,.4,1)', fill: 'forwards' })
     .onfinish = () => { im.remove(); cells[from].classList.remove('lift'); if (!drag) renderCell(from, 'land'); };
 }
-function cancelDrag() { releasePull(); drag.im.remove(); cells.forEach(c => c.classList.remove('can', 'swap', 'lift', 'pair')); renderCell(drag.i); drag = null; }
+function cancelDrag() { releasePull(); clearChain(); drag.im.remove(); cells.forEach(c => c.classList.remove('can', 'swap', 'lift', 'pair')); renderCell(drag.i); drag = null; }
 function clearSel() { if (selected >= 0) cells[selected].classList.remove('sel'); cells.forEach(c => c.classList.remove('pair')); selected = -1; }
 function tap(i) {
   const x = state.cells[i];
@@ -1724,6 +1779,9 @@ function tap(i) {
   // a selected part tapped onto its producer goes in (tap-tap investing); otherwise the producer makes a pair
   if (x?.k === 'gen' && selected >= 0 && canFeed(state.cells[selected], x, i)) { const from = selected; clearSel(); doDrop(from, i, false); return; }
   if (x?.k === 'gen') { clearSel(); return doSpawn(i); }
+  if (x?.k === 'case') { clearSel(); return openCase(i); }
+  if (x?.z) { clearSel(); renderCell(i, 'squash'); sfx('servo'); plus('z z z', cellPt(i), 'gift'); return idle(); }
+  if (x?.k === 'bench' && selected < 0 && C.botChoice(state)) { clearSel(); return openChoice(); }
   if (x?.k === 'gift') { clearSel(); return doOpen(i); }
   if (x?.k === 'tool' && x.tool === 'capsule') { clearSel(); const r = C.useTool(state, i); if (r.ok) { apply(r); play(r.events).then(idle); } return; }
   if (x?.k === 'lot' && selected >= 0 && canFeed(state.cells[selected], x)) { const from = selected; clearSel(); lotDrop(from, i); return; }
@@ -2650,14 +2708,16 @@ function openDistrict() {
   const d = state.dist, p = C.nextProject(state), m = C.landmark(state), cur = p?.kind === 'landmark' ? -1 : d.cur, left = d.jobs.filter(j => !j.ok).length;
   const job = (j, k) => {
     const got = C.jobGot(state, k);
-    return `<div class="job${j.ok ? ' ok' : ''}${k === cur ? ' cur' : ''}"><img src="${ART(C.JOB_ICON[j.k])}" alt=""><span><b>${C.jobName(j)}</b><small>${j.ok ? 'Done' : C.jobHow(j)}</small>${j.ok ? '' : `<i class="jb"><u style="width:${(got / j.need * 100).toFixed(0)}%"></u><em>${got}/${j.need}</em></i>`}</span>${j.ok ? '<strong>✓</strong>' : `<span class="jr">${coinHtml('+' + C.jobReward(state))}${k === cur ? (j.needs ? '<button type="button" data-a="parts">Parts</button>' : '<em>Now</em>') : `<button type="button" data-j="${k}">Do this</button>`}</span>`}</div>`;
+    return `<div class="job${j.ok ? ' ok' : ''}${k === cur ? ' cur' : ''}"><img src="${ART(C.JOB_ICON[j.k])}" alt=""><span><b>${C.jobName(j)}</b><small>${j.ok ? 'Done' : C.jobHow(j)}</small>${j.ok ? '' : `<i class="jb"><u style="width:${(got / j.need * 100).toFixed(0)}%"></u><em>${got}/${j.need}</em></i>`}</span>${j.ok ? '<strong>✓</strong>' : `<span class="jr">${coinHtml('+' + C.jobReward(state))}${k === cur ? (j.k === 'fix' ? '<button type="button" data-a="fix">Repair</button>' : j.needs ? '<button type="button" data-a="parts">Parts</button>' : '<em>Now</em>') : `<button type="button" data-j="${k}">Do this</button>`}</span>`}</div>`;
   };
   const con = p?.kind === 'landmark' ? C.contract(state) : m.needs.map(([c, t]) => ({ c, t }));
   const html = `<header><b>${d.ch < C.LANDMARKS.length ? `District ${d.ch + 1} of ${C.LANDMARKS.length}` : `Season ${d.seasons + 1}`}</b>${X}</header>
     ${d.jobs.map(job).join('')}
+    ${d.twist ? `<p class="twist"><b>${C.TWISTS[d.twist].name}</b> ${C.TWISTS[d.twist].does}</p>` : ''}
     <div class="mk${p?.kind === 'landmark' ? ' cur' : ''}"><img src="${ART('icon-mark-' + m.id)}" alt=""><span><small>${left ? `AFTER ${left === 1 ? 'THIS JOB' : `THESE ${left} JOBS`}` : 'BUILD NOW'}</small><b>${m.name}</b><em>${m.does}</em><span class="mn">${con.map(n => `<i class="${n.done ? 'done' : ''}"><img src="${ART(n.c + n.t)}" alt="${C.itemName(n.c, n.t)}"></i>`).join('')}${coinHtml(m.coins)}</span></span>${p?.kind === 'landmark' ? '<button type="button" data-a="parts">Parts</button>' : ''}</div>
     <div class="mrow">${C.LANDMARKS.map(q => `<i class="${C.hasMark(state, q.id) ? '' : 'q'}" title="${C.hasMark(state, q.id) ? q.name : '?'}"><img src="${ART('icon-mark-' + q.id)}" alt="${C.hasMark(state, q.id) ? q.name : 'Not built yet'}"></i>`).join('')}</div>`;
   sheet('dist', html, (b, close) => {
+    if (b.dataset.a === 'fix') { close(); return openCase(-1); }
     if (b.dataset.a === 'parts') { close(); return openTask(T.siteKey(state)); }
     if (b.dataset.j === undefined || building) return;
     const r = C.pickJob(state, +b.dataset.j); if (!r.ok) return sfx('error');
@@ -2778,6 +2838,93 @@ function openSettings() {
     close(); if (b.dataset.a === 'help') openHelp(); if (b.dataset.a === 'restart') $('restart').onclick();
   });
 }
+
+// ================================================================ 1.1: awakening, crew, cases
+const passes = (evs, e) => evs.some(q => q !== e && q.type === 'merged' && q.chain && q.from === e.to && evs.indexOf(q) > evs.indexOf(e)); // the part does not stay here
+const crewDoor = i => { const n = C.neighbours(i).filter(k => !state.cells[k]); return n.length ? n[n.length - 1] : i; };
+function crewAct(r) { state = r.state; save(); lastEv = new Set(r.events.map(e => e.type)); noteMoments(r.events); if (r.events.some(e => e.type === 'wake')) moves++; return play(r.events.filter(e => e.type !== 'delivered')).then(() => { renderHud(true); if (signEl) renderSign(); }); }
+const CREW_SAY = { pup: 'Woof!', sorter: 'Beep! Pairs are mine.', crane: 'Clank! Feed the press!', courier: 'Zoom! Trucks first!', lucky: 'Ding! Shiny things!', titan: 'HONK! Stand back!' };
+if (CREW) {
+  crew = mountCrew({
+    cells, grid, ART, sfx, buzz, wait, reduced, setArt, renderCell, rect: appRect, act: crewAct,
+    get: { state: () => state, touch: () => [drag?.i, selected, press?.i].filter(i => i >= 0), blocked: () => building || peeking || C.asleep(state) || !!document.querySelector('.choice, .bookSheet, .disc') },
+    jolt: i => { cells[i].classList.remove('full'); void cells[i].offsetWidth; cells[i].classList.add('full'); chips(i, '#b9884c'); },
+    ship: async (slot, id) => { if (state.orders.find(o => o.slot === slot)?.id !== id || delivering) return; const st = state.robots.find(r => r.id === 'courier'); if (st) st.did = (st.did || 0) + 1; await tryDeliver(slot); },
+    station: (id, line) => { const r = C.station(state, id, line), nm = C.BLUEPRINTS.find(b => b.id === id).name; if (!r.ok) { sfx('click'); toast(`<img src="${ART('bot-' + id)}" alt=""><span><small>${nm.toUpperCase()}</small>${state.built.includes('robot') ? 'That machine has no line yet' : 'Machines take robots once the Robot Line stands'}</span>`, 2400); return; }
+      state = r.state; save(); sfx('clamp'); buzz('big'); tel.log('station', { id, line }); toast(`<img src="${ART('bot-' + id)}" alt=""><span><small>${nm.toUpperCase()}</small>Works at the ${line === 'toy' ? 'Toy Press' : GEN_NAME[Object.keys(C.GENS).find(g => C.GENS[g] === line)]} now</span>`, 2200); renderFactory(); },
+    hello: (id, b) => { unlockAudio(); tel.count('botTap'); sfx(PERSONA[id].voice); if (id === 'titan') shakeScreen(2); const r = state.robots.find(x => x.id === id), w = C.crewWork(state, r); botSay(b.el, w || Math.random() < 0.5 ? C.crewDoes(state, r) : CREW_SAY[id] + ' Nothing to do right now.', 2600); }
+  });
+  app.classList.add('crewOn');
+}
+// the first robot: the gear drops into its side, the key turns, it wakes up
+async function wakeFx(e) {
+  const i = e.at, d = cells[i], p = cellPt(i); crew?.holdFor('pup');
+  setArt(i, ART('bot-pupsleep')); d.classList.add('asleep', 'waking'); sfx('clamp'); buzz('big'); await wait(260);
+  for (let k = 0; k < 3; k++) { sfx('ratchet'); d.querySelector('.pc')?.animate([{ transform: 'rotate(-4deg)' }, { transform: 'rotate(4deg) scale(1.05)' }, { transform: 'none' }], { duration: 170 }); await wait(190); }
+  await wait(240); // a beat of nothing
+  d.classList.remove('waking', 'asleep'); renderCell(i); burst(i, 7, 'gold', 1.4); shakeScreen(3); sfx('bigmerge', { tier: 7 }); sfx('bark'); buzz('milestone'); tel.moment('assembled', { id: 'pup', wake: 1 });
+  if (crew) { const b = crew.enter('pup', i, 1.5); if (b) { b.el.classList.add('fresh'); setTimeout(() => b.el.classList.remove('fresh'), 1600); await wait(620); sfx('bark'); b.body.animate([{ transform: 'none' }, { transform: 'rotate(-360deg) translateY(-30%)', offset: 0.6 }, { transform: 'none' }], { duration: reduced ? 1 : 620 }); await wait(700); } }
+  else { renderBots(); await wait(500); }
+  // the noise wakes the street: the plot is marked out and the first truck pulls in
+  renderHud(true); renderIsland(); layout(); syncVehicles(); idle();
+}
+function spillFx(e) {
+  sfx('stomp'); shakeScreen(2); e.list.forEach((q, k) => { const to = cellPt(q.at); setArt(q.at, null); flyImg(ART(q.c + q.t), { x: to.x + (k - 3) * 14, y: -40 }, to, { size: to.w, dur: 520 + k * 60, delay: k * 70, arc: -20, spin: k % 2 ? 200 : -200 }).then(() => { renderCell(q.at, 'land'); sfx('spawn', { c: q.c }); chips(q.at, '#b9884c'); }); });
+}
+// Who comes next? The choice changes what the bench does by itself from now on.
+function openChoice() {
+  const ids = C.botChoice(state); if (!ids || document.querySelector('.bookSheet, .choice, .disc')) return; tel.count('botChoice');
+  const bp = C.blueprint(state), card = id => `<button type="button" class="pick" data-id="${id}"><span class="stagep c-${id}"><img class="bt" src="${ART('bot-' + id)}" alt="">${{ sorter: ['gear2', 'gear2'], crane: ['gear3', 'crate3'], courier: ['toy3', 'world-coin'], lucky: ['toy4', 'toy4'], titan: ['gear3', 'crate3'], pup: ['gear1', 'gear1'] }[id].map((a, k) => `<img class="p${k}" src="${ART(a)}" alt="">`).join('')}</span><b>${C.BLUEPRINTS.find(b => b.id === id).name}</b><small>${C.CREW[id].does}</small></button>`;
+  sheet('pickBot', `<header><b>Who do you build next?</b>${X}</header><div class="two">${ids.map(card).join('')}</div><p class="tipx">${bp.needs.map(n => `<img src="${ART(n.c + n.t)}" alt="${C.itemName(n.c, n.t)}">`).join('')}<span>either way</span></p>`, (b, close) => {
+    const r = b.dataset.id && C.chooseBot(state, b.dataset.id); if (!r?.ok) return; apply(r); close(); tel.moment('botPicked', { id: b.dataset.id }); sfx('clamp'); sfx(PERSONA[b.dataset.id].voice); renderBoard(); const bi = C.bench(state); if (bi >= 0) { renderCell(bi, 'born'); burst(bi, 4, 'power'); } renderFactory();
+  });
+}
+
+// ---- a wind-up mouse: now and then it runs across the bench with a part. Tap it before the crew does.
+let mouseIn = 75, mouseEl = null;
+function mouseTick() {
+  if (!ENQ.includes('b') || document.hidden || mouseEl || !state.robots.length || !state.built.length || building || delivering || document.querySelector('.choice, .bookSheet, .disc') || performance.now() - lastInputAt > 60000) return;
+  mouseIn -= state.dist?.twist === 'mice' ? 3 : 1; if (mouseIn > 0) return; mouseIn = 130 + Math.random() * 60; mouseRun();
+}
+function mouseRun() {
+  const row = Math.floor(Math.random() * 7) + 1, a = cellPt(row * C.COLS), z = cellPt(row * C.COLS + C.COLS - 1), dir = Math.random() < 0.5 ? 1 : -1, w = a.w, ms = 5200;
+  const el = document.createElement('button'); el.type = 'button'; el.className = 'mouse'; el.setAttribute('aria-label', 'A wind-up mouse'); el.innerHTML = `<img src="${ART('bot-mouse')}" alt="">`; Object.assign(el.style, { width: w * 1.05 + 'px', height: w * 1.05 + 'px' }); app.appendChild(el); mouseEl = el; sfx('squeak'); tel.count('mouse');
+  const X0 = dir > 0 ? a.x - w * 1.4 : z.x + w * 1.4, X1 = dir > 0 ? z.x + w * 1.4 : a.x - w * 1.4, y = a.y, f = k => X0 + (X1 - X0) * k;
+  el.firstChild.style.transform = `scaleX(${dir})`;
+  const run = el.animate([[0, 0], [0.24, 0.3], [0.36, 0.3], [0.6, 0.66], [0.7, 0.62], [1, 1]].map(([o, k], q) => ({ offset: o, transform: `translate(-50%,-50%) translate(${f(k)}px, ${y + (q % 2 ? -w * 0.12 : w * 0.1)}px)` })), { duration: ms, fill: 'forwards' });
+  const end = by => { if (mouseEl !== el) return; const r = el.getBoundingClientRect(), ar = appRect(), pt = { x: r.left - ar.left + r.width / 2, y: r.top - ar.top + r.height / 2, w }; mouseEl = null; el.remove(); const c = C.catchMouse(state, by); if (!c.ok) return; apply(c); const e = c.events[0]; setArt(e.at, null);
+    if (by === 'you') { sfx('bonus'); buzz('big'); plus('Got it!', pt, 'gift'); crew?.cheer(0.4); tel.count('mouseCaught'); }
+    flyImg(ART(e.c + e.t), by === 'you' ? pt : { x: Math.max(20, Math.min(ar.width - 20, pt.x)), y: pt.y }, cellPt(e.at), { size: w, dur: 460, arc: -60 }).then(() => { renderCell(e.at, 'land'); crew?.keep(e.at, 6); play(c.events.slice(1)); }); };
+  el.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); unlockAudio(); end('you'); });
+  run.onfinish = () => end('crew');
+  setTimeout(() => { const g = crew?.spot(row, dir > 0 ? 5 : 1); if (g && mouseEl === el) crew.chase('pup', g); }, 900);
+}
+setInterval(mouseTick, 1000);
+
+// ---- repair cases: a tray, a few parts, a few moves
+function openCase(cell) {
+  const n = cell >= 0 ? state.cells[cell]?.n : C.jobCase(state); if (!(n >= 0) || document.querySelector('.casePlay')) return;
+  const q = caseOf(n); let cs = q.cells.slice(), left = q.moves, past = [], busy = false, from = -1, dr = null; const rows = cs.length / CASE_W, goal = q.goal.c + q.goal.t, need = cell >= 0 ? null : state.dist.jobs[state.dist.cur];
+  tel.moment('caseOpen', { n });
+  const d = sheet('casePlay', `<header><b>Repair</b>${need ? `<span class="cnum">${need.got + 1}/${need.need}</span>` : ''}${X}</header><div class="ptop"><span class="toyx"><img src="${ART('toy5')}" alt=""></span><span class="pgoal"><small>MAKE</small><img src="${ART(goal)}" alt="${C.itemName(q.goal.c, q.goal.t)}"></span><span class="pmoves"><small>MOVES</small><b></b></span></div><div class="pgrid" style="--r:${rows}"></div><div class="pbtn"><button type="button" data-a="undo">Undo</button><button type="button" data-a="again">Again</button></div>`, (b, close) => { if (b.dataset.a === 'undo' && past.length && !busy) { [cs, left] = past.pop(); draw(); sfx('click'); } if (b.dataset.a === 'again' && !busy) { cs = q.cells.slice(); left = q.moves; past = []; draw(); sfx('click'); } if (b.dataset.a === 'take') close(); });
+  const g = d.querySelector('.pgrid'); cs.forEach((x, i) => { const c = document.createElement('div'); c.className = 'pc0' + (x === '#' ? ' shut' : ''); c.dataset.i = i; g.appendChild(c); }); const el = [...g.children];
+  const draw = pop => { cs.forEach((x, i) => { if (x === '#') return; el[i].innerHTML = x ? `<img src="${ART(x.c + x.t)}" alt="${C.itemName(x.c, x.t)}">` : ''; el[i].classList.remove('sel', 'pair'); if (pop === i) el[i].firstChild?.animate([{ transform: 'scale(.6)' }, { transform: 'scale(1.22)' }, { transform: 'none' }], { duration: 240 }); }); d.querySelector('.pmoves b').textContent = left; d.querySelector('.pmoves').classList.toggle('out', !left); };
+  const go = async (a, z) => {
+    from = -1; const r = busy ? null : caseMove(cs, a, z); if (!r) { draw(); return; } if (!left) { draw(); sfx('error'); const bt = d.querySelector('[data-a="undo"]'); bt.animate([{ transform: 'none' }, { transform: 'scale(1.12)' }, { transform: 'none' }], { duration: 320 }); return; }
+    past.push([cs, left]); left--; busy = true;
+    if (!r.steps.length) { cs = r.cells; sfx('click'); draw(z); } else { let cur = cs.slice(); for (const [k, [f, t, c, tt]] of r.steps.entries()) { cur = cur.slice(); cur[f] = null; cur[t] = { c, t: tt }; cs = cur; draw(t); sfx('merge', { tier: tt, combo: k, c }); buzz('merge'); await wait(190); } cs = r.cells; draw(); }
+    busy = false; if (caseSolved(cs, q.goal)) return win();
+  };
+  const win = async () => {
+    busy = true; d.classList.add('won'); sfx('milestone'); buzz('milestone'); await wait(900); const r = cell >= 0 ? C.solveCase(state, cell) : C.solveJobCase(state); if (!r.ok) return d.remove(); tel.moment('caseDone', { n, used: q.moves - left });
+    d.remove(); apply(r); const e = r.events.find(e => e.type === 'caseDone'); if (e) { renderCell(e.at, 'born'); burst(e.at, 7, 'gold', 1.3); plus(`★ ${C.itemName('toy', e.t)}`, cellPt(e.at), 'big goldTxt'); sfx('gold'); }
+    renderHud(true); renderSign(); play(r.events.filter(q => ['levelUp', 'gift', 'spill'].includes(q.type))); if (C.jobCase(state) >= 0 && cell < 0) setTimeout(() => openCase(-1), 500); else idle();
+  };
+  g.addEventListener('pointerdown', e => { const i = +e.target.closest?.('.pc0')?.dataset.i; if (!(i >= 0) || busy) return; e.preventDefault(); if (from >= 0 && from !== i && cs[i] !== '#') return go(from, i); if (!cs[i] || cs[i] === '#') return; from = i; draw(); el[i].classList.add('sel'); cs.forEach((x, k) => { if (k !== i && x && x !== '#' && x.c === cs[i].c && x.t === cs[i].t) el[k].classList.add('pair'); }); sfx('select'); dr = { i, x: e.clientX, y: e.clientY, im: null }; g.setPointerCapture?.(e.pointerId); });
+  g.addEventListener('pointermove', e => { if (!dr) return; if (!dr.im && Math.hypot(e.clientX - dr.x, e.clientY - dr.y) > 7) { dr.im = el[dr.i].firstChild?.cloneNode(); if (!dr.im) return; const w = el[dr.i].getBoundingClientRect().width; dr.im.className = 'drag'; Object.assign(dr.im.style, { width: w + 'px', height: w + 'px' }); document.body.appendChild(dr.im); if (el[dr.i].firstChild) el[dr.i].firstChild.style.opacity = 0; } if (dr.im) { dr.im.style.left = e.clientX + 'px'; dr.im.style.top = e.clientY + 'px'; } });
+  const up = e => { if (!dr) return; const { im, i } = dr; dr = null; if (!im) return; im.remove(); const t = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.pc0'), k = t ? +t.dataset.i : -1; if (k >= 0 && k !== i && cs[k] !== '#') go(i, k); else { from = -1; draw(); } };
+  g.addEventListener('pointerup', up); g.addEventListener('pointercancel', () => { dr?.im?.remove(); dr = null; from = -1; draw(); }); draw();
+}
 $('settings').onclick = () => { unlockAudio(); openSettings(); };
 
 coachEl = document.createElement('div'); coachEl.className = 'coach'; coachEl.setAttribute('role', 'status'); app.appendChild(coachEl);
@@ -2833,5 +2980,5 @@ if (debug) window.__pf5 = {
   coach: () => coachCard && { id: coachCard.id, mode: coachCard.mode, kind: coachCard.kind, focus: coachCard.focus }, help: openHelp, K, T,
   task: () => task && { key: task.key, id: task.id, step: coachCard?.mode === 'task' ? coachCard.step : null }, openTask, startTask,
   funnel, platform: PF.platformInfo, find: (c, t, gold) => discover(c, t, 0, gold),
-  factory: openFactory, raise: openBuilding, plan: openPlan, settings: openSettings, moments, tick: sec => { pendSec += sec; factoryTick(true); }, away: sec => { state.clock = Date.now() - sec * 1000; awayCatchUp(); }
+  factory: openFactory, raise: openBuilding, plan: openPlan, settings: openSettings, moments, tick: sec => { pendSec += sec; factoryTick(true); }, crew: () => crew, mouse: mouseRun, openCase, openChoice, crewDo: (id, w) => { const r = C.crewDo(state, id, [], w); if (r.ok) crewAct(r); return r.ok; }, away: sec => { state.clock = Date.now() - sec * 1000; awayCatchUp(); }
 };

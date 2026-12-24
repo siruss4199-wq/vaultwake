@@ -45,6 +45,26 @@ export const CHAPTERS = [
   [{ k: 'freight', c: 'toy' }, { k: 'trucks' }, { k: 'set', c: 'power' }],
   [{ k: 'launch', to: 'Saturn' }, { k: 'special' }, { k: 'freight', c: 'gear' }]
 ];
+// 1.1: the district after the engagement overhaul. No job is a bar that fills by waiting:
+//   fix    repair cases: small chain puzzles     chain  chain reactions by hand
+//   spill  a container tips its parts onto the bench as fast as you make room
+export const EN_CHAPTERS = [
+  [{ k: 'fix' }, { k: 'spill' }, { k: 'launch', to: 'the Moon' }],
+  [{ k: 'chain' }, { k: 'set', c: 'toy' }, { k: 'trucks' }],
+  [{ k: 'launch', to: 'Mars' }, { k: 'fix' }, { k: 'special' }],
+  [{ k: 'spill' }, { k: 'craft' }, { k: 'fix' }],
+  [{ k: 'launch', to: 'Saturn' }, { k: 'chain' }, { k: 'set', c: 'power' }],
+  [{ k: 'fix' }, { k: 'special' }, { k: 'spill' }]
+];
+export const EN_KINDS = ['fix', 'chain', 'spill', 'set', 'trucks', 'special', 'craft'];
+// every season plays by one rule of its own
+export const TWISTS = {
+  gold: { name: 'Golden Season', does: 'Chain reactions of two already turn golden' },
+  mice: { name: 'Mouse Season', does: 'Wind-up mice visit three times as often' },
+  crew: { name: 'Robot Season', does: 'Your robots work twice as fast' },
+  vip: { name: 'Golden Clients Season', does: 'Every second truck is a golden order' }
+};
+export const TWIST_IDS = Object.keys(TWISTS);
 export const PLACES = ['Jupiter', 'Neptune', 'the Comet', 'Pluto', 'the Star Nursery', 'the Moon', 'Mars', 'Saturn'];
 export const JOB_KINDS = ['set', 'freight', 'trucks', 'special', 'craft', 'robots', 'launch'];
 

@@ -22,6 +22,7 @@ const C = await import(pathToFileURL(CORE).href);
 
 // seconds per action, a moment to look and decide included (same basis as tools/pf5-pacing.mjs)
 const COST = { merge: 2.8, make: 1.2, press: 3.0, bench: 3.0, open: 1.5, sell: 3.5, build: 6, refill: 1.5, rescue: 1.5, swap: 2, recycle: 2.5, take: 2.5, haul: 2, boost: 2, factory: 6, upgrade: 5, pick: 4, perk: 4, choose: 4, think: 3 };
+const EN = process.env.ECON_EN ?? (C.EN_ALL || ''); // 1.1 rules: '' is plain 1.0
 const STRAT = {
   casual: { slow: 1.45, noise: 0.2, factory: false, sellAll: 0.5, breaks: true, chip: 0.35 },
   builder: { slow: 1, noise: 0, factory: 'rich', sellAll: 0 },
@@ -36,7 +37,8 @@ const units = (c, t) => value(t) * (c === 'toy' ? 2 : 1);
 
 export function run(strategy, seed, minutes = MIN) {
   const P = STRAT[strategy], R = rng(seed + strategy.length * 7919);
-  let s = C.createState({ seed, cx: process.env.ECON_CX === '0' ? null : process.env.ECON_CX || 'r' });
+  let s = C.createState({ seed, cx: process.env.ECON_CX === '0' ? null : process.env.ECON_CX || 'r', en: EN });
+  const cd = {}; let mouse = 150;
   let t = 0; const T = minutes * 60;
   const m = {
     strategy, seed, milestones: [], acts: {}, coins: { income: 0, earned: 0, refill: 0, lineUp: 0, up: 0 }, orders: { arrived: 0, delivered: 0, shipped: 0, swapped: 0, mat: 0 },
@@ -92,6 +94,9 @@ export function run(strategy, seed, minutes = MIN) {
     let left = dt;
     while (left > 0) {
       const step = Math.min(5, left); left -= step; t += step;
+      // 1.1: the Bench Crew works in real time; a robot also needs about 1.5 s to walk
+      if (C.en?.(s, 'a')) for (const rb of s.robots) { cd[rb.id] = (cd[rb.id] ?? 4) - step; for (let g = 0; g < 3 && cd[rb.id] <= 0; g++) { const b = s, q = C.crewDo(s, rb.id); if (!q.ok) { cd[rb.id] = 2; break; } s = q.state; if (s.coins > b.coins) m.coins.income += s.coins - b.coins; m.crew = (m.crew || 0) + 1; (m.crewBy ||= {})[rb.id] = (m.crewBy[rb.id] || 0) + 1; cd[rb.id] += C.crewSec(s, rb) + 1.5; events(q.events, b); } }
+      if (C.en?.(s, 'b') && s.robots.length && (mouse -= step) <= 0) { mouse = 150; const q = C.catchMouse(s, R() < 0.6 ? 'you' : 'crew'); if (q.ok) { const b = s; s = q.state; events(q.events, b); } }
       if (!s.lines || !s.built.includes('robot')) continue;
       for (const c of Object.keys(s.lines)) if (C.workers(s, c).length && C.jobOpen(s, c)) { const w = s.lines[c].wait; m.line[w === 'full' ? 'full' : w === 'idle' ? 'idle' : w === 'inputs' || w === 'low' ? 'inputs' : 'work'] += step; }
       const r = C.tick(s, step); if (r.ok) { const b = s; s = r.state; if (s.coins > b.coins) m.coins.income += s.coins - b.coins; events(r.events, b); }
@@ -165,6 +170,19 @@ export function run(strategy, seed, minutes = MIN) {
     if (P.swap) { // swap a truck that has waited 2+ minutes and cannot be done
       for (const o of s.orders) { openSwap[o.id] ??= t; if (t - openSwap[o.id] > 120 && !C.feasible(s, o)) { if (act('swap', C.swapOrder(s, o.id))) break; } }
     }
+    if (C.en?.(s, 'b')) { const ids = C.botChoice(s); if (ids && act('choose', C.chooseBot(s, ids[R() < 0.5 ? 0 : 1]))) continue; }
+    if (C.en?.(s, 'c')) {
+      // repair cases: 35 s of thinking for one (the job); the bench cases are opened half the time
+      if (C.jobCase(s) >= 0 && act('fix', C.solveJobCase(s), 35)) continue;
+      const cs = s.cells.findIndex(x => x?.k === 'case'); if (cs >= 0 && R() < 0.02 && act('fix', C.solveCase(s, cs), 35)) continue;
+      // the chain job: put a twin beside a pair, then merge
+      const cj = s.dist?.jobs[s.dist.cur]; if (cj && !cj.ok && cj.k === 'chain') {
+        let did = false; const it = s.cells.map((x, i) => (x?.k === 'item' ? i : -1)).filter(i => i >= 0);
+        for (const i of it) { for (const j of it) if (i !== j && C.canMerge(s.cells[i], s.cells[j])) { if (C.chainLen(s, i, j).n > 1) { did = act('merge', C.drop(s, i, j)); break; } const u = s.cells[i], tw = it.find(q => s.cells[q]?.c === u.c && s.cells[q].t === u.t + 1), e = C.neighbours(j).find(q => !s.cells[q]); if (tw !== undefined && e !== undefined && C.drop(s, tw, e).ok) { act('take', C.drop(s, tw, e)); act('merge', C.drop(s, i, j)); did = true; break; } } if (did) break; }
+        if (did) continue; if (R() < 0.5) { const gs = s.cells.map((x, i) => (x?.k === 'gen' ? i : -1)).filter(i => i >= 0); if (act('make', C.spawn(s, gs[Math.floor(R() * gs.length)]))) continue; }
+      }
+      if (cj && !cj.ok && cj.k === 'spill') { const p = C.hintPair(s); if (p && act('merge', C.drop(s, p[0], p[1]))) continue; const f = s.cells.filter(x => !x).length; if (f < C.POUR_ROOM && (sellReady() || freeSpace())) continue; }
+    }
     const a = C.nextAction(s);
     let done = false;
     if (a) {
@@ -189,6 +207,7 @@ export function run(strategy, seed, minutes = MIN) {
   m.coins.earned = s.stats.earned || 0; m.coins.end = s.coins; m.coins.spent = s.stats.spent || 0;
   m.final = { level: s.level, built: s.built.length, robots: s.robots.length, launches: s.launches || 0, chapter: s.dist?.ch ?? null, marks: s.dist?.marks?.length || 0, seasons: s.dist?.seasons || 0, up: { ...s.up }, robotLv: s.robots.map(r => r.lv || 1), store: Object.values(s.store || {}).reduce((a, b) => a + b, 0) };
   if (process.env.ECON_DUMP) m.endState = s;
+  m.chains = s.stats.chains || 0; m.cases = s.stats.cases || 0; m.en = EN;
   m.repPerMin = +(m.repetitive / minutes).toFixed(1); m.actsPerMin = +(m.manual / minutes).toFixed(1);
   m.postRocket = m.rocket != null ? { minutes: +(minutes - m.rocket).toFixed(1), milestones: ms.filter(x => x > m.rocket).length, maxGap: +Math.max(...after(m.rocket, ms)).toFixed(1) } : null;
   return m;
@@ -201,7 +220,7 @@ export function summarize(runs) {
   for (const r of runs) (by[r.strategy] ||= []).push(r);
   const rows = [];
   for (const [k, rs] of Object.entries(by)) {
-    const M = f => med(rs.map(f)), lineT = r => r.line.work + r.line.full + r.line.idle + r.line.inputs;
+    const M = f => med(rs.map(f)), by1 = r => r.milestones.filter(x => x.kind === 'robot')[1]?.t ?? null, lineT = r => r.line.work + r.line.full + r.line.idle + r.line.inputs;
     rows.push({
       strategy: k, runs: rs.length,
       maxGap: M(r => r.gaps.max), medGap: M(r => r.gaps.median), maxGapAfter12: M(r => r.gaps.maxAfter12), milestones: M(r => r.gaps.count),
@@ -211,6 +230,7 @@ export function summarize(runs) {
       lineFullPct: M(r => pct(r.line.full, lineT(r))), lineIdlePct: M(r => pct(r.line.idle, lineT(r))), lineWorkPct: M(r => pct(r.line.work, lineT(r))),
       robotSitePct: M(r => pct(r.site.store, r.site.store + r.site.board)), storeUsedPct: M(r => pct(r.store.toSite + r.store.toBench + r.store.toTruck + r.store.takenOut, r.store.made)),
       ordersDone: M(r => r.orders.delivered), shipped: M(r => r.orders.shipped), ordersArrived: M(r => r.orders.arrived), matOrders: M(r => r.orders.mat),
+      crew: M(r => r.crew || 0), chains: M(r => r.chains || 0), cases: M(r => r.cases || 0), bot2: M(r => by1(r) ?? 99),
       actsPerMin: M(r => r.actsPerMin), repPerMin: M(r => r.repPerMin), maxStreak: M(r => r.maxStreak), stuck: M(r => r.stuck),
       postRocketMilestones: M(r => r.postRocket?.milestones ?? 0), postRocketMaxGap: M(r => r.postRocket?.maxGap ?? null)
     });

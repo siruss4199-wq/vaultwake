@@ -297,6 +297,13 @@ machines.bench = () => { const top = M.wood(9, '#c98d52', '#7d4a20'); const g = 
     at(rbox(0.35, 0.3, 0.3, 0.05, M.paint('#d6453a')), 0.75, 1.27, -0.4), at(cyl(0.04, 0.04, 0.5, M.steel()), 0.75, 1.32, -0.1, PI / 2),
     at(gear(0.18, 0.14, 8, 0.06, M.brass(), 0.3), -0.75, 1.16, -0.4), at(hex(0.1, 0.07, M.steel(), 0.04), -0.55, 1.15, -0.45));
   return at(g, 0, 0, 0, 0, 0.45); };
+// 1.1 repair case: an open toolbox-case with a broken tin robot looking out, a plaster on its head
+machines.case = () => { const y = M.paint('#3fa79b', 0.45), w = M.plastic('#f6f2ea'), bl = M.paint('#5b8fd6', 0.4); const g = group(
+    at(rbox(1.9, 0.8, 1.3, 0.12, y), 0, 0.42), at(rbox(1.7, 0.1, 1.1, 0.04, M.paint('#20342f', 0.8)), 0, 0.8), at(rbox(1.9, 0.9, 0.2, 0.08, y), 0, 1.15, -0.62, -0.28),
+    at(cyl(0.3, 0.3, 0.05, w), 0, 0.42, 0.66, PI / 2), at(gear(0.2, 0.15, 8, 0.05, M.brass(), 0.3), 0, 0.42, 0.7, PI / 2),
+    at(group(at(rbox(0.8, 0.66, 0.62, 0.14, bl), 0, 0), at(sphere(0.12, M.paint('#20242a', 0.3)), -0.19, 0.04, 0.3), at(sphere(0.12, M.glow('#ffd34d', 1.6)), 0.19, 0.04, 0.3), at(rbox(0.4, 0.14, 0.03, 0.03, M.plastic('#f3c9a0')), 0.18, 0.24, 0.31, 0, 0, -0.5), at(cyl(0.03, 0.03, 0.3, M.steel()), -0.1, 0.45, 0, 0, 0, 0.5), at(sphere(0.07, M.glow('#ff6b4a', 2)), -0.18, 0.59)), 0, 1.12, 0.05, -0.12, 0.1, 0.16),
+    at(gear(0.16, 0.12, 8, 0.06, M.brass(), 0.3), 0.68, 0.9, 0.3), at(hex(0.12, 0.08, M.steel(), 0.05), -0.66, 0.88, 0.32));
+  return at(g, 0, 0, 0, 0, -0.35); };
 // Wild Wrench: chrome wrench with a rainbow grip and a spark.
 machines.wrench = () => { const c = M.chrome(); const head = new THREE.Shape(); head.absarc(0, 0, 0.42, 0.55, PI * 2 - 0.55, false); head.lineTo(0.2, -0.16); head.lineTo(0.2, 0.16); head.closePath();
   const hg = new THREE.ExtrudeGeometry(head, { depth: 0.14, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 2 }); hg.translate(0, 0, -0.07);
@@ -315,6 +322,23 @@ machines.capsule = () => { const g = group(
 
 const eyes = (x, y, z, col = '#7ff3ff', r = 0.09, gap = 0.17) => [-1, 1].map(s => at(sphere(r, M.glow(col, 3)), x + s * gap, y, z));
 export const robots = {
+  // 1.1: the Pup asleep: curled down on the bench, eyes dark, a gear-shaped gap in its side
+  pupsleep: () => { const b = M.brass(), red = M.plastic('#d8483e'), dk = M.paint('#20242a', 0.5); const g = group(
+      at(rbox(1.3, 0.62, 0.74, 0.2, red), 0, 0.42), at(rbox(1.34, 0.1, 0.78, 0.04, M.gold()), 0, 0.64),
+      at(group(at(rbox(0.7, 0.56, 0.62, 0.18, b), 0, 0), at(rbox(0.36, 0.26, 0.42, 0.1, b), 0.42, -0.1), at(sphere(0.07, dk), 0.61, -0.04, 0),
+        ...[-1, 1].map(s => at(rbox(0.05, 0.035, 0.16, 0.015, dk), 0.35, 0.09, s * 0.2)), ...[-1, 1].map(s => at(rbox(0.12, 0.36, 0.26, 0.05, M.darkSteel()), -0.18, 0.2, s * 0.36, s * 0.9, 0, 0.5))), 0.98, 0.3, 0.12, 0, -0.25, -0.12),
+      ...[-0.42, 0.42].map(x => at(cyl(0.1, 0.1, 0.5, M.steel()), x, 0.11, 0.5, 0, 0, PI / 2)), ...[-0.42, 0.42].map(x => at(sphere(0.12, M.darkSteel()), x + 0.26, 0.11, 0.5)),
+      at(cyl(0.27, 0.27, 0.05, dk), -0.12, 0.42, 0.38, PI / 2), at(torus(0.28, 0.035, M.gold()), -0.12, 0.42, 0.4),
+      at(windKey(0.95), -0.1, 0.86, -0.05, 0, 0, PI / 2 + 0.35),
+      ...Array.from({ length: 5 }, (_, k) => at(torus(0.09, 0.03, M.steel()), -0.72 - k * 0.07, 0.45 - k * 0.05, 0, 0, PI / 2)));
+    return at(g, 0, 0, 0, 0, -0.35); },
+  // a wind-up mouse: grey tin, pink ears, a key and a wire tail
+  mouse: () => { const t = M.plastic('#9fb0bd'), pk = M.plastic('#ff9ab8'); const body = sphere(0.6, t, 40); body.scale.set(1.35, 0.9, 0.95); const g = group(at(body, 0, 0.55),
+      ...[-1, 1].map(s => at(cyl(0.27, 0.27, 0.07, t), 0.42, 1.08, s * 0.34, PI / 2, 0, 0)), ...[-1, 1].map(s => at(cyl(0.18, 0.18, 0.09, pk), 0.43, 1.08, s * 0.35, PI / 2)),
+      at(sphere(0.1, pk), 0.86, 0.55), ...[-1, 1].map(s => at(sphere(0.075, M.paint('#20242a', 0.2)), 0.66, 0.75, s * 0.24)),
+      ...[[-0.4, 1], [-0.4, -1], [0.4, 1], [0.4, -1]].map(([x, s]) => at(cyl(0.16, 0.16, 0.1, M.rubber()), x, 0.16, s * 0.4, PI / 2)),
+      at(windKey(1), -0.15, 1.05, 0, 0, 0, PI / 2), at(torus(0.45, 0.035, M.steel(), PI * 0.9), -1.05, 0.42, 0, 0, 0, PI * 0.95));
+    return at(g, 0, 0, 0, 0, -0.5); },
   // Clockwork Pup: brass dog with a wind-up key and a spring tail
   pup: () => { const b = M.brass(), red = M.plastic('#e8443a'); const g = group(
       at(rbox(1.3, 0.62, 0.7, 0.2, red), 0, 0.75), at(rbox(0.7, 0.6, 0.62, 0.18, b), 0.75, 1.2), at(rbox(0.36, 0.26, 0.42, 0.1, b), 1.18, 1.08),
