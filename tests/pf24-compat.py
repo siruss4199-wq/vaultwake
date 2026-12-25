@@ -95,6 +95,7 @@ try:
         if EXPECT: v = d.execute_script('return [window.__pf5.C.VERSION, document.documentElement.dataset.cx || ""]'); ok(v[0] == EXPECT, f'version {v[0]} variant "{v[1]}"')
         ok(m['wide'] == (w > h), 'desktop job rack' if w > h else 'portrait layout')
         g = m['grid']; ok(g[0] >= 0 and g[1] >= 0 and g[0] + g[2] <= m['vw'] + 1 and g[1] + g[3] <= m['vh'] + 1, f'board on screen {g}')
+        if m["cell"][2] < 36: first = m["cell"][2]; time.sleep(1.5); m = info(d); print("  note: cell was", first, "px, then", m["cell"][2])
         ok(m['cell'][2] >= (40 if w > h else 36), f"cell {m['cell'][2]}px")
         ok(m['goal'] is not None and m['goal'][3] > 20, 'objective card visible')
         ok(m['sw'] <= m['vw'] + 1 and m['sh'] <= m['vh'] + 1, 'no scrollbars')
