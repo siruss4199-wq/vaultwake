@@ -89,7 +89,7 @@ If the priority is the widest audience for merge games, choose B. If it is long-
 **Before building for months:** put the three links in front of 5 to 10 people for five minutes each, ask which one they would open again, and why. That would be the first real evidence.
 
 ## 7. Checks
-- `tests/v6-directions.cjs`: 36 of 36 pass in Chromium (12 each: phone and desktop, opening, eight minutes of play, live run, reload, no scrolling, no page errors).
+- `tests/v6-directions.cjs`: 36 of 36 pass in Chromium (12 each: phone and desktop, opening, eight minutes of play, live run, reload, no scrolling, no page errors). The same test also passes on the live preview for A and B; C's files are served there but its play test was run locally only.
 - Problems found and fixed while testing: aiming at a tall building or machine dropped the piece on the plot behind it; A's belt could stop for good after the hall grew; B's second lap could not be finished; loaded games could throw an error on the first frame.
 - Size: about 200 KB compressed code per prototype, plus one or two fonts.
 - **Not measured:** frame rate on real phones, battery use, Safari on iPhone. C is the heaviest, with about 450 draw calls late in the game, and would need work.
