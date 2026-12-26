@@ -175,6 +175,6 @@ E.ticks.add((dt, t) => { tick(dt, t); shown = Math.abs(shown - s.coins) < 1 ? s.
   if (hang) hook.rotation.z = Math.sin(t * 1.6) * .05; idleT += dt; if (idleT > 7 && !E.drag) { idleT = 2; hintTwin(); } });
 let saveT = 0; function save() { db.save(s); }
 layout(); E.size(); buildHall(); s.cells.forEach((c, i) => c && put(i, c.f, c.t)); T.o.position.copy(truckPos()); cameraTo(); newHang(); shown = s.coins;
-if (!units.size && !s.buys) { for (let d = .5; d < len - .6; d += 1.7) newToy(d); put(s.land ? 5 : 7, 'press', 1); s.buys = 1; s.next = ['paint', 1]; newHang(); s.best = {}; } hud();
+if (!units.size && !s.buys) { for (let d = .5; d < len - .6; d += 1.7) newToy(d); put(s.land ? 5 : 7, 'press', 1); s.buys = 1; s.next = ['paint', 1]; newHang(); s.best = {}; } else for (let d = .5; d < len - .6; d += 1.7) newToy(d); hud();
 E.onSize(() => cameraTo()); E.run();
 window.__pf = { at: (x, y) => E.hit(x, y, [...units.values()].map(q => q.o)), info: () => JSON.stringify({ t: Math.round(s.t), coins: Math.round(s.coins), rate: +(earn.reduce((a, b) => a + b[1], 0) / 40).toFixed(1), buys: s.buys, st: s.st, seen: Object.keys(s.seen).length, m: [...units.values()].map(u => u.f[0] + (u.f[1]) + u.t).join(' '), toys: toys.map(t => [t.d.toFixed(1), t.hold, t.load || 0].join('/')).slice(0, 3).join(' '), truck: T.state + T.load.length }), E, get s() { return s; }, units, toys, pos, cost, buy, grow, face, free, twin, cellAt, STAGE, value, hud, rate: () => earn.reduce((a, b) => a + b[1], 0) / 40, xy: i => E.screen(pos(i).setY(.45)), T };

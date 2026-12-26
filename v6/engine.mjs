@@ -154,7 +154,7 @@ export function stage({ sky = '#cfe6ea', fog = null, env = {}, sun = {}, exposur
   E.draw = () => R.render(scene, cam);
   E.run = () => { E.size(); let l = performance.now(), n = 0, sum = 0; document.documentElement.classList.add('ready');
     if (FILM) { window.__step = (dt = 1 / 30, draw = true) => { E.step(dt); if (draw) E.draw(); else scene.updateMatrixWorld(); }; E.step(1 / 60); E.draw(); return; }
-    const loop = now => { const ms = now - l; l = now; requestAnimationFrame(loop); if (document.hidden) return; E.step(Math.min(.05, ms / 1000)); E.draw(); if (ms < 200) { sum += ms; n++; } if (n === 60) { E.ms = sum / n; if (E.ms > 27 && dpr > 1) { dpr = Math.max(1, dpr - .5); E.size(); } else if (E.ms > 27 && key.shadow.mapSize.x > 1024) { key.shadow.mapSize.set(1024, 1024); key.shadow.map?.dispose(); key.shadow.map = null; } n = sum = 0; } };
+    const loop = now => { const ms = now - l; l = now; requestAnimationFrame(loop); if (document.hidden) return; E.step(Math.max(0, Math.min(.05, ms / 1000))); E.draw(); if (ms < 200) { sum += ms; n++; } if (n === 60) { E.ms = sum / n; if (E.ms > 27 && dpr > 1) { dpr = Math.max(1, dpr - .5); E.size(); } else if (E.ms > 27 && key.shadow.mapSize.x > 1024) { key.shadow.mapSize.set(1024, 1024); key.shadow.map?.dispose(); key.shadow.map = null; } n = sum = 0; } };
     requestAnimationFrame(loop); };
   return E;
 }
