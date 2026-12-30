@@ -61,6 +61,10 @@ Play each for a minute on a phone, then ask:
 4. Did you notice the toy change after a merge?
 5. Which one would you keep playing?
 
+## Checks
+
+54 of 54 checks pass on the live preview (3 prototypes, phone and desktop sizes, Chromium with a scripted player): hand merge, putting back, whole session, no overlaps, reload, no scrolling, no errors. Passing means it works as written, not that it is enjoyable. Recordings and stills are in `docs/merge/`; they show the scripted player.
+
 ## Not done
 
-No long-term progression, no new content, and no human playtest. Performance on real phones has not been measured. Each session ends after 28 machines.
+No long-term progression, no new content, and no human playtest. Not tried in Firefox or Safari. Performance on real phones has not been measured. Each session ends after 28 machines.

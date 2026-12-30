@@ -86,7 +86,7 @@ function arrive(f, t) { // a new machine lands beside its twin, so the next merg
   if (MODE === 2 && !L.slots.find(q => q.fam === f).u) u = put(f, t, L.slots.find(q => q.fam === f));
   else if (MODE === 3) { const p = spotFree(c[0] + (c[0] > 0 ? -1.44 : 1.44), c[1]) || spotFree(...c); if (!p) return null; u = put(f, t, null, ...p); }
   else { const q = free().sort((a, b) => Math.hypot(a.x - c[0], (a.z - c[1]) * 1.05) - Math.hypot(b.x - c[0], (b.z - c[1]) * 1.05))[0]; if (!q) return null; u = put(f, t, q); }
-  u.busy = 1; u.o.position.y = 7; sfx('servo'); E.to(u.o.position, { y: .06 }, .34, { ease: ease.in }).then(() => { u.busy = 0; thump(u, .5); sfx('clamp'); buzz('build'); changed(); }); return u; }
+  u.busy = 1; u.o.position.y = 7; sfx('servo'); E.to(u.o.position, { y: .06 }, .34, { ease: ease.in }).then(() => { u.busy = 0; thump(u, .5); sfx('clamp'); buzz('build'); changed(); if (product().join('') !== shownKey) proud(u); }); return u; }
 function thump(u, a = 1) { E.tw(.42, k => { const w = Math.sin(k * PI * 3) * (1 - k) * .22 * a; u.m.scale.set(u.k * (1 + w), u.k * (1 - w), u.k * (1 + w)); }, { ease: ease.lin }).then(() => u.m.scale.setScalar(u.k)); E.puff(V3(u.x, .12, u.z), '#f3ead8', .6 * u.k, Math.round(3 + 4 * a), .22, .5); for (const q of units) { const d = Math.hypot(q.x - u.x, q.z - u.z); if (q !== u && q !== held?.u && !q.busy && d < 3.6) E.tw(.26, k => { q.o.position.y = .06 + Math.sin(k * PI) * .16 * a * (1 - d / 3.8); }, { delay: d * .035, ease: ease.lin }).then(() => { if (q !== held?.u && !q.busy) q.o.position.y = .06; }); } }
 
 // others step back while you carry: the twins are the only things in full colour
