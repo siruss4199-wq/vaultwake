@@ -40,10 +40,11 @@ export function canvasTex(w, h, draw, rx = 1, ry = rx) { const c = document.crea
 // ---------------------------------------------------------------- shapes
 const geos = new Map(), G = (k, f) => { if (!geos.has(k)) geos.set(k, f()); return geos.get(k); };
 const mesh = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; return o; };
-export const rb = (w, h, d, r, m) => mesh(G(`r${w},${h},${d},${r}`, () => new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2, h / 2, d / 2) * .999)), m);
-export const cyl = (a, b, h, m, n = 28) => mesh(G(`c${a},${b},${h},${n}`, () => new THREE.CylinderGeometry(a, b, h, n)), m);
-export const sph = (r, m, n = 22) => mesh(G(`s${r},${n}`, () => new THREE.SphereGeometry(r, n, n * .7 | 0)), m);
-export const tor = (r, t, m, arc = PI * 2, n = 40) => mesh(G(`t${r},${t},${arc},${n}`, () => new THREE.TorusGeometry(r, t, 12, n, arc)), m);
+export const rb = (w, h, d, r, m) => mesh(G(`r${w},${h},${d},${r}`, () => new RoundedBoxGeometry(w, h, d, Math.max(w, h, d) < .3 ? 1 : Math.max(w, h, d) < .9 ? 2 : 3, Math.min(r, w / 2, h / 2, d / 2) * .999)), m);
+const fine = (r, n) => r < .05 ? Math.min(n, 8) : r < .1 ? Math.min(n, 12) : r < .2 ? Math.min(n, 18) : r < .35 ? Math.min(n, 24) : n; // small parts need few sides
+export const cyl = (a, b, h, m, n0 = 28, n = fine(Math.max(a, b), n0)) => mesh(G(`c${a},${b},${h},${n}`, () => new THREE.CylinderGeometry(a, b, h, n)), m);
+export const sph = (r, m, n0 = 22, n = fine(r, n0)) => mesh(G(`s${r},${n}`, () => new THREE.SphereGeometry(r, n, n * .7 | 0)), m);
+export const tor = (r, t, m, arc = PI * 2, n0 = 40, n = fine(r * .7, n0)) => mesh(G(`t${r},${t},${arc},${n}`, () => new THREE.TorusGeometry(r, t, t < .03 ? 6 : t < .06 ? 8 : 10, n, arc)), m);
 export const cone = (r, h, m, n = 24) => mesh(G(`k${r},${h},${n}`, () => new THREE.ConeGeometry(r, h, n)), m);
 export const lathe = (pts, m, n = 40) => mesh(new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), n), m);
 export const tube = (pts, r, m, n = 32) => mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), n, r, 10), m);
@@ -128,12 +129,12 @@ export function stage({ sky = '#cfe6ea', fog = null, env = {}, sun = {}, exposur
   E.hop = (o, b, h = 1, dur = .4, opt) => { const a = o.position.clone(); return tw(dur, k => { o.position.lerpVectors(a, b, k); o.position.y += Math.sin(k * PI) * h; }, { ease: ease.io, ...opt }); };
 
   // ---- a few solid bits thrown by a hit (never a cloud of particles)
-  const bits = []; E.bits = (p, col, n = 6, pow = 2.4, size = .07) => { for (let i = 0; i < n; i++) { const m = rb(1, 1, 1, .2, mat.paint(Array.isArray(col) ? pickOf(col) : col, .5)); m.receiveShadow = false; m.scale.setScalar(size * (.6 + rnd() * .8)); m.position.copy(p); const a = rnd() * PI * 2; bits.push({ m, v: new THREE.Vector3(Math.cos(a) * pow * (.4 + rnd() * .6), pow * (.9 + rnd() * .8), Math.sin(a) * pow * (.4 + rnd() * .6)), l: .7, y: Math.max(0, p.y - .6) }); scene.add(m); } };
+  const bits = []; E.bits = (p, col, n = 6, pow = 2.4, size = .07) => { for (let i = 0; i < n; i++) { const m = rb(1, 1, 1, .2, mat.paint(Array.isArray(col) ? pickOf(col) : col, .5)); if (!m.geometry.attributes.color) m.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(m.geometry.attributes.position.count * 3).fill(1), 3)); m.receiveShadow = m.castShadow = false; m.scale.setScalar(size * (.6 + rnd() * .8)); m.position.copy(p); const a = rnd() * PI * 2; bits.push({ m, v: new THREE.Vector3(Math.cos(a) * pow * (.4 + rnd() * .6), pow * (.9 + rnd() * .8), Math.sin(a) * pow * (.4 + rnd() * .6)), l: .7, y: Math.max(0, p.y - .6) }); scene.add(m); } };
   const puffs = []; E.puff = (p, c = '#ffffff', s = .3, n = 1, up = .8, o = .55) => { for (let i = 0; i < n; i++) { const m = new THREE.Mesh(G('puff', () => new THREE.IcosahedronGeometry(1, 2)), new THREE.MeshStandardMaterial({ color: c, roughness: 1, transparent: true, opacity: o, depthWrite: false })); m.position.copy(p).add(V.set((rnd() - .5) * s, 0, (rnd() - .5) * s)); puffs.push({ m, l: 0, s: s * (.7 + rnd() * .6), up, dx: (rnd() - .5) * .3, o }); scene.add(m); } };
 
   // ---- labels that stay on things in the world
-  const tags = new Set(); E.tag = (e, p, dy = 0) => { const q = { e, p, dy, on: true }; tags.add(q); q.off = () => { tags.delete(q); e.remove(); }; return q; };
   const toScreen = p => { V.copy(p).project(cam); return [(V.x + 1) / 2 * E.W, (1 - V.y) / 2 * E.H]; }; E.screen = toScreen;
+  const tags = new Set(); E.tag = (e, p, dy = 0) => { const q = { e, p, dy, on: true }; tags.add(q); { const [x, y] = toScreen(p); e.style.transform = `translate(${x}px,${y + dy}px) translate(-50%,-50%)`; } q.off = () => { tags.delete(q); e.remove(); }; return q; };
   E.float = (p, html, cls = '') => { const e = el('float ' + cls, html), a = p.clone(); tw(1.25, k => { const [x, y] = toScreen(a); e.style.transform = `translate(${x}px,${y - 46 * ease.out(k)}px) translate(-50%,-50%) scale(${k < .15 ? .6 + k * 3 : 1.05 - Math.min(.05, k - .15)})`; e.style.opacity = k > .7 ? (1 - k) / .3 : 1; }, { ease: ease.lin }).then(() => e.remove()); };
 
   // ---- pointer
