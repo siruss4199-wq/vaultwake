@@ -36,3 +36,9 @@ window.__brains.c = (g, { drag }) => { const ask = document.querySelector('.ask 
   const can = g.s.cash >= g.price(low); if (can && free.length) { const i = free.find(x => g.likes(low, x)) ?? free.find(x => g.ter(x) === '.') ?? free[0]; const q = `.card.${low}`; return { a: () => { const r = document.querySelector(q).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, b: () => g.gxy(i), on: q, after: .9 }; }
   if (g.s.cash >= g.landCost()) { const L = []; for (let i = 0; i < g.N * g.M; i++) if (!g.owned(i) && g.adj(i).some(g.owned)) L.push(i); L.sort((a, b) => (g.ter(b) === { mill: 'f', works: 'r', shop: 'm' }[low]) - (g.ter(a) === { mill: 'f', works: 'r', shop: 'm' }[low])); if (L.length) return { a: xy(L[0]), after: 1 }; }
   if (!free.length) for (const a of U) for (const b of U) if (g.twin(a, b)) return drag(see(a), see(b)); return null; };
+
+// merge-interaction prototypes: one brain for all three, so only the floor differs
+window.__brains.m = (g, { drag, tap }) => { const U = [...g.units].filter(u => !u.busy); const go = (a, b, x = 1) => ({ ...drag(() => g.xy(a), () => { const [p, q] = g.base(b); return [p, q + 46]; }), after: x });
+  let best = null; for (const a of U) for (const b of U) if (g.twin(a, b) && !a.slot?.fam) { const d = Math.hypot(a.x - b.x, a.z - b.z); if (!best || d < best[0]) best = [d, a, b]; } if (best) return go(best[1], best[2]);
+  for (const u of U) { const q = g.station(u); if (q) return { ...drag(() => g.xy(u), () => { const [a, b] = g.slotxy(q); return [a, b + 46]; }), after: 1 }; }
+  if (g.s.buys < 28 && g.s.coins >= g.cost() && g.room()) return { ...tap('#buy'), after: .8 }; return null; };
