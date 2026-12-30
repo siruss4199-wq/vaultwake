@@ -22,7 +22,7 @@ const next = i => [i - 3, i + 3, i % 3 ? i - 1 : -1, i % 3 < 2 ? i + 1 : -1], di
 export const CAP = [0, .5, .9, 1.65, 3, 5.4], BOOST = [0, .25, .4, .55, .75, 1]; // pieces a second; what a motor adds to each neighbour
 
 // ---------------------------------------------------------------- fixed prices
-const BASE = { press: 60, paint: 60, fit: 80, motor: 150, cut: 1500, dye: 1500, sew: 1200, wrap: 2500, blow: 15000, tint: 15000, tune: 20000, cook: 150000, swirl: 150000, top: 200000, pack: 1.5e6, light: 1.5e6 };
+const BASE = { press: 80, paint: 80, fit: 120, motor: 250, cut: 1500, dye: 1500, sew: 1200, wrap: 2500, blow: 18000, tint: 18000, tune: 24000, cook: 180000, swirl: 180000, top: 240000, pack: 1.8e6, light: 1.8e6 };
 export const LEVEL = [0, 1, 2.4, 5.6, 13, 30]; // buying a level ready-made costs more than merging up to it
 const nice = v => { if (v < 100) return Math.max(1, Math.round(v)); const p = 10 ** (Math.floor(Math.log10(v)) - 1); return Math.round(v / p) * p; };
 export const price = (f, t) => nice(BASE[f] * LEVEL[t]);
@@ -32,7 +32,7 @@ export const LICENCE = [0, 10000, 1.2e5, 1.5e6, 1.5e7];
 
 // ---------------------------------------------------------------- products: levels needed at each stage, and a fixed price
 const T3 = [[1], [2], [2, 1], [3, 2], [3, 2, 1], [3, 3, 2], [4, 3, 3], [5, 4, 4]], T4 = [[1], [2, 1], [2, 1, 1], [2, 2, 1, 1], [3, 2, 2, 1], [3, 3, 3, 2], [4, 4, 3, 3], [5, 4, 4, 4]], TS = [[1], [1, 1], [2, 1, 0, 1], [2, 2, 0, 1], [3, 2, 0, 2], [3, 3, 0, 3], [4, 3, 0, 3], [5, 4, 0, 4]];
-const PAY = [2, 4, 6, 9, 13, 18, 27, 40], PAYS = [4, 7, 11, 16, 23, 32, 48, 70];
+const PAY = [2, 4, 6, 8, 11, 14, 18, 24], PAYS = [4, 7, 10, 14, 19, 25, 32, 42];
 export const SUPPLY = [2, 3, 4, 4, 5, 6, 7, 8]; // SUPPLY: which product the other halls must send
 export const RECIPES = HALLS.map((H, h) => (h === 0 ? T3 : H.sets ? TS : T4).map((n, i) => ({ i: i + 1, need: [0, 1, 2, 3].map(r => n[r] || 0), pay: (H.sets ? PAYS : PAY)[i] * H.scale })));
 

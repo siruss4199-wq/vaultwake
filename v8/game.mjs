@@ -40,7 +40,7 @@ const slatM = new THREE.MeshStandardMaterial({ color: '#4d5b65', roughness: .8 }
 function moveSlats(v) { const n = v.sl.count, len = v.rt.len, st = len / n; for (let i = 0; i < n; i++) { const q = v.rt.on((i * st + v.b) % len); tmp.position.set(q.x, .23, q.z); tmp.rotation.y = q.a; tmp.updateMatrix(); v.sl.setMatrixAt(i, tmp.matrix); } v.sl.instanceMatrix.needsUpdate = true; }
 
 // ---- camera
-const inset = () => big() ? { t: 26, b: 14, l: 0, r: 0 } : { t: s.halls[cur].size > 1 && C.nextHall(s) ? 82 : 60, b: (s.halls[cur].fam.length < 4 ? 142 : 118) + (s.halls[cur].shop > 1 ? 40 : 0), l: 0, r: 0 };
+const inset = () => big() ? { t: 26, b: 14, l: 0, r: 0 } : { t: s.halls[cur].size > 1 && C.nextHall(s) ? (innerHeight < 700 ? 118 : 88) : innerHeight < 700 && s.halls[cur].size > 1 ? 84 : 60, b: (s.halls[cur].fam.length < 4 ? 142 : 118) + (s.halls[cur].shop > 1 ? s.halls[cur].size < 3 ? 56 : 42 : 0), l: 0, r: 0 };
 const frame = (d = 0, h = cur) => { const H = s.halls[h], S = SIZE[H.open ? H.size : 0], x = X(h), z = S.p; return E.frame([V3(x + S.l, 0, z + .4), V3(x + S.r, 0, z + .4), V3(x + POD, 2.5, z), V3(x + S.l, 0, 1.75), V3(x + S.r, 0, 1.75)], () => ({ pitch: 1.09, inset: inset() }), d); };
 const light = () => { const w = big(); E.sun(V3(E.view.c.x, 0, E.view.c.z), w ? 13 : 8.6); };
 
@@ -157,7 +157,7 @@ let busyCam = false; async function openHall(h) { busyCam = true; document.body.
 const coins = el('coins', `${coin}<b>0</b><em></em>`), tabs = el('tabs'), order = el('order'), dock = el('', ''); dock.id = 'dock'; const gear = document.createElement('button'); gear.id = 'gear'; gear.ariaLabel = 'Settings'; gear.innerHTML = '<i></i><i></i><i></i>'; document.body.append(gear);
 const signB = document.createElement('button'); signB.id = 'sign'; document.body.append(signB); const signT = E.tag(signB, V3(0, 0, 0)); signT.on = false; const sheet = el('sheet'); sheet.hidden = true;
 let k1 = '', k2 = '', k3 = '', k4 = '', k5 = '', k6 = '', k7 = '', rewardT = 0;
-const makeB = document.createElement('button'); makeB.id = 'make'; document.body.append(makeB); const makeT = E.tag(makeB, V3(0, 0, 0)); makeT.on = false;
+const makeB = document.createElement('button'); makeB.id = 'make'; document.body.append(makeB);
 const lic = document.createElement('button'); lic.id = 'lic'; document.body.append(lic); const lvB = el('lv');
 const tell2 = (g, h) => g.k === 'fam' ? `New: ${FAM[g.f].name}` : g.k === 'shop' ? `Buy level ${g.t}` : ({ room: 'Permit to build bigger', style: 'Choose a style', foreman: 'A foreman', finale: 'The Grand Carousel', gold: s.halls[h].gold ? 'Golden slots' : 'A golden hall' })[g.k];
 const PER = { max: O => `${O.max} machines at most`, still: () => 'without any motor' };
@@ -176,12 +176,12 @@ function hud(force) { document.body.classList.toggle('film', busyCam); const h =
   if (mt && !g) { const b = order.querySelector('.bar'), W = C.wantOf(O); if (b) { b.firstChild.style.width = Math.min(100, H.k / W * 100) + '%'; const t = `${Math.min(W, Math.floor(H.k))} / ${W}`; if (b.lastChild.textContent !== t) b.lastChild.textContent = t; } }
   // the shop: fixed prices, and how fast every stage is
   const F = fams(H), T = lvl(H), kd = h + '/' + T + F.map(f => [f, C.roomFor(H, f, T)]).join('|'); if (kd !== k3 || force) { k3 = kd; dock.innerHTML = F.map(f => { const ok = C.roomFor(H, f, T); return `<button data-f="${f}" class="${ok ? '' : 'full'}" style="--c:${FAM[f].c}" aria-label="Buy ${NAME[f][T - 1]}"><u></u><img alt="" src="${mpic(f, T)}"><b>${ok ? coin + num(C.price(f, T)) : 'Full'}</b><q></q></button>`; }).join(''); dock.className = 'n' + F.length; if (F.length + H.shop !== hud.n) { if (hud.n && !big() && !busyCam) frame(.4); hud.n = F.length + H.shop; } }
-  for (const b of dock.children) { const f = b.dataset.f, c = C.price(f, T), ok = s.coins >= c && !b.classList.contains('full'), R = N.rows.find(r => r.f === f), l = b.lastChild; b.classList.toggle('ok', ok); b.firstChild.style.height = ok ? '100%' : Math.min(100, s.coins / c * 100) + '%'; const sl = R && F.length > 1 ? `${R.cap.toFixed(1)}/s` : ''; if (l.textContent !== sl) l.textContent = sl; l.className = R ? (R.f === N.low && N.rows.length > 1 ? 'low' : R.ok ? 'good' : '') : ''; }
+  for (const b of dock.children) { const f = b.dataset.f, c = C.price(f, T), ok = s.coins >= c && !b.classList.contains('full'), R = N.rows.find(r => r.f === f), l = b.lastChild; b.classList.toggle('ok', ok); b.firstChild.style.height = ok ? '100%' : Math.min(100, s.coins / c * 100) + '%'; const sl = R && F.length > 1 ? R.cap > 0 ? `${R.cap.toFixed(1)}/s` : `Needs ${R.lv}` : ''; if (l.textContent !== sl) l.textContent = sl; l.className = R ? (R.f === N.low && N.rows.length > 1 && (q.from < 0 || !R.ok) ? 'low' : R.ok ? 'good' : '') : ''; }
   const kl = H.shop + '.' + T; if (kl !== k5) { k5 = kl; lvB.hidden = H.shop < 2; lvB.innerHTML = C.levels(H).map(t => `<button data-t="${t}" class="${t === T ? 'on' : ''}">Level ${t}</button>`).join(''); }
   // which machines are the slowest stage, and which have nothing to do
-  for (const u of HV[h].u.values()) { const c = C.byId(H, u.id); if (!c) continue; u.low = N.rows.length > 1 && u.f === N.low && !C.idle(s, h, c, q); u.off = C.idle(s, h, c, q); if (!held && !u.busy) dim(u, u.off); }
+  for (const u of HV[h].u.values()) { const c = C.byId(H, u.id); if (!c) continue; u.low = N.rows.length > 1 && q.from < 0 && u.f === N.low && !C.idle(s, h, c, q); u.off = C.idle(s, h, c, q); if (!held && !u.busy) dim(u, u.off); }
   // what is being made, and what one piece sells for
-  makeT.on = !held && !busyCam && !telling && H.open && s.merges > 0; if (makeT.on) { makeT.p.set(X(h) + POD - .28, .1, SIZE[H.size].p + .82); const t = `${coin}${num(q.pay)}<small>${H.make ? 'locked' : 'each'}</small>`; if (t !== k6) { k6 = t; makeB.innerHTML = t; } }
+  makeB.hidden = !(H.open && s.merges > 0); if (!makeB.hidden) { const t = `${coin}${num(q.pay)}<small>${H.make ? 'locked' : 'each'}</small>`; if (t !== k6) { k6 = t; makeB.innerHTML = t; } }
   // the licence for the next factory
   const L = C.licence(s), kn = L ? [L.h, L.rows.map(r => r.ok), L.ready && s.coins >= L.cost].join() : ''; lic.hidden = !L || !s.halls[0].fam.includes('motor'); if (kn !== k7) { k7 = kn; if (L) { lic.className = L.ready ? s.coins >= L.cost ? 'ready ok' : 'ready' : ''; lic.innerHTML = `<b>${L.ready ? 'Build the ' : ''}${HALLS[L.h].name}</b><span>${L.rows.map(r => `<i class="${r.ok ? 'ok' : ''}"></i>`).join('')}</span>`; } } if (!sheet.hidden && sheet.dataset.k === 'lic') licSheet();
   // land for sale
