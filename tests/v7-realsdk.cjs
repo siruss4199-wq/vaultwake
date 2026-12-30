@@ -1,0 +1,10 @@
+// The CrazyGames build of the Living Factory against the real CrazyGames SDK v3 in its local mode. Nothing is uploaded.
+//   node scripts/build-v7.mjs --cg ; serve the repo on :8080 ; node tests/v7-realsdk.cjs
+const { chromium } = require('playwright'), assert = require('assert/strict'), U = (process.env.PF_BASE || 'http://127.0.0.1:8080') + '/dist/living-cg/index.html', KEY = 'pf-living-1';
+(async () => { const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), c = await b.newContext({ viewport: { width: 360, height: 640 } }), p = await c.newPage(), bad = [], hosts = new Set(); let n = 0; const ok = m => console.log('ok', ++n, m);
+  p.on('pageerror', e => bad.push(e.message)); p.on('console', m => { if (m.type() === 'error') bad.push(m.text().slice(0, 200)); }); p.on('request', r => { const h = new URL(r.url()).host; if (h) hosts.add(h); });
+  const up = () => p.waitForFunction(() => window.PFPlatform?.ready && window.__lf, null, { timeout: 30000 }), info = () => p.evaluate(() => JSON.parse(JSON.stringify(window.PFPlatform))), data = () => p.evaluate(k => { try { return window.CrazyGames.SDK.data.getItem(k); } catch (e) { return 'ERR ' + e; } }, KEY);
+  await p.goto(U); await up(); await p.waitForTimeout(1500); let i = await info(); assert.equal(i.environment, 'local'); assert.equal(i.starts, 1); ok('SDK starts, one gameplayStart');
+  await p.evaluate(() => { __lf.s.coins = 777; __lf.s.merges = 9; __lf.save(1); }); await p.waitForTimeout(3000); const d = JSON.parse(await data()); assert.equal(d.merges, 9); ok('the Data module holds the save');
+  await p.evaluate(k => localStorage.removeItem(k), KEY); await p.goto(U); await up(); await p.waitForTimeout(3000); assert.equal(await p.evaluate(() => __lf.s.merges), 9); ok('a save that exists only in the Data module is restored');
+  i = await info(); assert.deepEqual(i.dataErrors, []); assert.deepEqual(bad, []); ok('no errors; hosts used: ' + [...hosts].join(', ')); await b.close(); })().catch(e => { console.error('FAIL', e.message); process.exit(1); });
