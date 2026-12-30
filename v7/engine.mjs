@@ -117,7 +117,7 @@ export function stage({ sky = '#cfe6ea', fog = null, env = {}, sun = {}, exposur
   // ---- size and quality
   let dpr = Math.min(devicePixelRatio || 1, 2); const onSize = [];
   E.onSize = f => onSize.push(f);
-  E.size = () => { E.W = innerWidth; E.H = innerHeight; E.wide = E.W > E.H * 1.05; R.setPixelRatio(dpr); R.setSize(E.W, E.H); cam.aspect = E.W / E.H; cam.updateProjectionMatrix(); document.documentElement.classList.toggle('wide', E.wide); onSize.forEach(f => f()); if (last) E.frame(...last); };
+  E.size = () => { E.W = innerWidth; E.H = innerHeight; E.wide = E.W > E.H * 1.05; E.small = 0; R.setPixelRatio(dpr); R.setSize(E.W, E.H); cam.aspect = E.W / E.H; cam.updateProjectionMatrix(); document.documentElement.classList.toggle('wide', E.wide); onSize.forEach(f => f()); if (last) E.frame(...last); };
   addEventListener('resize', E.size);
 
   // ---- tweens on the game's own clock
@@ -152,10 +152,10 @@ export function stage({ sky = '#cfe6ea', fog = null, env = {}, sun = {}, exposur
     for (let i = puffs.length; i--;) { const b = puffs[i]; b.l += dt / 1.3; b.m.position.y += b.up * dt * (1 - b.l * .6); b.m.position.x += b.dx * dt; b.m.scale.setScalar(b.s * (.35 + ease.out(Math.min(1, b.l)) * .9)); b.m.material.opacity = b.o * (1 - b.l); if (b.l >= 1) { scene.remove(b.m); b.m.material.dispose(); puffs.splice(i, 1); } }
     if (shakeA > .001) { shakeA *= Math.exp(-9 * dt); } place(view); if (shakeA > .001) cam.position.y += Math.sin(E.t * 60) * shakeA;
     for (const q of tags) { const [x, y] = toScreen(q.p); q.e.style.transform = `translate(${x.toFixed(1)}px,${(y + q.dy).toFixed(1)}px) translate(-50%,-50%)`; q.e.style.visibility = q.on ? '' : 'hidden'; } };
-  E.draw = () => R.render(scene, cam);
+  E.draw = () => { if (E.small) { R.setPixelRatio(E.small); R.setSize(E.W, E.H); E.small = 0; } R.render(scene, cam); }; // E.small: the canvas is on loan for small pictures
   E.run = () => { E.size(); let l = performance.now(), n = 0, sum = 0; document.documentElement.classList.add('ready');
     if (FILM) { window.__step = (dt = 1 / 30, draw = true) => { E.step(dt); if (draw) E.draw(); else scene.updateMatrixWorld(); }; E.step(1 / 60); E.draw(); return; }
-    const loop = now => { const ms = now - l; l = now; requestAnimationFrame(loop); if (document.hidden) return; E.step(Math.max(0, Math.min(.05, ms / 1000))); E.draw(); if (ms < 200) { sum += ms; n++; } if (n === 60) { E.ms = sum / n; if (E.ms > 27 && dpr > 1) { dpr = Math.max(1, dpr - .5); E.size(); } else if (E.ms > 27 && key.shadow.mapSize.x > 1024) { key.shadow.mapSize.set(1024, 1024); key.shadow.map?.dispose(); key.shadow.map = null; } n = sum = 0; } };
+    const loop = now => { const ms = now - l; l = now; requestAnimationFrame(loop); if (document.hidden) return; E.step(Math.max(0, Math.min(.1, ms / 1000))); E.draw(); if (ms < 200) { sum += ms; n++; } if (n === 60) { E.ms = sum / n; if (E.ms > 27 && dpr > 1) { dpr = Math.max(1, dpr - .5); E.size(); } else if (E.ms > 27 && key.shadow.mapSize.x > 1024) { key.shadow.mapSize.set(1024, 1024); key.shadow.map?.dispose(); key.shadow.map = null; } n = sum = 0; } };
     requestAnimationFrame(loop); };
   return E;
 }
