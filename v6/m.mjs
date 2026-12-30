@@ -19,7 +19,7 @@ const ORDER = [['paint', 1], ['paint', 1], ['fit', 1], ['fit', 1], ...[1, 1].fla
 const nextUp = () => ORDER[Math.min(s.buys, TOTAL - 1)], cost = () => { const n = s.buys, v = 9 * 1.5 ** Math.min(n, 12) * 1.19 ** Math.max(0, n - 12); return v < 100 ? Math.round(v) : Math.round(v / 10 ** (Math.floor(Math.log10(v)) - 1)) * 10 ** (Math.floor(Math.log10(v)) - 1); };
 const units = new Set(), works = f => [...units].filter(u => u.f === f && (MODE !== 2 || u.slot?.fam)), best = f => works(f).reduce((a, u) => !a || u.t > a.t ? u : a, null), lv = f => best(f)?.t || 0;
 const product = () => KEYS.map(lv), value = ([p, q, f]) => Math.round(WORTH[p] * (1 + q * .8) * (1 + f * .6)), title = ([p, q, f]) => p ? `${FIN[q] || 'Wooden'} ${EXTRA[f]}${TOYS[p]}`.trim() : 'Wooden Block';
-const muscle = () => [...units].reduce((a, u) => a + 3 ** (u.t - 1), 0), every = () => 2.2 / (1 + .3 * Math.sqrt(muscle())), SPD = () => 1.0 + .12 * Math.sqrt(muscle());
+const muscle = () => [...units].reduce((a, u) => a + 3 ** (u.t - 1), 0), every = () => 2.2 / (1 + .3 * Math.sqrt(muscle())), SPD = () => (1.0 + .12 * Math.sqrt(muscle())) * (MODE === 1 ? 1.9 : 1);
 
 // ---------------------------------------------------------------- the three floors
 const L = [null,
