@@ -66,22 +66,23 @@ One run at 5 s per action:
 | Layout on 10 screen sizes, 320×568 to 1920×1080, early and late | No overlap, no scrolling, nothing covered |
 | Real CrazyGames SDK in local mode (`tests/v7-realsdk.cjs`) | Pass: one start signal, saves kept in the Data module and restored from it |
 | Memory over 20 game minutes | JavaScript memory flat at 72 MB. Models in graphics memory are a limited set |
-| Download | 223 KB code + 31 KB font, compressed. CrazyGames zip 263 KB |
+| Download | 224 KB code + 31 KB font, compressed. CrazyGames zip 263 KB |
 
-The two complete games were played before the last small changes (card wording, model memory limit, gold hall buttons). Rules did not change after them. The full-game script does not attempt masterpieces; one was completed on the live clock, all ten were checked against the rules.
+The two complete games were played before the last small changes (card wording, model memory limit, gold hall buttons, display stands). Rules did not change after them, and shorter runs from the start and through the finale passed on the final build. The full-game script does not attempt masterpieces; one was completed on the live clock, all ten were checked against the rules.
 
 ## Problems found and fixed on the way
 
 - A full floor with nothing matching could stop progress for more than 30 minutes. The shop now offers the match for your weakest machine.
 - The third goal took twice as long as the others in the first minute. Goals now scale with output.
 - Discoveries washed out the screen. The room now dims and the product is shown large.
+- After the finale, or when a foreman arrived, a hall's display stand stayed empty.
 - Each small picture redrew the whole factory during start-up.
 - On 320 px wide phones the goal card and shop covered machines.
 
 ## Not known, or weak
 
 - **Whether it is fun**, whether people understand motors and the red "% keeps up" label without help, and whether they return.
-- Speed on real phones. This container has no graphics card. Late views need 300 to 440 draw calls on a phone and up to about 770 on a desktop, which older phones may feel.
+- Speed on real phones. This container has no graphics card. Late views need 300 to 440 draw calls on a phone and about 800 to 1,000 on a desktop, which older phones may feel.
 - Firefox and Safari. Only Chromium is available here.
 - Sound has been checked for errors, not listened to.
 - Scripts merged about once every 15 s for most of the game. That may feel busy or repetitive; only play will tell.
