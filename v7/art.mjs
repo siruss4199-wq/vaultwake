@@ -209,3 +209,6 @@ export const nameOf = (hall, [p, q]) => `${FINISH[hall][q]} ${SHELF[hall][p]}`;
 // the little flying helper
 export const drone = () => model('drone', () => grp(at(sph(.26, mat.gloss('#ffffff'), 28), 0, 0), at(tor(.265, .04, P('#2f9be8')), 0, -.02, 0, flat), at(rb(.34, .17, .08, .07, mat.paint('#14202b', .12)), 0, .02, .22), ...[-.075, .075].map(x => at(sph(.042, mat.glow('#aef4ff', 2.6)), x, .03, .262)), ...[-1, 1].map(q => grp(at(rb(.3, .05, .07, .02, P('#2f9be8')), q * .34, .1), at(live('spin', at(rb(.44, .015, .06, .01, mat.paint('#33424d')), 0, 0), at(rb(.06, .015, .44, .01, mat.paint('#33424d')), 0, 0)), q * .48, .16))), at(cyl(.02, .02, .2, mat.steel()), 0, -.3), at(tor(.09, .03, mat.steel(), PI * 1.5), 0, -.44, 0, 0, 0, 2.4)), { shade: .1 });
 export { gold, hall5, crown };
+
+// a machine without its level number, for games that have no levels
+export const bare = (f, t) => model(`n${f}${t}`, () => grp(at(rb(1.24, .2, 1.24, .1, P('#e9e2d2')), 0, .1), at(rb(1.1, .06, 1.1, .06, P(PLATE)), 0, .2), at(M[f][t - 1](), 0, -.03, .03, 0, 0, 0, 1.12)), { shade: .26 });
