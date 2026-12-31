@@ -37,7 +37,7 @@ The old price of the same machine rose almost 1900 times. The new one never move
 1. **One price per machine and level, for ever.** Press 80, paint 80, parts 120, motor 250, and so on. Level 2 costs 2.4x and level 3 costs 5.6x: ready-made is dearer than merging, but it saves hands and slots. Selling returns half of the level 1 price of the material.
 2. **A line is as fast as its slowest stage.** Every product passes shape, finish, parts and sometimes wrapping. Each shop button shows the speed of its stage; the slowest is red, on the button and on the floor.
 3. **A product needs a certain level at each stage.** Machines below it stand idle and turn grey.
-4. **Merging buys capability and space, not speed.** One merged machine is about 10-20% slower than the two it came from. It opens better products and frees a slot. Before you let go, the game shows the true effect, including a loss or "Same output".
+4. **Merging buys capability and space, not speed.** One merged machine is about 10% slower than the two it came from. It opens better products and frees a slot. Before you let go, the game shows the true effect, including a loss or "Same output".
 5. **Products have fixed sale prices**, shown as "each". You can choose what to make, or leave it to the manager.
 6. **Contracts have fixed terms**: this product, this fast, sometimes with a share of machine time in use. They pay a new ability and a fee, never a machine. You collect them with a tap.
 7. **A new factory needs a licence**: finished contracts plus inspections of real performance held for ten seconds. Then you pay a fixed build price and press Build. Coins alone cannot open one (tested).
@@ -75,7 +75,7 @@ Whole games, one action every 5 seconds:
 
 The rows with two games are small samples.
 
-- **Decisions matter.** Looking at the bottleneck is at least four times faster than buying anything. In the old game a careless player still opened three factories by minute 31.
+- **Decisions matter.** Looking at the bottleneck is about four times faster than buying anything. In the old game a careless player still opened three factories by minute 31.
 - **Planning saves money, not time.** Planning needs about half the machines but finishes only two minutes earlier than fixing the red stage.
 - **Affordability.** A typical purchase costs 4-7 seconds of income in every factory. Older factories become cheap to improve, which is where you feel richer.
 - **Payback.** When one purchase helps by itself, it returned its price after 2 to 150 seconds (median, depending on the moment); old: 65 to 230. But in the new game only 0-33% of *single* purchases help at once: improvements usually come from two or three moves together.
