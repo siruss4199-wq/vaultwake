@@ -17,6 +17,7 @@ const filter = process.argv[2] ? new RegExp(process.argv[2]) : null;
   for (const m of L.machs) jobs.push([`mach-${m}`, `jobs.mach('${m}')`]);
   for (const r of L.bots || []) jobs.push([`bot-${r}`, `jobs.bot('${r}')`]);
   for (const w of L.world) jobs.push([`world-${w}`, `jobs.world('${w}')`]);
+  for (let t = 0; t < 7; t++) jobs.push([`etoy${t + 1}`, `jobs.etoy(${t})`]); jobs.push(['strap', 'jobs.strap()']);
   for (const [name, code] of jobs) {
     if (filter && !filter.test(name)) continue;
     const t0 = Date.now();

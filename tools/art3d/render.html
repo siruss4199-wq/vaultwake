@@ -11,6 +11,7 @@ import { chains, generators, machines, robots } from './items.mjs';
 import * as world from './world.mjs';
 import * as F from './factory.mjs';
 import * as GA from './growth-art.mjs';
+import * as V10 from './v10-art.mjs';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
@@ -135,6 +136,8 @@ window.jobs = {
   level: (id, v) => { const g = GA.building(id, v); g.rotation.y = -0.45; return renderObject(g, { elev: 30, exposure: 0.95, ortho: true, fill: 0.9 }); },
   factory: (o) => renderFactory(o),
   veh: (k) => renderObject(F.vehicle(k), { size: 512, elev: 31, ortho: true, fill: 0.9 }),
+  etoy: t => renderObject(V10.etoy(t), { elev: 26, exposure: 0.95 }),
+  strap: () => renderObject(V10.strap(), { elev: 89.5, exposure: 0.95, shadow: 0, ortho: true, fill: 1 }),
   icon: (id) => renderObject(F.buildingIcon(id), { elev: 30, exposure: 0.95, ortho: true, fill: 0.9 }),
   item: (chain, tier) => renderObject(chains[chain][tier](), { elev: 26, exposure: 0.95 }),
   gen: (id) => renderObject(generators[id](), { elev: 26, exposure: 0.95 }),
