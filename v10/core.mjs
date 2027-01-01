@@ -22,25 +22,25 @@ export const SITES = [
   { id: 'robot', n: 'Robot Line', need: [['toy', 5], ['power', 4], ['crate', 5]], coins: 450, does: 'A robot that merges for you' },
   { id: 'machine', n: 'Machine Shop', need: [['etoy', 4], ['gear', 6], ['power', 5]], coins: 850, does: 'Bigger machines, a second maker robot' },
   { id: 'warehouse', n: 'Warehouse', need: [['toy', 6], ['crate', 6], ['power', 5]], coins: 1300, does: 'A fourth order, iron boxes' },
-  { id: 'rocket', n: 'Rocket Tower', need: [['etoy', 5], ['gear', 7], ['crate', 6], ['power', 5]], coins: 1700, does: 'Launch the rocket' }
+  { id: 'rocket', n: 'Rocket Tower', need: [['etoy', 5], ['gear', 6], ['crate', 5], ['power', 5]], coins: 2000, does: 'Launch the rocket' }
 ];
 const X = i => i % W, Y = i => i / W | 0; const NB = Array.from({ length: N }, (_, i) => { const a = []; for (let y = -1; y < 2; y++) for (let x = -1; x < 2; x++) if (x || y) { const u = X(i) + x, v = Y(i) + y; if (u >= 0 && v >= 0 && u < W && v < H) a.push(v * W + u); } return a; });
 export const touch = i => NB[i]; export const rnd = s => (s.seed = s.seed * 16807 % 2147483647) / 2147483647; const pick = (s, a) => a[rnd(s) * a.length | 0];
-// ---- the first board: free parts, strapped parts (capitals: merge a twin onto them), boxes (b: one merge beside it, i: two), machines, a sleeping robot
-const MAP = `iw ip3 T4 i* C5 ig4 i*
-ic4 G4 bt2 C4 bp2 T3 ic4
-P3 bg3 C3 bg1 G3 bc3 T2
-ig4 G2 c1 .. g1 C2 ic3
+// ---- the first board: free parts, strapped parts (capitals: merge a twin onto them), boxes (b: one merge beside it, i: two, j: three), machines, a sleeping robot
+const MAP = `jw ip2 T3 ic3 C4 ig3 j*
+ic2 G3 bt1 C3 bp1 T2 ic3
+P2 bg2 C3 bg1 G3 bc2 T1
+ig3 G2 c1 .. g1 C2 ic2
 @p bc1 g1 @t .. bg1 b*
-ic3 C2 .. @s c1 G2 ig3
-T2 bg2 G3 bc2 C3 bt1 P2
-ig4 C4 bp1 G4 bt2 G5 ic4
-i* ic3 P4 ig3 T3 ip3 iw`;
+ic2 C2 .. @s c1 G2 ig2
+T2 bg2 G3 bc2 C3 bt1 P1
+ig3 C3 bp1 G4 bt1 G3 ic3
+j* ic2 P3 ig2 T3 ip2 jw`;
 const L = { g: 'gear', c: 'crate', p: 'power', t: 'toy' };
 export function newGame(seed = 1) {
   const s = { v: 1, seed: (seed * 48271) % 2147483646 + 1, id: 1, cells: Array(N).fill(null), coins: 0, orders: [], on: 0, built: [], got: [], seen: {}, pity: 0, n: { merge: 0, chain: 0, best: 0, order: 0, tap: 0, sell: 0 }, last: null, done: 0 };
   MAP.split(/\s+/).forEach((q, i) => { if (q === '..') return; const inside = z => z === '*' ? { k: 'gift' } : z === 'w' ? { k: 'wrench' } : { k: 'i', c: L[z[0]], t: +z[1] };
-    s.cells[i] = { id: s.id++, ...(q === '@t' ? { k: 'm', g: 'toolbox', lv: 1 } : q === '@s' ? { k: 'm', g: 'lumber', lv: 1 } : q === '@p' ? { k: 'r', r: 'pup', z: 1 } : q[0] === 'b' ? { k: 'b', hp: 1, in: inside(q.slice(1)) } : q[0] === 'i' ? { k: 'b', hp: 2, in: inside(q.slice(1)) } : { k: 'i', c: L[q[0].toLowerCase()], t: +q[1], ...(q[0] < 'a' ? { s: 1 } : {}) }) }; });
+    s.cells[i] = { id: s.id++, ...(q === '@t' ? { k: 'm', g: 'toolbox', lv: 1 } : q === '@s' ? { k: 'm', g: 'lumber', lv: 1 } : q === '@p' ? { k: 'r', r: 'pup', z: 1 } : q[0] === 'b' ? { k: 'b', hp: 1, in: inside(q.slice(1)) } : q[0] === 'i' || q[0] === 'j' ? { k: 'b', hp: q[0] === 'i' ? 2 : 3, in: inside(q.slice(1)) } : { k: 'i', c: L[q[0].toLowerCase()], t: +q[1], ...(q[0] < 'a' ? { s: 1 } : {}) }) }; });
   for (const x of s.cells) if (x?.k === 'i' && !x.s) s.seen[x.c + x.t] = 1;
   for (let i = 0; i < 3; i++) newOrder(s, i); return s;
 }
@@ -79,7 +79,7 @@ export function undo(s) { const q = s.last; if (!q || s.coins < q.p) return []; 
 const FIRST = [[['gear', 2]], [['crate', 2]], [['gear', 3]], [['crate', 3]], [['gear', 2], ['crate', 3]]];
 const cap = s => Math.min(6, 3 + Math.ceil(s.built.length * .6)); export const orderPay = need => Math.round(need.reduce((a, [c, t]) => a + PRICE[c][t - 1], 0) * SET[need.length]);
 function newOrder(s, slot) { const n = s.on++; let need = FIRST[n]; if (!need) { const open = ['gear', 'crate', ...(has(s, 'toyshop') ? ['toy', 'toy'] : []), ...(has(s, 'power') ? ['power', 'etoy', 'etoy'] : [])], others = new Set(s.orders.filter((o, i) => o && i !== slot).flatMap(o => o.need.map(q => q.join(''))));
-    const size = Math.min(new Set(open).size, n % 4 === 3 ? 3 : n % 2 ? 2 : rnd(s) < .5 ? 1 : 2); for (let tries = 0; tries < 30; tries++) { need = []; while (need.length < size) { const c = pick(s, open); if (need.some(q => q[0] === c)) continue; const hi = Math.max(2, Math.min(cap(s) - (c === 'etoy' ? 1 : 0), best(s, c) + (size < 3 ? 1 : 0))), lo = Math.max(2, hi - 2); need.push([c, lo + (rnd(s) * (hi - lo + 1) | 0)]); } if (!need.some(q => others.has(q.join('')))) break; } }
+    let size = Math.min(new Set(open).size, n % 4 === 3 ? 3 : n % 2 ? 2 : rnd(s) < .5 ? 1 : 2); const key = q => q.map(z => z.join('')).sort().join(), twins = s.orders.filter((o, i) => o && i !== slot).map(o => key(o.need)); for (let tries = 0; tries < 90; tries++) { need = []; if (tries > 40) size = 1 + tries % Math.min(3, new Set(open).size); while (need.length < size) { const c = pick(s, open); if (need.some(q => q[0] === c)) continue; const hi = Math.max(2, Math.min(cap(s) - (c === 'etoy' ? 1 : 0), best(s, c) + (size < 3 ? 1 : 0))), lo = Math.max(2, hi - 2); need.push([c, lo + (rnd(s) * (hi - lo + 1) | 0)]); } if (!twins.includes(key(need)) && (tries > 29 || !need.some(q => others.has(q.join(''))))) break; } }
   need = [...need].sort((a, b) => ORDER.indexOf(a[0]) - ORDER.indexOf(b[0])); s.orders[slot] = { id: n, need, pay: orderPay(need), gift: n > 5 && need.length > 2 ? 1 : 0, who: n % 4 }; return s.orders[slot]; }
 export const find = (s, [c, t], not = new Set()) => s.cells.findIndex((x, i) => x?.k === 'i' && !x.s && x.c === c && x.t === t && !not.has(i));
 export const match = (s, need) => { const u = new Set(); return need.map(q => { const i = find(s, q, u); if (i >= 0) u.add(i); return i; }); };
